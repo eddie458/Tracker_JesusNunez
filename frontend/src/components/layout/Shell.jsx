@@ -3,6 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Icon from '../Icon.jsx';
 import { initials } from '../../utils/roleStyles.js';
+import ThemePicker from './ThemePicker.jsx';
 
 function NavItem({ to, label, icon, onClick }) {
   return (
@@ -30,7 +31,7 @@ export default function Shell({ children }) {
         <button type="button" onClick={() => setMenuOpen(true)} aria-label="Open navigation" aria-expanded={menuOpen} className="grid h-10 w-10 place-items-center rounded-lg text-slate-600 hover:bg-slate-100"><Icon name="menu" /></button>
       </header>
       {menuOpen && <button type="button" aria-label="Dismiss navigation" onClick={closeMenu} className="fixed inset-0 z-30 bg-slate-950/30 lg:hidden" />}
-      <aside className={`workspace-sidebar fixed inset-y-0 left-0 z-40 flex h-[100dvh] w-72 max-w-[85vw] shrink-0 flex-col border-r border-slate-200 bg-white px-5 py-6 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:w-60 lg:max-w-none lg:translate-x-0 lg:self-start lg:visible ${menuOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'}`}>
+      <aside className={`workspace-sidebar fixed inset-y-0 left-0 z-40 flex h-[100dvh] w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white px-5 py-6 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:w-60 lg:max-w-none lg:translate-x-0 lg:self-start lg:visible ${menuOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'}`}>
         <div className="mb-10 flex items-center justify-between gap-2">{brand}<button type="button" onClick={closeMenu} aria-label="Close navigation" className="grid h-8 w-8 place-items-center rounded-md text-slate-500 lg:hidden"><Icon name="close" /></button></div>
         <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-400">Workspace</p>
         <nav className="space-y-1" aria-label="Main navigation">
@@ -39,9 +40,12 @@ export default function Shell({ children }) {
           {user?.role === 'admin' && <NavItem to="/admin" label="Administration" icon="settings" onClick={closeMenu} />}
           {isViewer && <NavItem to="/viewer" label="People" icon="users" onClick={closeMenu} />}
         </nav>
-        <div className="mt-auto border-t border-slate-200 pt-5">
+        <div className="mt-auto pt-8">
+          <div className="mb-5"><ThemePicker /></div>
+          <div className="border-t border-slate-200 pt-5">
           <div className="mb-4 flex items-center gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{initials(user?.name)}</span><div className="min-w-0"><p className="truncate text-sm font-medium text-slate-800">{user?.name}</p><p className="mt-0.5 text-xs capitalize text-slate-500">{user?.role}</p></div></div>
           <button onClick={handleLogout} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium text-slate-500 hover:bg-slate-50"><Icon name="logout" className="h-4 w-4" />Log out</button>
+          </div>
         </div>
       </aside>
       <div className="min-w-0 flex-1">

@@ -67,6 +67,14 @@ $router->get ('/api/tasks/{id}',  [TaskController::class, 'show']);
 $router->put ('/api/tasks/{id}',  [TaskController::class, 'update']);
 $router->del ('/api/tasks/{id}',  [TaskController::class, 'destroy']);
 
+// Evidence files are always served through authorization checks, never a public URL.
+$router->get('/api/attachments/limits', [AttachmentController::class, 'limits']);
+$router->get('/api/tasks/{id}/attachments', [AttachmentController::class, 'index']);
+$router->post('/api/tasks/{id}/attachments', [AttachmentController::class, 'store']);
+$router->get('/api/attachments/{id}/download', [AttachmentController::class, 'download']);
+$router->get('/api/attachments/{id}/preview', [AttachmentController::class, 'preview']);
+$router->del('/api/attachments/{id}', [AttachmentController::class, 'destroy']);
+
 // Stats + reports
 $router->get ('/api/stats/summary',   [StatsController::class, 'summary']);
 $router->get ('/api/reports/weekly',  [ReportController::class, 'weekly']);

@@ -128,6 +128,7 @@ class TaskController {
             'end_datetime' => $t['end_datetime'],
             'duration_minutes' => (int) $t['duration_minutes'],
             'notes' => $t['notes'],
+            'attachment_count' => (int) ($t['attachment_count'] ?? 0),
         ];
     }
 }

@@ -1,9 +1,12 @@
 import { fmtHours, dateOnly, timeOnly } from '../../utils/format.js';
 import Icon from '../Icon.jsx';
+import { useState } from 'react';
+import TaskEvidence from './TaskEvidence.jsx';
 
 // Read-only unless onEdit/onDelete are provided. Renders as a stack of
 // row cards, each with a colored left accent matching its project.
-export default function TaskTable({ tasks, onEdit, onDelete, showUser = false, hideDate = false }) {
+export default function TaskTable({ tasks, onEdit, onDelete, showUser = false, hideDate = false, onAttachmentsChanged }) {
+  const [expanded, setExpanded] = useState(new Set());
   if (!tasks.length) {
     return (
       <div className="surface-card p-10 text-center">
@@ -63,6 +66,10 @@ export default function TaskTable({ tasks, onEdit, onDelete, showUser = false, h
               {fmtHours(t.duration_minutes)}
             </div>
 
+            {(t.attachment_count > 0 || onEdit) && <button type="button" aria-expanded={expanded.has(t.id)} aria-controls={`evidence-${t.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-teal-50 px-2.5 py-1.5 text-xs font-medium text-teal-700" onClick={() => setExpanded(previous => {
+              const next = new Set(previous); if (next.has(t.id)) next.delete(t.id); else next.add(t.id); return next;
+            })}><Icon name="paperclip" className="h-3.5 w-3.5" />Evidence{t.attachment_count > 0 ? ` (${t.attachment_count})` : ''}</button>}
+
             {editable && (
             <div className="ml-auto flex w-full items-center justify-end gap-3 border-t border-slate-100 pt-2 sm:w-auto sm:border-0 sm:pt-0">
                 {onEdit && (
@@ -77,6 +84,7 @@ export default function TaskTable({ tasks, onEdit, onDelete, showUser = false, h
                 )}
               </div>
             )}
+            {expanded.has(t.id) && <div id={`evidence-${t.id}`} className="w-full border-t border-slate-200 pt-4"><TaskEvidence taskId={t.id} canManage={!!onEdit} onChanged={onAttachmentsChanged} /></div>}
           </div>
         );
       })}

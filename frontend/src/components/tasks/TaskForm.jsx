@@ -2,10 +2,14 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { dateOnly, timeOnly } from '../../utils/format.js';
 import Icon from '../Icon.jsx';
+import EvidencePicker from './EvidencePicker.jsx';
+import TaskEvidence from './TaskEvidence.jsx';
+import { uploadAttachment } from '../../api/attachments.js';
+import { uploadEvidenceQueue } from '../../utils/evidence.js';
 
 // Modal form to create or edit a task. `projects` is the caller's project list.
 // onSubmit receives the API body; onCreateProject(name) may create one inline.
-export default function TaskForm({ task, projects, onSubmit, onClose, onCreateProject }) {
+export default function TaskForm({ task, projects, onSubmit, onClose, onCreateProject, onAttachmentsChanged }) {
   const editing = !!task;
   const [name, setName] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -16,7 +20,14 @@ export default function TaskForm({ task, projects, onSubmit, onClose, onCreatePr
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [newProject, setNewProject] = useState('');
+  const [files, setFiles] = useState([]);
+  const [savedTask, setSavedTask] = useState(null);
+  const [progress, setProgress] = useState('');
   const dialogRef = useRef(null);
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -24,12 +35,14 @@ export default function TaskForm({ task, projects, onSubmit, onClose, onCreatePr
     document.body.style.overflow = 'hidden';
     dialogRef.current?.querySelector('input')?.focus();
     const handleKey = (event) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !busyRef.current) closeRef.current();
       if (event.key !== 'Tab') return;
-      const controls = [...dialogRef.current.querySelectorAll('button:not(:disabled), input, select, textarea')];
+      const controls = [...dialogRef.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]')];
+      if (!controls.length) { event.preventDefault(); dialogRef.current.focus(); return; }
       const first = controls[0];
       const last = controls[controls.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      if (!dialogRef.current.contains(document.activeElement)) { event.preventDefault(); first?.focus(); }
+      else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     };
     document.addEventListener('keydown', handleKey);
@@ -38,7 +51,7 @@ export default function TaskForm({ task, projects, onSubmit, onClose, onCreatePr
       document.removeEventListener('keydown', handleKey);
       previousFocus?.focus();
     };
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     if (task) {
@@ -55,25 +68,33 @@ export default function TaskForm({ task, projects, onSubmit, onClose, onCreatePr
     e.preventDefault();
     setError('');
     setBusy(true);
+    let saved = savedTask;
     try {
-      let pid = projectId;
-      if (projectId === '__new__' && newProject.trim() && onCreateProject) {
-        const created = await onCreateProject(newProject.trim());
-        pid = String(created.id);
+      if (!saved) {
+        let pid = projectId;
+        if (projectId === '__new__' && newProject.trim() && onCreateProject) {
+          const created = await onCreateProject(newProject.trim());
+          pid = String(created.id);
+          setProjectId(pid); // If saving fails, retry with this project instead of creating it twice.
+        }
+        saved = await onSubmit({
+          name, date, start_time: startTime, end_time: endTime,
+          project_id: pid && pid !== '__new__' ? Number(pid) : null,
+          notes: notes || null,
+        });
+        setSavedTask(saved);
       }
-      await onSubmit({
-        name,
-        date,
-        start_time: startTime,
-        end_time: endTime,
-        project_id: pid && pid !== '__new__' ? Number(pid) : null,
-        notes: notes || null,
-      });
+      await uploadEvidenceQueue(files, file => uploadAttachment(saved.id, file),
+        file => setFiles(previous => previous.filter(queued => queued !== file)),
+        (index, total) => setProgress(`Uploading evidence ${index} of ${total}…`));
+      await onAttachmentsChanged?.();
       onClose();
     } catch (err) {
-      setError(err.message || 'Could not save the task');
+      setError(saved ? `The task is saved, but some evidence could not be uploaded: ${err.message}. Retry the remaining files, or close and add them later. Your task will not be created twice.` : err.message || 'Could not save the task');
+      if (saved) await onAttachmentsChanged?.();
     } finally {
       setBusy(false);
+      setProgress('');
     }
   };
 
@@ -81,19 +102,20 @@ export default function TaskForm({ task, projects, onSubmit, onClose, onCreatePr
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="task-dialog-title" className="w-full max-w-md overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-xl">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-5 sm:px-6">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="task-dialog-title" className="flex max-h-[95dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-xl">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-5 sm:px-6">
           <div><h2 id="task-dialog-title" className="text-lg font-semibold text-slate-900">{editing ? 'Edit task' : 'New task'}</h2><p className="mt-1 text-xs text-slate-500">{editing ? 'Update the details of your time entry.' : 'Capture what you worked on and when.'}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close task form" className="rounded-md p-1 text-slate-400 hover:bg-slate-100"><Icon name="close" /></button>
+          <button type="button" disabled={busy} onClick={onClose} aria-label="Close task form" className="rounded-md p-1 text-slate-400 hover:bg-slate-100 disabled:opacity-40"><Icon name="close" /></button>
         </div>
 
-        <div className="max-h-[78dvh] overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[75vh] sm:p-6">
+        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 space-y-3.5 overflow-y-auto p-4 sm:p-6">
           {error && (
             <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
               {error}
             </div>
           )}
-          <form onSubmit={submit} className="space-y-3.5">
+            <fieldset disabled={busy || !!savedTask} className="space-y-3.5">
             <Field label="Task name">
               <input required value={name} onChange={(e) => setName(e.target.value)}
                 className="input-field" placeholder="e.g. Design review" />
@@ -134,16 +156,24 @@ export default function TaskForm({ task, projects, onSubmit, onClose, onCreatePr
                 rows={2} className="input-field" placeholder="Optional" />
             </Field>
 
-            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-              <button type="button" onClick={onClose} className="btn-outline">
-                Cancel
+            </fieldset>
+            <div className="space-y-3 border-t border-slate-200 pt-4">
+              {task && <TaskEvidence taskId={task.id} canManage allowUpload={false} disabled={busy} onChanged={onAttachmentsChanged} />}
+              <EvidencePicker files={files} onChange={setFiles} disabled={busy} />
+              <p className="text-xs text-slate-500">New files upload when you save.{task ? ' Existing file removals take effect immediately.' : ''}</p>
+              {progress && <p role="status" aria-live="polite" className="text-xs text-teal-700">{progress}</p>}
+            </div>
+
+        </div>
+            <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-6">
+              <button type="button" disabled={busy} onClick={onClose} className="btn-outline">
+                {savedTask ? 'Close' : 'Cancel'}
               </button>
               <button type="submit" disabled={busy} className="btn-primary">
-                {busy ? 'Saving…' : editing ? 'Save changes' : 'Create task'}
+                {busy ? 'Saving…' : savedTask ? files.length ? 'Retry attachments' : 'Done' : editing ? 'Save changes' : 'Create task'}
               </button>
             </div>
           </form>
-        </div>
       </div>
     </div>,
     document.body

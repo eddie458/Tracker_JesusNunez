@@ -63,7 +63,7 @@ There is no self-registration — accounts are created only by an admin.
 4. **Run the API** (any PHP 8.0+ with PDO MySQL). For local dev:
 
    ```bash
-   php -S localhost:8000 -t api api/index.php
+   php -d upload_max_filesize=10M -d post_max_size=12M -S localhost:8000 -t api api/index.php
    ```
 
    > The built-in server needs the router script (`api/index.php`) as the last
@@ -84,6 +84,20 @@ Build for production:
 ```bash
 npm run build      # outputs frontend/dist
 ```
+
+## Appearance
+
+Choose **Sage**, **Ocean**, **Iris**, or **Terracotta** from the sidebar's
+Appearance section (on mobile, open the navigation menu). The same selector is
+available on the sign-in page. Each palette applies to the whole app, including
+background gradients, navigation, forms, dialogs, and charts. Custom project
+colors and warning/error colors remain unchanged.
+
+Selections are saved per account in this browser, persist across refreshes, and
+sync between tabs. They are not synced across devices. The sign-in page uses the
+last selected palette; a new account defaults to that palette until it chooses
+its own. If browser storage is unavailable, selection still works for the
+current session.
 
 ## Production deployment (same origin)
 
@@ -162,6 +176,56 @@ cd ..
 php api/tests/task_import.php
 ```
 
+## Task evidence attachments
+
+Use **Add evidence files** in the New/Edit task form, or expand **Evidence** on a
+task card. Select multiple files and save the task (or use **Upload files** on the
+card). Uploads run one file at a time; successful files remain saved if a later
+upload fails, and remaining files can be retried without creating a duplicate
+task. Removing an existing file takes effect immediately after confirmation.
+
+- Photos: JPG/JPEG, PNG, GIF, WebP (up to 40 megapixels).
+- Documents: PDF, TXT/CSV/MD (UTF-8), RTF, DOC/DOCX, XLS/XLSX, PPT/PPTX,
+  ODT/ODS/ODP. Executables, SVG/HTML files, arbitrary ZIP archives, and
+  macro-enabled OOXML documents are not accepted.
+- Limits: **10 MB per file**, **100 MB total per task**, no attachment-count cap.
+  The UI reports the effective PHP limit if the server is configured lower.
+- Photos have thumbnails and an in-app viewer: click a thumbnail to view the
+  entire photo without downloading or leaving the task. Browse using the
+  previous/next buttons or arrow keys; Escape closes the viewer. Download is
+  optional. The viewer also works inside the Edit task form on mobile.
+  Documents remain download-only.
+  Owners and admins can add/remove evidence. Assigned viewers can view/download
+  but cannot change it. Deleting a task deletes all of its evidence as well.
+
+Files are stored as private database BLOBs, not in a public uploads folder.
+List, download, and photo-preview endpoints check task permissions every time;
+upload/removal endpoints also require CSRF. Original names are sanitized and
+file contents inspected on the server. Downloads use `nosniff`, a sandbox CSP,
+and no-store caching, following [OWASP upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
+These checks are **not antivirus scanning**: only open documents from trusted
+sources, do not enable macros, and add a malware scanner before accepting files
+from untrusted/public users.
+
+For an existing installation, add the table without changing any existing tasks:
+
+```bash
+php api/migrate_attachments.php
+```
+
+New installations already include the table in `api/schema.sql`. PHP requires
+Fileinfo, Mbstring, and ZIP (for Office packages). Configure PHP
+`upload_max_filesize=10M` and `post_max_size=12M`; for local development use the
+updated server command above. MySQL `max_allowed_packet` must be at least 16 MB.
+Database backups now include the evidence bytes and can be much larger. CSV/JSON
+task exports/imports do **not** transfer attachment files.
+
+Attachment tests use a disposable local HTTP server and SQLite database only:
+
+```bash
+php api/tests/attachments.php
+```
+
 ## API reference (summary)
 
 | Method | Path | Who |
@@ -173,5 +237,8 @@ php api/tests/task_import.php
 | GET/POST/PUT/DELETE | `/api/projects` | owner / admin |
 | GET/POST/PUT/DELETE | `/api/tasks` | employee(own) / viewer(assigned) / admin |
 | POST | `/api/tasks/import/preview` · `/api/tasks/import` with `{ "tasks": [...] }` | employee(own) / admin |
+| GET/POST | `/api/tasks/{id}/attachments` (`file` in multipart form for POST) | task-scoped / owner or admin |
+| GET | `/api/attachments/limits` · `/{id}/download` · `/{id}/preview` | authenticated / task-scoped |
+| DELETE | `/api/attachments/{id}` | owner / admin |
 | GET | `/api/stats/summary?user_id=&from=&to=&group_by=day\|week\|project` | scoped |
 | GET | `/api/reports/weekly?user_id=&week_start=YYYY-MM-DD` | scoped, streams .txt |

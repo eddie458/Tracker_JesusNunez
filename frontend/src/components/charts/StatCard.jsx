@@ -1,6 +1,6 @@
 import Icon from '../Icon.jsx';
 
-const tones = { teal: '15, 118, 110', blue: '67, 115, 166', violet: '119, 100, 161', amber: '166, 122, 51' };
+const tones = { teal: 'var(--tone-0)', blue: 'var(--tone-1)', violet: 'var(--tone-2)', amber: 'var(--tone-3)' };
 
 export default function StatCard({ label, value, sub, icon = 'clock', compact = false, tone = 'teal' }) {
   return (

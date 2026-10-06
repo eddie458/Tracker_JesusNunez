@@ -35,7 +35,8 @@ class Task {
 
     public static function find(int $id): ?array {
         return Database::one(
-            'SELECT t.*, p.name AS project_name, p.color AS project_color
+            'SELECT t.*, p.name AS project_name, p.color AS project_color,
+                    (SELECT COUNT(*) FROM task_attachments a WHERE a.task_id = t.id) AS attachment_count
                FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
               WHERE t.id = ?', [$id]
         );
@@ -56,7 +57,8 @@ class Task {
         if ($from !== null) { $where[] = 'DATE(t.start_datetime) >= ?'; $params[] = $from; }
         if ($to !== null)   { $where[] = 'DATE(t.start_datetime) <= ?'; $params[] = $to; }
 
-        $sql = 'SELECT t.*, p.name AS project_name, p.color AS project_color, u.name AS user_name, u.email AS user_email, pu.email AS project_owner_email
+        $sql = 'SELECT t.*, p.name AS project_name, p.color AS project_color, u.name AS user_name, u.email AS user_email, pu.email AS project_owner_email,
+                       (SELECT COUNT(*) FROM task_attachments a WHERE a.task_id = t.id) AS attachment_count
                   FROM tasks t
                   LEFT JOIN projects p ON p.id = t.project_id
                   JOIN users u ON u.id = t.user_id

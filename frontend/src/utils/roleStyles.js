@@ -10,7 +10,7 @@ export function initials(name = '') {
 }
 
 // A small cycling palette for charts / project chips that lack a stored color.
-export const PALETTE = ['#0f766e', '#83a79c', '#6886a0', '#c1a46b', '#567768', '#9a8f9e', '#94a3b8', '#b8c9c0'];
+export const PALETTE = ['var(--chart-0)', 'var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'rgb(var(--accent-500))', 'rgb(var(--neutral-500))', 'rgb(var(--accent-300))', 'rgb(var(--neutral-300))'];
 
 export function paletteColor(index) {
   return PALETTE[index % PALETTE.length];

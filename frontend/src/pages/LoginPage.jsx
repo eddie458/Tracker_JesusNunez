@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Icon from '../components/Icon.jsx';
+import ThemePicker from '../components/layout/ThemePicker.jsx';
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -81,6 +82,7 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-xs text-slate-500">
           Accounts are created by an administrator.
         </p>
+        <div className="mx-auto mt-6 max-w-[280px]"><ThemePicker /></div>
       </div>
     </div>
   );

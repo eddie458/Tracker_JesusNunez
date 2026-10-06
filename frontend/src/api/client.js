@@ -6,7 +6,8 @@ export function getCsrfToken() { return csrfToken; }
 
 async function request(method, path, body, options = {}) {
   const headers = { 'Accept': 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const multipart = body instanceof FormData;
+  if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
   if (csrfToken && ['POST', 'PUT', 'DELETE'].includes(method)) {
     headers['X-CSRF-Token'] = csrfToken;
   }
@@ -15,7 +16,7 @@ async function request(method, path, body, options = {}) {
     method,
     credentials: 'include',
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
 
   if (options.raw) return res;
@@ -23,7 +24,9 @@ async function request(method, path, body, options = {}) {
   if (res.status === 204) return null;
 
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data;
+  try { data = text ? JSON.parse(text) : null; }
+  catch { throw new Error(`The server could not process the request (${res.status}). For uploads, check the server's file-size settings.`); }
 
   if (!res.ok) {
     const err = new Error(data?.error || `Request failed (${res.status})`);
@@ -37,6 +40,7 @@ async function request(method, path, body, options = {}) {
 export const api = {
   get: (p) => request('GET', p),
   post: (p, b) => request('POST', p, b ?? {}),
+  upload: (p, form) => request('POST', p, form),
   put: (p, b) => request('PUT', p, b ?? {}),
   del: (p) => request('DELETE', p),
   raw: (p) => request('GET', p, undefined, { raw: true }),

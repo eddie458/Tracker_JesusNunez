@@ -39,8 +39,8 @@ export default function TasksPage() {
   const [to, setTo] = useState(isoDate());
   const [projectId, setProjectId] = useState('');
 
-  async function load() {
-    setLoading(true);
+  async function load({ background = false } = {}) {
+    if (!background) setLoading(true);
     setError('');
     try {
       const [t, p] = await Promise.all([
@@ -52,15 +52,15 @@ export default function TasksPage() {
     } catch (err) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [from, to, projectId]);
 
-  const handleCreate = async (body) => { await createTask(body); await load(); };
-  const handleUpdate = async (body) => { await updateTask(editing.id, body); await load(); };
+  const handleCreate = async (body) => { const saved = await createTask(body); await load(); return saved; };
+  const handleUpdate = async (body) => { const saved = await updateTask(editing.id, body); await load(); return saved; };
   const handleDelete = async (task) => {
-    if (!confirm(`Delete "${task.name}"?`)) return;
+    if (!confirm(`Delete "${task.name}" and all its evidence attachments? This cannot be undone.`)) return;
     await deleteTask(task.id);
     await load();
   };
@@ -141,6 +141,7 @@ export default function TasksPage() {
                   hideDate
                   onEdit={(t) => { setEditing(t); setShowForm(true); }}
                   onDelete={handleDelete}
+                  onAttachmentsChanged={() => load({ background: true })}
                 />
               </section>
             );
@@ -157,6 +158,7 @@ export default function TasksPage() {
           onSubmit={editing ? handleUpdate : handleCreate}
           onClose={() => { setShowForm(false); setEditing(null); }}
           onCreateProject={handleCreateProject}
+          onAttachmentsChanged={() => load({ background: true })}
         />
       )}
       {showImport && <TaskImportDialog onClose={() => setShowImport(false)} onImported={async result => {

@@ -6,7 +6,9 @@ import { paletteColor } from '../../utils/roleStyles.js';
 
 const TOOLTIP_STYLE = {
   borderRadius: 8,
-  border: '1px solid #dfe6e2',
+  border: '1px solid rgb(var(--neutral-200))',
+  color: 'rgb(var(--neutral-800))',
+  backgroundColor: 'white',
   boxShadow: '0 4px 16px rgba(28,45,40,0.08)',
   fontSize: 12,
 };
@@ -34,11 +36,11 @@ export function HoursBarChart({ data, xKey = 'label' }) {
     <ChartCard title="Hours per period" empty={!data.length}>
       <ResponsiveContainer>
         <BarChart data={data} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-          <XAxis dataKey={xKey} tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} />
-          <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} />
+          <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--neutral-100))" />
+          <XAxis dataKey={xKey} tick={{ fontSize: 11, fill: 'rgb(var(--neutral-500))' }} axisLine={{ stroke: 'rgb(var(--neutral-200))' }} />
+          <YAxis tick={{ fontSize: 11, fill: 'rgb(var(--neutral-500))' }} axisLine={{ stroke: 'rgb(var(--neutral-200))' }} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v) => [`${v}h`, 'Hours']} />
-          <Bar dataKey="hours" fill="#0f766e" radius={[4, 4, 0, 0]} maxBarSize={32} />
+          <Bar dataKey="hours" fill="var(--chart-0)" radius={[4, 4, 0, 0]} maxBarSize={32} />
         </BarChart>
       </ResponsiveContainer>
     </ChartCard>
@@ -61,9 +63,9 @@ export function StackedByProject({ stacked }) {
     <ChartCard title="Hours per day by project" empty={!data.length}>
       <ResponsiveContainer>
         <BarChart data={data} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-          <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} />
-          <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} />
+          <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--neutral-100))" />
+          <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'rgb(var(--neutral-500))' }} axisLine={{ stroke: 'rgb(var(--neutral-200))' }} />
+          <YAxis tick={{ fontSize: 11, fill: 'rgb(var(--neutral-500))' }} axisLine={{ stroke: 'rgb(var(--neutral-200))' }} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v) => `${v}h`} />
           <Legend wrapperStyle={{ fontSize: 11 }} iconType="circle" />
           {projectNames.map((name) => (
@@ -108,12 +110,12 @@ export function WeeklyTrend({ data }) {
     <ChartCard title="Weekly trend" empty={!data.length}>
       <ResponsiveContainer>
         <LineChart data={data} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-          <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} />
-          <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} />
+          <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--neutral-100))" />
+          <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'rgb(var(--neutral-500))' }} axisLine={{ stroke: 'rgb(var(--neutral-200))' }} />
+          <YAxis tick={{ fontSize: 11, fill: 'rgb(var(--neutral-500))' }} axisLine={{ stroke: 'rgb(var(--neutral-200))' }} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v) => `${v}h`} />
-          <Line type="monotone" dataKey="hours" stroke="#0f766e" strokeWidth={2.5}
-            dot={{ r: 3, fill: '#0f766e', strokeWidth: 0 }} activeDot={{ r: 5 }} />
+          <Line type="monotone" dataKey="hours" stroke="var(--chart-0)" strokeWidth={2.5}
+            dot={{ r: 3, fill: 'var(--chart-0)', strokeWidth: 0 }} activeDot={{ r: 5 }} />
         </LineChart>
       </ResponsiveContainer>
     </ChartCard>

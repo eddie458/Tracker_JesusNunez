@@ -10,6 +10,7 @@ db()->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT CO
  CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE, color TEXT, created_by INTEGER);
  CREATE TABLE tasks (id INTEGER PRIMARY KEY, user_id INTEGER, project_id INTEGER, name TEXT, start_datetime TEXT, end_datetime TEXT, duration_minutes INTEGER, notes TEXT);
  CREATE TABLE task_day_hours (id INTEGER PRIMARY KEY, task_id INTEGER, user_id INTEGER, project_id INTEGER, work_date TEXT, minutes INTEGER);
+ CREATE TABLE task_attachments (id INTEGER PRIMARY KEY, task_id INTEGER);
  INSERT INTO users VALUES (1,"Admin","admin@example.com","admin",1),(2,"Employee","worker@example.com","employee",1),(3,"Viewer","viewer@example.com","viewer",1),(4,"Inactive","inactive@example.com","employee",0);');
 $admin = Database::one('SELECT * FROM users WHERE id=1');
 $worker = Database::one('SELECT * FROM users WHERE id=2');
