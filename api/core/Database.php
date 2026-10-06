@@ -30,6 +30,8 @@ class Database {
 
     public static function transaction(callable $fn) {
         $pdo = db();
+        // Model writes join an enclosing batch transaction.
+        if ($pdo->inTransaction()) return $fn();
         $pdo->beginTransaction();
         try {
             $result = $fn();

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
-import BackgroundBlobs from '../components/BackgroundBlobs.jsx';
+import Icon from '../components/Icon.jsx';
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -29,20 +29,16 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-[100dvh] items-center justify-center px-4 py-8 sm:py-12">
-      <BackgroundBlobs />
-
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex flex-col items-center gap-3 text-center">
-          <div className="grid h-16 w-16 place-items-center rounded-3xl bg-gradient-to-br from-violet-600 via-fuchsia-500 to-orange-400 text-3xl shadow-glow animate-floaty">
-            ⏱
-          </div>
-          <div>
-            <h1 className="font-display text-2xl font-bold text-slate-800">Time Tracker</h1>
-            <p className="text-sm text-slate-500">Sign in to your account</p>
-          </div>
+      <div className="w-full max-w-[420px]">
+        <div className="mb-8 flex items-center justify-center gap-2.5">
+          <span className="brand-mark grid h-9 w-9 place-items-center rounded-lg text-white"><Icon name="clock" /></span>
+          <span className="text-base font-semibold tracking-tight text-slate-900">Time Tracker</span>
         </div>
-
-        <div className="glass-card p-5 sm:p-8">
+        <div className="surface-card welcome-card p-6 sm:p-9">
+          <div className="mb-7">
+            <h1 className="text-2xl font-semibold text-slate-900">Welcome back</h1>
+            <p className="mt-2 text-sm leading-relaxed text-slate-500">Sign in to manage your time and keep your work on track.</p>
+          </div>
           {error && (
             <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
               {error}
@@ -51,8 +47,9 @@ export default function LoginPage() {
 
           <form onSubmit={submit} className="space-y-4">
             <div>
-              <label className="field-label">Email</label>
+              <label htmlFor="login-email" className="field-label">Email address</label>
               <input
+                id="login-email"
                 type="email"
                 autoComplete="username"
                 required
@@ -63,8 +60,9 @@ export default function LoginPage() {
               />
             </div>
             <div>
-              <label className="field-label">Password</label>
+              <label htmlFor="login-password" className="field-label">Password</label>
               <input
+                id="login-password"
                 type="password"
                 autoComplete="current-password"
                 required
@@ -74,13 +72,13 @@ export default function LoginPage() {
                 placeholder="••••••••"
               />
             </div>
-            <button type="submit" disabled={busy} className="btn-gradient w-full">
-              {busy ? 'Signing in…' : 'Sign in'}
+            <button type="submit" disabled={busy} className="btn-primary w-full">
+              {busy ? 'Signing in…' : 'Sign in'} <Icon name="arrow" className="h-4 w-4" />
             </button>
           </form>
         </div>
 
-        <p className="mt-6 text-center text-xs text-slate-400">
+        <p className="mt-6 text-center text-xs text-slate-500">
           Accounts are created by an administrator.
         </p>
       </div>

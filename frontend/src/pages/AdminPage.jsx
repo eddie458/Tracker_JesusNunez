@@ -21,8 +21,8 @@ export default function AdminPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-xl font-bold text-slate-800 sm:text-2xl">Administration</h1>
-        <p className="text-sm text-slate-400">Manage accounts, projects, and viewer access.</p>
+        <h1 className="page-heading">Administration</h1>
+        <p className="page-description">Manage your workspace, people, and permissions.</p>
       </div>
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
@@ -33,7 +33,7 @@ export default function AdminPage() {
       <CreateUserForm onCreated={load} />
 
       <div>
-        <h2 className="mb-3 text-sm font-bold text-slate-700">Users</h2>
+        <h2 className="mb-3 text-base font-semibold text-slate-800">Users <span className="ml-2 rounded-md bg-slate-200/60 px-2 py-0.5 text-xs font-medium text-slate-600">{users.length}</span></h2>
         <UserTable users={users} onDeactivate={deactivate} />
       </div>
 

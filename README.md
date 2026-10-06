@@ -113,6 +113,55 @@ protect it, serve over HTTPS, and set `APP_DEBUG=false`.
   a CSRF token required on POST/PUT/DELETE, and PDO prepared statements
   everywhere.
 
+## Task import and export
+
+On **Tasks**, use **Import** or choose **CSV / JSON → Export**. Export includes
+all entries in the current date/project filters (and the user's permitted scope),
+not just a visible day. CSV is recommended for editing in Excel or Google Sheets;
+JSON is recommended for portable task backups. Weekly TXT reports remain separate.
+
+Import accepts UTF-8 comma-separated CSV (quoted cells, multiline notes, and a BOM
+are supported) or JSON exported by this app. A plain JSON array of task objects is
+also accepted. Download the CSV template in the import dialog for an example.
+
+| Field | Format |
+|-------|--------|
+| `name` | Required, 1–200 characters |
+| `date` | Required, `YYYY-MM-DD`, the task's start date |
+| `start_time`, `end_time` | Required, 24-hour `HH:MM`; end ≤ start means next day |
+| `project` | Optional project name, max 120 characters |
+| `notes` | Optional text, max 5000 characters |
+| `user_email` | Optional; blank uses your account. Admins may specify another active employee/admin |
+| `project_color` | Optional `#RRGGBB`; used for new projects, defaults to teal |
+| `project_owner_email` | Optional; blank uses the task owner. Admin exports preserve shared/cross-owner projects |
+
+There is **no task-count limit**; files must be **5 MB or smaller** per import.
+Large imports can take longer to validate and save. Preview validates every row
+on the server; nothing is saved until confirmation. Any invalid row blocks the
+entire batch. Saves are transactional, including projects and daily-hour totals.
+Existing matching entries and repeated rows are skipped, not updated. Matching
+compares the owner, task name, start/end, project, and notes. Project names are
+matched within the project owner's account (the task owner by default); missing projects are listed in the
+preview and created on confirmation. Existing project colors are not changed.
+Database IDs and account credentials are never included in exports.
+
+CSV exports prefix formula-like values and leading apostrophes with an apostrophe
+for spreadsheet safety; importing those exports reverses this escaping. JSON
+does not need spreadsheet escaping. Do not remove CSV safety prefixes or enable
+formulas on untrusted files. Imports are additive task transfers, not a full
+database/account backup. Tasks outside the current filters may be hidden after
+import; adjust the dates/project to view them.
+
+Verification (backend tests use an isolated in-memory SQLite database):
+
+```bash
+cd frontend
+npm test
+npm run build
+cd ..
+php api/tests/task_import.php
+```
+
 ## API reference (summary)
 
 | Method | Path | Who |
@@ -123,5 +172,6 @@ protect it, serve over HTTPS, and set `APP_DEBUG=false`.
 | GET | `/api/users/{id}/viewers` · POST/DELETE `/api/viewer-assignments` | admin |
 | GET/POST/PUT/DELETE | `/api/projects` | owner / admin |
 | GET/POST/PUT/DELETE | `/api/tasks` | employee(own) / viewer(assigned) / admin |
+| POST | `/api/tasks/import/preview` · `/api/tasks/import` with `{ "tasks": [...] }` | employee(own) / admin |
 | GET | `/api/stats/summary?user_id=&from=&to=&group_by=day\|week\|project` | scoped |
 | GET | `/api/reports/weekly?user_id=&week_start=YYYY-MM-DD` | scoped, streams .txt |

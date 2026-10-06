@@ -1,14 +1,18 @@
-export default function StatCard({ label, value, sub, icon = '◈', gradient = 'from-violet-500 to-fuchsia-500' }) {
+import Icon from '../Icon.jsx';
+
+const tones = { teal: '15, 118, 110', blue: '67, 115, 166', violet: '119, 100, 161', amber: '166, 122, 51' };
+
+export default function StatCard({ label, value, sub, icon = 'clock', compact = false, tone = 'teal' }) {
   return (
-    <div className="glass-card p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-glow">
+    <div className="surface-card stat-card p-5" style={{ '--stat-rgb': tones[tone] || tones.teal }}>
       <div className="flex items-center justify-between">
-        <p className="field-label mb-0">{label}</p>
-        <div className={`grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br ${gradient} text-base text-white shadow-md`}>
-          {icon}
+        <p className="text-sm font-medium text-slate-500">{label}</p>
+        <div className="stat-icon grid h-8 w-8 place-items-center rounded-lg">
+          <Icon name={icon} className="h-[18px] w-[18px]" />
         </div>
       </div>
-      <p className="font-display mt-3 break-words text-2xl font-bold text-slate-800 sm:text-3xl">{value}</p>
-      {sub && <p className="mt-1 text-xs font-medium text-slate-400">{sub}</p>}
+      <p className={`font-display mt-4 break-words font-semibold tabular-nums text-slate-900 ${compact ? 'text-lg leading-7 sm:text-xl' : 'text-2xl sm:text-3xl'}`}>{value}</p>
+      {sub && <p className="mt-1 text-xs font-medium text-slate-500">{sub}</p>}
     </div>
   );
 }

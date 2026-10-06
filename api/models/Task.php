@@ -56,10 +56,11 @@ class Task {
         if ($from !== null) { $where[] = 'DATE(t.start_datetime) >= ?'; $params[] = $from; }
         if ($to !== null)   { $where[] = 'DATE(t.start_datetime) <= ?'; $params[] = $to; }
 
-        $sql = 'SELECT t.*, p.name AS project_name, p.color AS project_color, u.name AS user_name
+        $sql = 'SELECT t.*, p.name AS project_name, p.color AS project_color, u.name AS user_name, u.email AS user_email, pu.email AS project_owner_email
                   FROM tasks t
                   LEFT JOIN projects p ON p.id = t.project_id
-                  JOIN users u ON u.id = t.user_id';
+                  JOIN users u ON u.id = t.user_id
+                  LEFT JOIN users pu ON pu.id = p.created_by';
         if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
         $sql .= ' ORDER BY t.start_datetime DESC';
         return Database::all($sql, $params);

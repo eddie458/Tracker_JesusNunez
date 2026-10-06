@@ -5,34 +5,11 @@ export default {
     extend: {
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        display: ['"Space Grotesk"', 'Inter', 'ui-sans-serif', 'sans-serif'],
+        display: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
-      boxShadow: {
-        glow: '0 0 40px -8px rgba(139, 92, 246, 0.45)',
-        'glow-pink': '0 0 40px -10px rgba(236, 72, 153, 0.5)',
-        card: '0 4px 24px -6px rgba(76, 29, 149, 0.12)',
-      },
-      keyframes: {
-        blob: {
-          '0%, 100%': { transform: 'translate(0, 0) scale(1)' },
-          '33%': { transform: 'translate(30px, -40px) scale(1.12)' },
-          '66%': { transform: 'translate(-24px, 24px) scale(0.9)' },
-        },
-        floaty: {
-          '0%, 100%': { transform: 'translateY(0)' },
-          '50%': { transform: 'translateY(-6px)' },
-        },
-        shimmer: {
-          '0%': { backgroundPosition: '-200% 0' },
-          '100%': { backgroundPosition: '200% 0' },
-        },
-      },
-      animation: {
-        blob: 'blob 20s ease-in-out infinite',
-        blob2: 'blob 26s ease-in-out infinite 3s',
-        blob3: 'blob 17s ease-in-out infinite 6s',
-        floaty: 'floaty 5s ease-in-out infinite',
-        shimmer: 'shimmer 2.5s linear infinite',
+      boxShadow: { card: '0 2px 4px -2px rgba(28, 45, 40, 0.04)' },
+      colors: {
+        slate: { 50: '#f8faf9', 100: '#eff3f1', 200: '#dfe6e2', 300: '#c0ccc6', 400: '#87978f', 500: '#64766c', 600: '#4e6057', 700: '#374b40', 800: '#24372d', 900: '#182a21', 950: '#0e1a14' },
       },
     },
   },

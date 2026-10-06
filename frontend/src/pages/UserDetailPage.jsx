@@ -22,7 +22,7 @@ export default function UserDetailPage() {
       </div>
     );
   }
-  if (!target) return <div className="glass-card py-16 text-center text-sm font-medium text-slate-400">Loading…</div>;
+  if (!target) return <div className="surface-card py-16 text-center text-sm font-medium text-slate-500">Loading…</div>;
 
   const canEdit = user.role === 'admin';
 
@@ -30,14 +30,15 @@ export default function UserDetailPage() {
     <div className="space-y-4">
       <Link
         to={user.role === 'admin' ? '/admin' : '/viewer'}
-        className="inline-flex items-center gap-1 text-sm font-semibold text-violet-600 hover:text-violet-700"
+        className="inline-flex items-center gap-1 text-sm font-semibold text-teal-600 hover:text-teal-700"
       >
         ← Back
       </Link>
       <DashboardView
         userId={Number(id)}
         canEdit={canEdit}
-        title={`${target.name} · ${target.email}`}
+        title={target.name}
+        subtitle={target.email}
       />
     </div>
   );

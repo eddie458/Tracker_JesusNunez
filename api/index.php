@@ -61,6 +61,8 @@ $router->del ('/api/projects/{id}',  [ProjectController::class, 'destroy']);
 // Tasks
 $router->get ('/api/tasks',       [TaskController::class, 'index']);
 $router->post('/api/tasks',       [TaskController::class, 'store']);
+$router->post('/api/tasks/import/preview', [TaskController::class, 'previewImport']);
+$router->post('/api/tasks/import', [TaskController::class, 'importTasks']);
 $router->get ('/api/tasks/{id}',  [TaskController::class, 'show']);
 $router->put ('/api/tasks/{id}',  [TaskController::class, 'update']);
 $router->del ('/api/tasks/{id}',  [TaskController::class, 'destroy']);

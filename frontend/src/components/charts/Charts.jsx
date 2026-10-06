@@ -5,21 +5,20 @@ import {
 import { paletteColor } from '../../utils/roleStyles.js';
 
 const TOOLTIP_STYLE = {
-  borderRadius: 12,
-  border: '1px solid #e9d5ff',
-  boxShadow: '0 8px 24px -8px rgba(139,92,246,0.35)',
+  borderRadius: 8,
+  border: '1px solid #dfe6e2',
+  boxShadow: '0 4px 16px rgba(28,45,40,0.08)',
   fontSize: 12,
 };
 
-function ChartCard({ title, accent = 'from-violet-500 to-fuchsia-500', children, empty }) {
+function ChartCard({ title, children, empty }) {
   return (
-    <div className="glass-card p-4 sm:p-5">
-      <div className="mb-4 flex items-center gap-2">
-        <span className={`h-2.5 w-2.5 rounded-full bg-gradient-to-br ${accent}`} />
-        <h3 className="text-sm font-bold text-slate-700">{title}</h3>
+    <div className="surface-card p-4 sm:p-5">
+      <div className="mb-5 flex items-center gap-2">
+        <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
       </div>
       {empty ? (
-        <div className="flex h-56 items-center justify-center text-sm font-medium text-slate-300">
+        <div className="flex h-56 items-center justify-center rounded-lg bg-slate-50 text-sm text-slate-500">
           No data for this range
         </div>
       ) : (
@@ -29,23 +28,17 @@ function ChartCard({ title, accent = 'from-violet-500 to-fuchsia-500', children,
   );
 }
 
-// Bar chart — hours per day (or week), with a violet -> fuchsia gradient fill.
+// Bar chart — hours per day or week.
 export function HoursBarChart({ data, xKey = 'label' }) {
   return (
-    <ChartCard title="Hours per period" accent="from-violet-500 to-indigo-500" empty={!data.length}>
+    <ChartCard title="Hours per period" empty={!data.length}>
       <ResponsiveContainer>
         <BarChart data={data} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
-          <defs>
-            <linearGradient id="barFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#8b5cf6" />
-              <stop offset="100%" stopColor="#6366f1" />
-            </linearGradient>
-          </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
           <XAxis dataKey={xKey} tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} />
           <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v) => [`${v}h`, 'Hours']} />
-          <Bar dataKey="hours" fill="url(#barFill)" radius={[6, 6, 0, 0]} maxBarSize={36} />
+          <Bar dataKey="hours" fill="#0f766e" radius={[4, 4, 0, 0]} maxBarSize={32} />
         </BarChart>
       </ResponsiveContainer>
     </ChartCard>
@@ -65,7 +58,7 @@ export function StackedByProject({ stacked }) {
   const projectNames = Object.keys(projects);
 
   return (
-    <ChartCard title="Hours per day by project" accent="from-fuchsia-500 to-rose-500" empty={!data.length}>
+    <ChartCard title="Hours per day by project" empty={!data.length}>
       <ResponsiveContainer>
         <BarChart data={data} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
@@ -85,7 +78,7 @@ export function StackedByProject({ stacked }) {
 // Donut — distribution by project.
 export function ProjectDonut({ data }) {
   return (
-    <ChartCard title="Distribution by project" accent="from-amber-400 to-orange-500" empty={!data.length}>
+    <ChartCard title="Distribution by project" empty={!data.length}>
       <ResponsiveContainer>
         <PieChart>
           <Pie
@@ -112,21 +105,15 @@ export function ProjectDonut({ data }) {
 // Line — weekly trend.
 export function WeeklyTrend({ data }) {
   return (
-    <ChartCard title="Weekly trend" accent="from-cyan-500 to-emerald-500" empty={!data.length}>
+    <ChartCard title="Weekly trend" empty={!data.length}>
       <ResponsiveContainer>
         <LineChart data={data} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
-          <defs>
-            <linearGradient id="lineFill" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#06b6d4" />
-              <stop offset="100%" stopColor="#10b981" />
-            </linearGradient>
-          </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
           <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} />
           <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v) => `${v}h`} />
-          <Line type="monotone" dataKey="hours" stroke="url(#lineFill)" strokeWidth={3}
-            dot={{ r: 4, fill: '#8b5cf6', strokeWidth: 0 }} activeDot={{ r: 6 }} />
+          <Line type="monotone" dataKey="hours" stroke="#0f766e" strokeWidth={2.5}
+            dot={{ r: 3, fill: '#0f766e', strokeWidth: 0 }} activeDot={{ r: 5 }} />
         </LineChart>
       </ResponsiveContainer>
     </ChartCard>

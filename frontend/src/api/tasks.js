@@ -12,3 +12,5 @@ export function listTasks(params = {}) {
 export const createTask = (body) => api.post('/api/tasks', body).then((d) => d.task);
 export const updateTask = (id, body) => api.put(`/api/tasks/${id}`, body).then((d) => d.task);
 export const deleteTask = (id) => api.del(`/api/tasks/${id}`);
+export const previewTaskImport = (tasks) => api.post('/api/tasks/import/preview', { tasks });
+export const importTasks = (tasks) => api.post('/api/tasks/import', { tasks });

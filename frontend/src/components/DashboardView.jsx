@@ -8,6 +8,7 @@ import StatCard from './charts/StatCard.jsx';
 import { HoursBarChart, StackedByProject, ProjectDonut, WeeklyTrend } from './charts/Charts.jsx';
 import TaskTable from './tasks/TaskTable.jsx';
 import TaskForm from './tasks/TaskForm.jsx';
+import Icon from './Icon.jsx';
 import { fmtHours, mondayOf, startOfMonth, isoDate, addDays } from '../utils/format.js';
 
 function weekInputForDate(iso) {
@@ -33,7 +34,7 @@ function weekStartFromInput(weekInput) {
 
 // Shared dashboard. `userId` = whose data to show (null = own). `canEdit` toggles
 // inline task edit/delete (false for viewers).
-export default function DashboardView({ userId = null, canEdit = false, title }) {
+export default function DashboardView({ userId = null, canEdit = false, title, subtitle }) {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const from = searchParams.get('from') || addDays(isoDate(), -29);
@@ -109,12 +110,13 @@ export default function DashboardView({ userId = null, canEdit = false, title })
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
         <div className="min-w-0">
-          <h1 className="font-display break-words text-xl font-bold text-slate-800 sm:text-2xl">{title || 'Dashboard'}</h1>
-          <p className="text-sm text-slate-400">Here's how the hours are stacking up.</p>
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-teal-700">Time overview</p>
+          <h1 className="page-heading break-words">{title || 'Dashboard'}</h1>
+          <p className="page-description break-words">{subtitle || 'A clear view of your time, projects, and progress.'}</p>
         </div>
-        <div className="glass-card flex w-full flex-col gap-2 p-3 sm:w-auto sm:flex-row sm:items-end">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
           <label className="flex flex-col gap-1">
             <span className="field-label mb-0">Week for report</span>
             <input
@@ -125,7 +127,7 @@ export default function DashboardView({ userId = null, canEdit = false, title })
             />
           </label>
           <button onClick={report} className="btn-outline">
-            ⬇ Weekly report
+            <Icon name="download" className="h-4 w-4" />Weekly report
           </button>
         </div>
       </div>
@@ -137,7 +139,7 @@ export default function DashboardView({ userId = null, canEdit = false, title })
       )}
 
       {/* Filters */}
-      <div className="glass-card flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end">
+      <div className="surface-card flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end">
         <Filter label="From">
           <input type="date" value={from} onChange={(e) => setFilter({ from: e.target.value })} className="input-field" />
         </Filter>
@@ -164,14 +166,15 @@ export default function DashboardView({ userId = null, canEdit = false, title })
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 sm:grid-cols-4">
-        <StatCard label="Today" icon="☀" gradient="from-cyan-400 to-blue-500" value={cards ? fmtHours(cards.today * 60) : '—'} />
-        <StatCard label="This week" icon="◈" gradient="from-violet-500 to-indigo-500" value={cards ? fmtHours(cards.week * 60) : '—'} />
-        <StatCard label="This month" icon="✦" gradient="from-fuchsia-500 to-rose-500" value={cards ? fmtHours(cards.month * 60) : '—'} />
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+        <StatCard label="Today" icon="clock" value={cards ? fmtHours(cards.today * 60) : '—'} />
+        <StatCard label="This week" icon="calendar" tone="blue" value={cards ? fmtHours(cards.week * 60) : '—'} />
+        <StatCard label="This month" icon="calendar" tone="violet" value={cards ? fmtHours(cards.month * 60) : '—'} />
         <StatCard
           label="Top project"
-          icon="🏆"
-          gradient="from-amber-400 to-orange-500"
+          tone="amber"
+          compact
+          icon="folder"
           value={cards?.top_project ? cards.top_project.name : '—'}
           sub={cards?.top_project ? fmtHours(cards.top_project.hours * 60) : null}
         />
@@ -179,7 +182,7 @@ export default function DashboardView({ userId = null, canEdit = false, title })
 
       {/* Charts */}
       {loading ? (
-        <div className="glass-card py-16 text-center text-sm font-medium text-slate-400">Loading charts…</div>
+        <div className="surface-card py-16 text-center text-sm font-medium text-slate-500">Loading charts…</div>
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -195,7 +198,7 @@ export default function DashboardView({ userId = null, canEdit = false, title })
 
       {/* Task table */}
       <div>
-        <h2 className="mb-3 text-sm font-bold text-slate-700">Tasks in range</h2>
+        <h2 className="mb-3 text-base font-semibold text-slate-800">Tasks in range</h2>
         <TaskTable
           tasks={tasks}
           onEdit={canEdit ? setEditing : undefined}

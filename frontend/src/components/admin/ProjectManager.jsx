@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { listProjects, createProject, updateProject, deleteProject } from '../../api/users.js';
+import Icon from '../Icon.jsx';
 
 export default function ProjectManager() {
   const [projects, setProjects] = useState([]);
   const [name, setName] = useState('');
-  const [color, setColor] = useState('#8b5cf6');
+  const [color, setColor] = useState('#0f766e');
   const [error, setError] = useState('');
 
   const load = () => listProjects().then(setProjects).catch((e) => setError(e.message));
@@ -32,10 +33,10 @@ export default function ProjectManager() {
   };
 
   return (
-    <div className="glass-card p-4 sm:p-6">
-      <div className="mb-1 flex items-center gap-2">
-        <span className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-sm text-white shadow-md">🏷</span>
-        <h3 className="text-sm font-bold text-slate-700">Projects / categories</h3>
+    <div className="surface-card p-4 sm:p-6">
+      <div className="mb-1 flex items-center gap-3">
+        <span className="icon-tile"><Icon name="folder" className="h-[18px] w-[18px]" /></span>
+        <div><h3 className="text-sm font-semibold text-slate-800">Projects / categories</h3><p className="mt-1 text-xs text-slate-500">Organize time entries by the work you do.</p></div>
       </div>
       {error && (
         <div className="mb-3 mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
@@ -44,24 +45,23 @@ export default function ProjectManager() {
       )}
 
       <form onSubmit={add} className="mb-4 mt-4 flex flex-wrap items-center gap-2">
-        <input value={name} onChange={(e) => setName(e.target.value)} required placeholder="New project name" className="input-field min-w-0 flex-1" />
-        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-12 cursor-pointer rounded-lg border border-slate-200" />
-        <button className="btn-gradient">Add</button>
+        <input aria-label="New project name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="New project name" className="input-field min-w-0 basis-full sm:basis-0 sm:flex-1" />
+        <input aria-label="New project color" type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-12 cursor-pointer rounded-lg border border-slate-200" />
+        <button className="btn-primary">Add</button>
       </form>
 
       <ul className="space-y-1.5">
         {projects.map((p) => (
           <li key={p.id} className="flex items-start justify-between gap-3 rounded-xl bg-white/60 px-3 py-2.5">
-            <span className="min-w-0 break-words flex items-center gap-2.5 text-sm font-medium text-slate-700">
-              <input type="color" value={p.color || '#8b5cf6'} onChange={(e) => changeColor(p, e.target.value)}
-                className="h-6 w-6 cursor-pointer rounded-full border border-slate-200" title="Change color" />
-              {p.name}
-              {p.owner_name && <span className="text-xs font-normal text-slate-400">· {p.owner_name}</span>}
+            <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium text-slate-700">
+              <input type="color" value={p.color || '#0f766e'} onChange={(e) => changeColor(p, e.target.value)}
+                className="h-6 w-6 shrink-0 cursor-pointer rounded-md border border-slate-200" title={`Change color for ${p.name}`} />
+              <span className="min-w-0 break-words">{p.name}{p.owner_name && <span className="mt-0.5 block text-xs font-normal text-slate-500">{p.owner_name}</span>}</span>
             </span>
             <button onClick={() => remove(p)} className="btn-danger-ghost shrink-0">Delete</button>
           </li>
         ))}
-        {!projects.length && <li className="py-3 text-sm font-medium text-slate-400">No projects yet.</li>}
+        {!projects.length && <li className="py-3 text-sm font-medium text-slate-500">No projects yet.</li>}
       </ul>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getUserViewers, assignViewer, revokeViewer } from '../../api/users.js';
+import Icon from '../Icon.jsx';
 
 // Manage which viewers can see a given target user's data.
 export default function ViewerAssignments({ users }) {
@@ -33,12 +34,12 @@ export default function ViewerAssignments({ users }) {
   };
 
   return (
-    <div className="glass-card self-start p-4 sm:p-6">
+    <div className="surface-card self-start p-4 sm:p-6">
       <div className="flex items-center gap-3">
-        <span className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-sm text-white shadow-md">☺</span>
+        <span className="icon-tile"><Icon name="shield" className="h-[18px] w-[18px]" /></span>
         <div>
-          <h3 className="text-sm font-bold text-slate-700">Viewer access</h3>
-          <p className="mt-0.5 text-xs text-slate-400">Give viewers read-only access to a user's data.</p>
+          <h3 className="text-sm font-semibold text-slate-800">Viewer access</h3>
+          <p className="mt-0.5 text-xs text-slate-500">Give viewers read-only access to a user's data.</p>
         </div>
       </div>
       {error && (
@@ -67,19 +68,19 @@ export default function ViewerAssignments({ users }) {
                 {viewers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
             </label>
-            <button className="btn-gradient self-start sm:self-auto">Grant</button>
+            <button className="btn-primary self-start sm:self-auto">Grant</button>
           </form>
 
           <ul className="space-y-1.5">
             {assignments.map((a) => (
               <li key={a.id} className="flex items-start justify-between gap-3 rounded-xl bg-white/60 px-3 py-2.5 text-sm">
                 <span className="min-w-0 break-words font-medium text-slate-700">
-                  {a.viewer_name} <span className="break-all font-normal text-slate-400">· {a.viewer_email}</span>
+                  {a.viewer_name} <span className="break-all font-normal text-slate-500">· {a.viewer_email}</span>
                 </span>
                 <button onClick={() => remove(a)} className="btn-danger-ghost shrink-0">Revoke</button>
               </li>
             ))}
-            {!assignments.length && <li className="py-3 text-sm font-medium text-slate-400">No viewers assigned.</li>}
+            {!assignments.length && <li className="py-3 text-sm font-medium text-slate-500">No viewers assigned.</li>}
           </ul>
         </div>
       )}

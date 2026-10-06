@@ -27,6 +27,21 @@ class TaskController {
         Response::json(['task' => $this->shape($task)]);
     }
 
+    public function previewImport(Request $req): void {
+        $user = Auth::requireRole(['admin', 'employee']);
+        $plan = TaskImport::plan($user, $req->input('tasks'));
+        Response::json(TaskImport::summary($plan));
+    }
+
+    public function importTasks(Request $req): void {
+        $user = Auth::requireRole(['admin', 'employee']);
+        $result = TaskImport::save($user, $req->input('tasks'));
+        if (isset($result['invalid'])) {
+            Response::json(['error' => 'Fix the listed rows before importing. No tasks were saved.', 'preview' => $result['invalid']], 422);
+        }
+        Response::json($result, 201);
+    }
+
     public function store(Request $req): void {
         $user = Auth::requireRole(['admin', 'employee']);
         $data = $this->validateBody($req);
@@ -103,9 +118,11 @@ class TaskController {
             'id' => (int) $t['id'],
             'user_id' => (int) $t['user_id'],
             'user_name' => $t['user_name'] ?? null,
+            'user_email' => $t['user_email'] ?? null,
             'project_id' => $t['project_id'] !== null ? (int) $t['project_id'] : null,
             'project_name' => $t['project_name'] ?? null,
             'project_color' => $t['project_color'] ?? null,
+            'project_owner_email' => $t['project_owner_email'] ?? null,
             'name' => $t['name'],
             'start_datetime' => $t['start_datetime'],
             'end_datetime' => $t['end_datetime'],

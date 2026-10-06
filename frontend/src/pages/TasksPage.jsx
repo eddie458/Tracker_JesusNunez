@@ -3,6 +3,9 @@ import { listTasks, createTask, updateTask, deleteTask } from '../api/tasks.js';
 import { listProjects, createProject } from '../api/users.js';
 import TaskTable from '../components/tasks/TaskTable.jsx';
 import TaskForm from '../components/tasks/TaskForm.jsx';
+import TaskImportDialog from '../components/tasks/TaskImportDialog.jsx';
+import { downloadTasks, portableTasks } from '../utils/taskTransfer.js';
+import Icon from '../components/Icon.jsx';
 import { isoDate, addDays, dateOnly, fmtHours } from '../utils/format.js';
 
 function groupTasksByDay(tasks) {
@@ -28,6 +31,9 @@ export default function TasksPage() {
   const [editing, setEditing] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [showImport, setShowImport] = useState(false);
+  const [exportFormat, setExportFormat] = useState('csv');
 
   const [from, setFrom] = useState(addDays(isoDate(), -29));
   const [to, setTo] = useState(isoDate());
@@ -69,11 +75,11 @@ export default function TasksPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-display text-xl font-bold text-slate-800 sm:text-2xl">Tasks</h1>
-          <p className="text-sm text-slate-400">Log, edit, and review your time entries.</p>
+          <h1 className="page-heading">Tasks</h1>
+          <p className="page-description">Your work, one day at a time. Log and review your time entries.</p>
         </div>
-        <button onClick={() => { setEditing(null); setShowForm(true); }} className="btn-gradient self-start sm:self-auto">
-          + New task
+        <button onClick={() => { setEditing(null); setShowForm(true); }} className="btn-primary self-start sm:self-auto">
+          <Icon name="plus" className="h-4 w-4" />New task
         </button>
       </div>
 
@@ -82,8 +88,21 @@ export default function TasksPage() {
           {error}
         </div>
       )}
+      {notice && <p role="status" className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm text-teal-800">{notice}</p>}
 
-      <div className="glass-card flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end">
+      <div className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div><h2 className="text-sm font-semibold text-slate-800">Take your tasks with you</h2><p className="mt-1 text-xs text-slate-500">Export the current filtered list, or import a CSV / JSON file.</p></div>
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+          <button className="btn-outline col-span-2 sm:col-span-1" onClick={() => setShowImport(true)}><Icon name="upload" className="h-4 w-4" />Import</button>
+          <label className="min-w-0"><span className="sr-only">Export format</span><select className="input-field !py-2 sm:!w-auto" value={exportFormat} onChange={e => setExportFormat(e.target.value)}><option value="csv">CSV</option><option value="json">JSON</option></select></label>
+          <button disabled={loading || !!error || !tasks.length} className="btn-outline" onClick={() => {
+            downloadTasks(portableTasks(tasks), exportFormat, `tasks-${from || 'all'}-to-${to || 'all'}.${exportFormat}`);
+            setNotice(`Exported ${tasks.length} task(s) as ${exportFormat.toUpperCase()} using the current filters.`);
+          }}><Icon name="download" className="h-4 w-4" />Export</button>
+        </div>
+      </div>
+
+      <div className="surface-card flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end">
         <label className="flex w-full flex-col gap-1 sm:w-auto">
           <span className="field-label mb-0.5">From</span>
           <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="input-field" />
@@ -102,7 +121,7 @@ export default function TasksPage() {
       </div>
 
       {loading ? (
-        <div className="glass-card py-16 text-center text-sm font-medium text-slate-400">Loading…</div>
+        <div className="surface-card py-16 text-center text-sm font-medium text-slate-500">Loading…</div>
       ) : taskGroups.length ? (
         <div className="space-y-7">
           {taskGroups.map(([day, dayTasks]) => {
@@ -113,7 +132,7 @@ export default function TasksPage() {
                   <h2 id={`task-day-${day}`} className="font-display text-base font-bold text-slate-700">
                     {dayLabel(day)}
                   </h2>
-                  <span className="badge bg-violet-100 text-violet-700">
+                  <span className="badge bg-teal-50 text-teal-700">
                     {dayTasks.length} {dayTasks.length === 1 ? 'task' : 'tasks'} · {fmtHours(totalMinutes)}
                   </span>
                 </div>
@@ -140,6 +159,10 @@ export default function TasksPage() {
           onCreateProject={handleCreateProject}
         />
       )}
+      {showImport && <TaskImportDialog onClose={() => setShowImport(false)} onImported={async result => {
+        await load();
+        setNotice(`Imported ${result.imported} task(s), skipped ${result.skipped} duplicate(s), and created ${result.projects_created} project(s). Tasks outside the current filters will appear when you adjust the filters.`);
+      }} />}
     </div>
   );
 }
