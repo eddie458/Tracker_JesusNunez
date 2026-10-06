@@ -1,0 +1,11 @@
+# PHP / backend
+api/.env
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+frontend/vite.config.*.timestamp-*.mjs
+
+# OS / editor
+.DS_Store
+*.log

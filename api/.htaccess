@@ -1,0 +1,12 @@
+# Route every /api request through the front controller.
+RewriteEngine On
+
+# Skip real files/directories (none expected under /api, but safe).
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [QSA,L]
+
+# Deny direct access to config, so credentials never leak.
+<FilesMatch "\.(env)$">
+  Require all denied
+</FilesMatch>
