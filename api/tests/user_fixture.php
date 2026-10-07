@@ -34,6 +34,10 @@ $router->get('/api/users/{id}/viewers', [ViewerController::class,'forUser']);
 $router->get('/api/viewer-assignments/mine', [ViewerController::class,'mine']);
 $router->post('/api/viewer-assignments', [ViewerController::class,'store']);
 $router->del('/api/viewer-assignments/{id}', [ViewerController::class,'destroy']);
+$router->get('/api/projects', [ProjectController::class,'index']);
+$router->post('/api/projects', [ProjectController::class,'store']);
+$router->put('/api/projects/{id}', [ProjectController::class,'update']);
+$router->del('/api/projects/{id}', [ProjectController::class,'destroy']);
 try {
     if (!($request->method === 'POST' && $request->path === '/api/auth/login')) Auth::verifyCsrf($request);
     $router->dispatch($request);

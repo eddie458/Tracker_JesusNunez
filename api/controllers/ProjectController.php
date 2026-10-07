@@ -47,9 +47,7 @@ class ProjectController {
         $id = (int) $req->params['id'];
         $project = Project::find($id);
         if (!$project) throw new ApiException('Project not found', 404);
-        if ($user['role'] !== 'admin' && (int) $project['created_by'] !== (int) $user['id']) {
-            throw new ApiException('Forbidden', 403);
-        }
+        Auth::assertCanWrite($user, (int) $project['created_by']);
         return $project;
     }
 }

@@ -1,0 +1,15 @@
+Options -Indexes
+DirectoryIndex index.html
+
+<FilesMatch "(^\.|\.(sql|zip|bak|log)$)">
+  Require all denied
+</FilesMatch>
+
+RewriteEngine On
+# Keep API responses separate from the React single-page application.
+RewriteRule ^api/index\.php$ - [L]
+RewriteRule ^api(?:/.*)?$ api/index.php [QSA,L]
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]

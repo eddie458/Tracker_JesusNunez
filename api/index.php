@@ -87,6 +87,9 @@ try {
 } catch (ApiException $e) {
     Response::error($e->getMessage(), $e->status);
 } catch (Throwable $e) {
+    // Keep diagnostics on the server, never in production JSON responses.
+    error_log(sprintf('Time Tracker %s %s: %s (%s:%d)', $request->method, $request->path,
+        $e->getMessage(), $e->getFile(), $e->getLine()));
     $debug = env('APP_DEBUG', 'false') === 'true';
     Response::error($debug ? $e->getMessage() : 'Server error', 500,
         $debug ? ['trace' => $e->getTraceAsString()] : []);
