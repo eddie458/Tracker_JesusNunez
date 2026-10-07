@@ -18,6 +18,7 @@ $testPdo->exec('PRAGMA foreign_keys=ON;
  INSERT INTO users VALUES (1,"Employee","one@example.com","employee",1),(2,"Other employee","two@example.com","employee",1),(3,"Assigned viewer","viewer@example.com","viewer",1),(4,"Other viewer","other@example.com","viewer",1),(5,"Admin","admin@example.com","admin",1);
  INSERT INTO tasks VALUES (1,1,NULL,"Evidence test"),(2,2,NULL,"Other task");
  INSERT INTO viewer_assignments VALUES (3,1);');
+$testPdo->exec("ALTER TABLE users ADD COLUMN password_hash TEXT DEFAULT 'fixture'");
 $photo = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lAAAAABJRU5ErkJggg==');
 file_put_contents($testDirectory.'/photo.png',$photo);
 file_put_contents($testDirectory.'/notes.txt',"Evidence notes, Unicode: diseño\nSecond line.");

@@ -4,6 +4,7 @@ const paths = {
   tasks: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h3" /></>,
   users: <><circle cx="9" cy="8" r="3" /><path d="M3 21v-2a6 6 0 0112 0v2M16 5a3 3 0 010 6M21 21v-2a6 6 0 00-3-5" /></>,
   settings: <><path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="2" fill="currentColor" /><circle cx="15" cy="17" r="2" fill="currentColor" /></>,
+  palette: <><path d="M12 3a9 9 0 100 18h1a2 2 0 001.4-3.4 1.5 1.5 0 011.1-2.6H18a3 3 0 003-3 9 9 0 00-9-9z" /><circle cx="7.5" cy="10" r=".8" /><circle cx="10" cy="6.5" r=".8" /><circle cx="14" cy="6.5" r=".8" /><circle cx="17" cy="10" r=".8" /></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   logout: <><path d="M9 4H5v16h4M10 12h11M17 8l4 4-4 4" /></>,

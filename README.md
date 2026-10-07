@@ -27,6 +27,44 @@ frontend/          React + Vite app
 
 There is no self-registration — accounts are created only by an admin.
 
+## User administration and login history
+
+Sign-in uses **email and password**, not the display name. A **Viewer** role is
+read-only but does not itself grant access to other accounts. **Viewer access**
+assigns one or more specific users whose dashboards, tasks, reports, and evidence
+that viewer can read. Those users need not be the administrator making the grant.
+
+In **Administration → Users**, use **Edit** to change a user's name, email, role,
+active status, or password. Leave the new-password fields blank to keep the
+existing password. For viewer accounts, select the allowed accounts in the same
+editor. Settings and permissions save atomically; incompatible assignments are
+removed when roles change. Administrators cannot deactivate themselves or remove
+their own admin role. Password resets invalidate other sessions; the current
+session is retained when an administrator changes their own password.
+Sessions from before credential tracking was installed must sign in again once.
+
+The Users list shows each user's last recorded sign-in and a **Login history**
+button. History is admin-only, records successful sign-ins (not page refreshes or
+failed attempts), and starts when this feature is installed—earlier login times
+cannot be recovered. The database stores UTC timestamps; the UI displays them in
+the device's local time zone. History loads in pages of 50 with older entries
+available. This feature does not record IP addresses or user-agent strings.
+
+For an **existing database**, add the history table before deploying the updated
+API (fresh databases include it in `api/schema.sql`):
+
+```bash
+php api/migrate_user_logins.php
+```
+
+The migration is repeatable and does not change existing accounts, passwords, or
+tasks. Isolated user-administration tests use disposable accounts and a temporary
+SQLite database, never the configured app database:
+
+```bash
+php api/tests/users.php
+```
+
 ## Backend setup
 
 1. **Create the database** (MySQL 5.7+ / 8):
@@ -88,7 +126,8 @@ npm run build      # outputs frontend/dist
 ## Appearance
 
 Choose **Sage**, **Ocean**, **Iris**, or **Terracotta** from the sidebar's
-Appearance section (on mobile, open the navigation menu). The same selector is
+Appearance menu (on mobile, open the navigation menu first). Click Appearance
+to reveal the four palettes; selecting one closes the menu. The same selector is
 available on the sign-in page. Each palette applies to the whole app, including
 background gradients, navigation, forms, dialogs, and charts. Custom project
 colors and warning/error colors remain unchanged.
@@ -136,7 +175,10 @@ JSON is recommended for portable task backups. Weekly TXT reports remain separat
 
 Import accepts UTF-8 comma-separated CSV (quoted cells, multiline notes, and a BOM
 are supported) or JSON exported by this app. A plain JSON array of task objects is
-also accepted. Download the CSV template in the import dialog for an example.
+also accepted. Download the CSV or JSON template in the import dialog for an
+editable example. The JSON template includes the versioned `time-tracker-tasks`
+envelope and a sample task with every supported field; add entries to its `tasks`
+array as needed. Leave `user_email` blank to import for your own account.
 
 | Field | Format |
 |-------|--------|
@@ -232,7 +274,11 @@ php api/tests/attachments.php
 |--------|------|-----|
 | POST | `/api/auth/login` · `/logout` · GET `/me` | auth |
 | GET/POST | `/api/users` | admin |
-| GET/PUT/DELETE | `/api/users/{id}` · PUT `/{id}/password` | admin / self / assigned viewer |
+| GET | `/api/users/{id}` | admin / self / assigned viewer |
+| PUT | `/api/users/{id}` | admin; self for name/email only |
+| PUT | `/api/users/{id}/password` | admin / self (current password required for non-admins) |
+| DELETE | `/api/users/{id}` (deactivate) | admin |
+| GET | `/api/users/{id}/logins?before=` · `/api/users/{id}/viewer-targets` | admin |
 | GET | `/api/users/{id}/viewers` · POST/DELETE `/api/viewer-assignments` | admin |
 | GET/POST/PUT/DELETE | `/api/projects` | owner / admin |
 | GET/POST/PUT/DELETE | `/api/tasks` | employee(own) / viewer(assigned) / admin |

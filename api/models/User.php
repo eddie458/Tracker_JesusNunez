@@ -6,7 +6,10 @@ class User {
 
     public static function all(): array {
         return Database::all(
-            'SELECT ' . self::PUBLIC_COLS . ' FROM users ORDER BY name'
+            'SELECT ' . self::PUBLIC_COLS . ',
+             (SELECT logged_in_at FROM user_login_events WHERE user_id = users.id ORDER BY id DESC LIMIT 1) AS last_login_at,
+             (SELECT COUNT(*) FROM user_login_events WHERE user_id = users.id) AS login_count
+             FROM users ORDER BY name, id'
         );
     }
 

@@ -12,10 +12,12 @@ class Auth {
         if (!$user || !password_verify($password, $user['password_hash'])) {
             return null;
         }
+        UserLogin::record((int) $user['id']);
         // Prevent session fixation.
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int) $user['id'];
         $_SESSION['csrf']    = bin2hex(random_bytes(32));
+        $_SESSION['credential_version'] = hash('sha256', $user['password_hash']);
         unset($user['password_hash']);
         return $user;
     }
@@ -38,10 +40,25 @@ class Auth {
         $id = self::id();
         if ($id === null) return null;
         $user = Database::one(
-            'SELECT id, name, email, role, is_active FROM users WHERE id = ? AND is_active = 1',
+            'SELECT id, name, email, role, is_active, password_hash FROM users WHERE id = ? AND is_active = 1',
             [$id]
         );
-        return $user ?: null;
+        if (!$user) return null;
+        $version = hash('sha256', $user['password_hash']);
+        // Legacy sessions reauthenticate once; they cannot silently adopt a reset password.
+        if (!isset($_SESSION['credential_version']) || !is_string($_SESSION['credential_version']) || !hash_equals($_SESSION['credential_version'], $version)) {
+            unset($_SESSION['user_id'], $_SESSION['csrf'], $_SESSION['credential_version']);
+            return null;
+        }
+        $_SESSION['credential_version'] = $version;
+        unset($user['password_hash']);
+        return $user;
+    }
+
+    public static function refreshCredentialVersion(int $userId): void {
+        if (self::id() !== $userId) return;
+        $row = Database::one('SELECT password_hash FROM users WHERE id = ?', [$userId]);
+        if ($row) $_SESSION['credential_version'] = hash('sha256', $row['password_hash']);
     }
 
     // Returns the authenticated user or throws 401.

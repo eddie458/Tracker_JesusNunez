@@ -6,6 +6,8 @@ export const createUser = (body) => api.post('/api/users', body).then((d) => d.u
 export const updateUser = (id, body) => api.put(`/api/users/${id}`, body).then((d) => d.user);
 export const changePassword = (id, body) => api.put(`/api/users/${id}/password`, body);
 export const deactivateUser = (id) => api.del(`/api/users/${id}`);
+export const getUserLogins = (id, before) => api.get(`/api/users/${id}/logins${before ? `?before=${before}` : ''}`);
+export const getViewerTargets = (id) => api.get(`/api/users/${id}/viewer-targets`).then(d => d.targets);
 
 // Projects
 export const listProjects = () => api.get('/api/projects').then((d) => d.projects);

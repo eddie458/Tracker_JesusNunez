@@ -1,0 +1,41 @@
+<?php
+declare(strict_types=1);
+$fixtureToken = getenv('TRACKER_USER_TEST_TOKEN');
+$fixtureDirectory = getenv('TRACKER_USER_TEST_DIR');
+if (!$fixtureToken || !$fixtureDirectory || !hash_equals($fixtureToken, $_SERVER['HTTP_X_TEST_TOKEN'] ?? '')) { http_response_code(403); exit; }
+function db(): PDO {
+    static $pdo;
+    if (!$pdo) {
+        $pdo = new PDO('sqlite:' . getenv('TRACKER_USER_TEST_DIR') . '/fixture.sqlite');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $pdo->exec('PRAGMA foreign_keys=ON');
+    }
+    return $pdo;
+}
+spl_autoload_register(function($class) { foreach (['core','models','controllers'] as $dir) { $path=__DIR__."/../$dir/$class.php"; if (is_file($path)) { require $path; return; } } });
+require __DIR__.'/../helpers/validation.php';
+session_save_path($fixtureDirectory.'/sessions');
+session_name('TRACKER_TEST_SESSION');
+session_start();
+if (($_SERVER['HTTP_X_TEST_LEGACY'] ?? '') === '1') unset($_SESSION['credential_version']);
+$request = new Request();
+$router = new Router();
+$router->post('/api/auth/login', [AuthController::class,'login']);
+$router->get('/api/auth/me', [AuthController::class,'me']);
+$router->get('/api/users', [UserController::class,'index']);
+$router->get('/api/users/{id}', [UserController::class,'show']);
+$router->get('/api/users/{id}/logins', [UserController::class,'logins']);
+$router->put('/api/users/{id}', [UserController::class,'update']);
+$router->put('/api/users/{id}/password', [UserController::class,'updatePassword']);
+$router->del('/api/users/{id}', [UserController::class,'destroy']);
+$router->get('/api/users/{id}/viewer-targets', [ViewerController::class,'targets']);
+$router->get('/api/users/{id}/viewers', [ViewerController::class,'forUser']);
+$router->get('/api/viewer-assignments/mine', [ViewerController::class,'mine']);
+$router->post('/api/viewer-assignments', [ViewerController::class,'store']);
+$router->del('/api/viewer-assignments/{id}', [ViewerController::class,'destroy']);
+try {
+    if (!($request->method === 'POST' && $request->path === '/api/auth/login')) Auth::verifyCsrf($request);
+    $router->dispatch($request);
+} catch(ApiException $e) { Response::error($e->getMessage(), $e->status); }
+catch(Throwable $e) { Response::error('Server error', 500); }

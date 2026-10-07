@@ -42,12 +42,14 @@ $router->get ('/api/auth/me',     [AuthController::class, 'me']);
 $router->get ('/api/users',                 [UserController::class, 'index']);
 $router->post('/api/users',                 [UserController::class, 'store']);
 $router->get ('/api/users/{id}',            [UserController::class, 'show']);
+$router->get ('/api/users/{id}/logins',     [UserController::class, 'logins']);
 $router->put ('/api/users/{id}',            [UserController::class, 'update']);
 $router->put ('/api/users/{id}/password',   [UserController::class, 'updatePassword']);
 $router->del ('/api/users/{id}',            [UserController::class, 'destroy']);
 
 // Viewer assignments
 $router->get ('/api/users/{id}/viewers',       [ViewerController::class, 'forUser']);
+$router->get ('/api/users/{id}/viewer-targets', [ViewerController::class, 'targets']);
 $router->get ('/api/viewer-assignments/mine',  [ViewerController::class, 'mine']);
 $router->post('/api/viewer-assignments',       [ViewerController::class, 'store']);
 $router->del ('/api/viewer-assignments/{id}',  [ViewerController::class, 'destroy']);

@@ -13,7 +13,8 @@ function v_string($value, string $field, int $min = 1, int $max = 255): string {
 }
 
 function v_email($value): string {
-    $email = filter_var(trim((string) $value), FILTER_VALIDATE_EMAIL);
+    if (!is_string($value) || strlen(trim($value)) > 190) throw new ApiException('A valid email of at most 190 bytes is required', 422);
+    $email = filter_var(trim($value), FILTER_VALIDATE_EMAIL);
     if (!$email) throw new ApiException('A valid email is required', 422);
     return strtolower($email);
 }
@@ -23,6 +24,12 @@ function v_role($value): string {
     if (!in_array($value, $allowed, true)) {
         throw new ApiException('Invalid role', 422);
     }
+    return $value;
+}
+
+function v_password($value): string {
+    if (!is_string($value) || mb_strlen($value) < 8) throw new ApiException('Password must be at least 8 characters', 422);
+    if (strlen($value) > 72 || str_contains($value, "\0")) throw new ApiException('Password must be at most 72 bytes and cannot contain null characters', 422);
     return $value;
 }
 

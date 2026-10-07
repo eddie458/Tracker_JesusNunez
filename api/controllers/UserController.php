@@ -12,10 +12,7 @@ class UserController {
         $name  = v_string($req->input('name'), 'name', 1, 120);
         $email = v_email($req->input('email'));
         $role  = v_role($req->input('role', 'employee'));
-        $password = (string) $req->input('password', '');
-        if (mb_strlen($password) < 8) {
-            throw new ApiException('Password must be at least 8 characters', 422);
-        }
+        $password = v_password($req->input('password', ''));
         if (User::findByEmail($email)) {
             throw new ApiException('Email already in use', 409);
         }
@@ -38,29 +35,21 @@ class UserController {
     public function update(Request $req): void {
         $current = Auth::require();
         $id = (int) $req->params['id'];
-        $isSelf = (int) $current['id'] === $id;
-        if ($current['role'] !== 'admin' && !$isSelf) {
-            throw new ApiException('Forbidden', 403);
-        }
+        $user = UserSettings::save($current, $id, $req->body());
+        if (array_key_exists('password', $req->body())) Auth::refreshCredentialVersion($id);
+        Response::json(['user' => $user]);
+    }
 
-        $fields = [];
-        $body = $req->body();
-        if (array_key_exists('name', $body))  $fields['name']  = v_string($body['name'], 'name', 1, 120);
-        if (array_key_exists('email', $body)) {
-            $email = v_email($body['email']);
-            $existing = User::findByEmail($email);
-            if ($existing && (int) $existing['id'] !== $id) {
-                throw new ApiException('Email already in use', 409);
-            }
-            $fields['email'] = $email;
+    public function logins(Request $req): void {
+        Auth::requireRole(['admin']);
+        $id = (int) $req->params['id'];
+        if (!User::find($id)) throw new ApiException('User not found', 404);
+        $cursor = $req->queryParam('before');
+        if ($cursor !== null) {
+            $cursor = v_int($cursor, 'before');
+            if ($cursor < 1) throw new ApiException('before must be a positive login ID', 422);
         }
-        // Only admins may change role / active status.
-        if ($current['role'] === 'admin') {
-            if (array_key_exists('role', $body))      $fields['role'] = v_role($body['role']);
-            if (array_key_exists('is_active', $body)) $fields['is_active'] = $body['is_active'] ? 1 : 0;
-        }
-        User::update($id, $fields);
-        Response::json(['user' => User::find($id)]);
+        Response::json(UserLogin::page($id, $cursor));
     }
 
     public function updatePassword(Request $req): void {
@@ -70,10 +59,8 @@ class UserController {
         if ($current['role'] !== 'admin' && !$isSelf) {
             throw new ApiException('Forbidden', 403);
         }
-        $new = (string) $req->input('password', '');
-        if (mb_strlen($new) < 8) {
-            throw new ApiException('Password must be at least 8 characters', 422);
-        }
+        if (!User::find($id)) throw new ApiException('User not found', 404);
+        $new = v_password($req->input('password', ''));
         // Non-admins changing their own password must supply the current one.
         if ($current['role'] !== 'admin' || $isSelf) {
             $full = User::findByEmail($current['email']);
@@ -85,6 +72,7 @@ class UserController {
             }
         }
         User::setPassword($id, $new);
+        Auth::refreshCredentialVersion($id);
         Response::json(['ok' => true]);
     }
 
@@ -94,7 +82,7 @@ class UserController {
         if ((int) $current['id'] === $id) {
             throw new ApiException('You cannot deactivate your own account', 422);
         }
-        User::deactivate($id);
+        UserSettings::save($current, $id, ['is_active' => false]);
         Response::json(['ok' => true]);
     }
 }

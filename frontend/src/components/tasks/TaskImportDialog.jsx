@@ -9,6 +9,7 @@ export default function TaskImportDialog({ onClose, onImported }) {
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const errorRows = preview?.rows.filter(row => row.status === 'error') || [];
   const dialogRef = useRef(null);
   const busyRef = useRef('');
   busyRef.current = busy;
@@ -73,7 +74,10 @@ export default function TaskImportDialog({ onClose, onImported }) {
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
             <p>Use <strong>CSV</strong> for spreadsheets or <strong>JSON</strong> for portable backups. No task-count limit; files must be 5 MB or smaller.</p>
             <p className="mt-2 text-xs">Required: name, date (YYYY-MM-DD), start_time and end_time (24-hour HH:MM). An end time on or before the start ends the next day.</p>
-            <button disabled={!!busy} className="btn-text mt-2 inline-flex items-center gap-2 !px-0 text-teal-700" onClick={() => downloadTasks(TEMPLATE_TASKS, 'csv', 'task-import-template.csv')}><Icon name="download" className="h-4 w-4" />Download CSV template</button>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <button disabled={!!busy} className="btn-text inline-flex min-h-10 items-center gap-2 !px-0 text-teal-700" onClick={() => downloadTasks(TEMPLATE_TASKS, 'csv', 'task-import-template.csv')}><Icon name="download" className="h-4 w-4" />Download CSV template</button>
+              <button disabled={!!busy} className="btn-text inline-flex min-h-10 items-center gap-2 !px-0 text-teal-700" onClick={() => downloadTasks(TEMPLATE_TASKS, 'json', 'task-import-template.json')}><Icon name="download" className="h-4 w-4" />Download JSON template</button>
+            </div>
           </div>
           <label className="block"><span className="field-label">Choose your file</span><input type="file" accept=".csv,.json,text/csv,application/json" disabled={!!busy} onChange={selectFile} className="input-field min-w-0 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-teal-50 file:px-3 file:py-1 file:font-medium file:text-teal-700" /></label>
           <p className="text-xs leading-relaxed text-slate-500">Imports add entries; existing tasks aren’t changed. Matching entries are skipped. Blank user_email uses your account; only administrators can import for other active users.</p>
@@ -83,6 +87,15 @@ export default function TaskImportDialog({ onClose, onImported }) {
             {preview && <div className="space-y-3">
               <div className="flex flex-wrap gap-2"><span className="badge bg-teal-50 text-teal-700">{preview.ready} ready</span><span className="badge bg-amber-50 text-amber-700">{preview.duplicates} duplicates skipped</span><span className={`badge ${preview.errors ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-500'}`}>{preview.errors} errors</span></div>
               {preview.errors > 0 && <p className="text-sm text-rose-700">Fix the errors in your file and select it again. Nothing will be saved until every row is valid.</p>}
+              {errorRows.length > 0 && <section aria-labelledby="import-errors-title" className="rounded-lg border border-rose-200 bg-rose-50 p-3">
+                <h3 id="import-errors-title" className="text-sm font-semibold text-rose-800">All import errors ({errorRows.length})</h3>
+                <ul aria-label="Import errors" className="mt-3 space-y-3">
+                  {errorRows.map(row => <li key={row.row} className="min-w-0 break-words text-sm text-rose-800">
+                    <p className="font-medium">Row {row.row} · {row.name || 'Unnamed task'}</p>
+                    <p className="mt-1 text-xs text-rose-700">{row.error}</p>
+                  </li>)}
+                </ul>
+              </section>}
               {preview.new_projects.length > 0 && <div className="rounded-lg bg-sky-50 p-3 text-xs text-sky-800"><p className="font-semibold">{preview.new_projects.length} new project(s) will be created when you confirm:</p><ul className="mt-1 list-inside list-disc">{preview.new_projects.map((project, i) => <li key={i}>{project.name} · {project.owner}</li>)}</ul></div>}
               <ol aria-label="Import preview" className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
                 {preview.rows.map(row => <li key={row.row} className="p-3">

@@ -19,6 +19,7 @@ require __DIR__.'/../helpers/validation.php';
 session_start();
 $_SESSION['user_id'] = (int)($_SERVER['HTTP_X_TEST_USER'] ?? 0);
 $_SESSION['csrf'] = $fixtureToken;
+$_SESSION['credential_version'] = hash('sha256', 'fixture');
 $request = new Request();
 $router = new Router();
 $router->get('/api/attachments/limits', [AttachmentController::class,'limits']);

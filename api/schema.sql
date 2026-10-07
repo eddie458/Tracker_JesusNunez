@@ -27,6 +27,15 @@ CREATE TABLE IF NOT EXISTS projects (
   UNIQUE KEY uq_owner_name (created_by, name)
 );
 
+-- Successful sign-ins from the login-history update onward (UTC timestamps).
+CREATE TABLE IF NOT EXISTS user_login_events (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  logged_in_at DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_login_user_id (user_id, id)
+);
+
 CREATE TABLE IF NOT EXISTS tasks (
   id               INT AUTO_INCREMENT PRIMARY KEY,
   user_id          INT NOT NULL,

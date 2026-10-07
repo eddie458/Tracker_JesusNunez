@@ -18,6 +18,18 @@ test('JSON round trip and plain arrays', () => {
   assert.deepEqual(parseTaskFile(serializeTasks(TEMPLATE_TASKS, 'json'), 'tasks.json'), TEMPLATE_TASKS);
   assert.deepEqual(parseTaskFile(JSON.stringify(TEMPLATE_TASKS), 'tasks.json'), TEMPLATE_TASKS);
 });
+test('JSON import template includes the versioned envelope and every editable task field', () => {
+  const source = serializeTasks(TEMPLATE_TASKS, 'json');
+  const template = JSON.parse(source);
+  assert.equal(template.format, 'time-tracker-tasks');
+  assert.equal(template.version, 1);
+  assert.deepEqual(Object.keys(template.tasks[0]).sort(), ['name', 'date', 'start_time', 'end_time', 'project', 'notes', 'user_email', 'project_color', 'project_owner_email'].sort());
+  assert.equal(template.tasks[0].user_email, '');
+  assert.equal(template.tasks[0].project_owner_email, '');
+  assert.deepEqual(parseTaskFile(source, 'task-import-template.json'), TEMPLATE_TASKS);
+  template.tasks.push({ ...template.tasks[0], name: 'Second task', notes: 'Evidence review\nNext steps' });
+  assert.deepEqual(parseTaskFile(JSON.stringify(template), 'task-import-template.json'), template.tasks);
+});
 test('minimal CSV, CRLF, BOM, blank lines, header whitespace', () => {
   assert.deepEqual(parseTaskFile('\uFEFF NAME,date,start_time,end_time\r\nReview,2026-10-06,23:00,01:00\r\n\r\n', 'a.csv'),
     [{ name: 'Review', date: '2026-10-06', start_time: '23:00', end_time: '01:00' }]);

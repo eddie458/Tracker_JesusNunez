@@ -28,8 +28,9 @@ export default function CreateUserForm({ onCreated }) {
     <form onSubmit={submit} className="surface-card p-4 sm:p-6">
       <div className="mb-5 flex items-center gap-3">
         <span className="icon-tile"><Icon name="users" className="h-[18px] w-[18px]" /></span>
-        <div><h3 className="text-sm font-semibold text-slate-800">Create user</h3><p className="mt-1 text-xs text-slate-500">Add someone to your workspace.</p></div>
+        <div><h3 className="text-sm font-semibold text-slate-800">Create user</h3><p className="mt-1 text-xs text-slate-500">Accounts sign in with email and password.</p></div>
       </div>
+      {form.role === 'viewer' && <p className="mb-4 rounded-lg bg-teal-50 p-3 text-xs leading-relaxed text-teal-800">Viewer is a read-only role. After creating this account, use Edit → Accounts this viewer can access, or Viewer access below, to select whose data they can see.</p>}
       {error && (
         <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
           {error}

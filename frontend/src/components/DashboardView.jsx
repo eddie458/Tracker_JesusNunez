@@ -10,6 +10,8 @@ import TaskTable from './tasks/TaskTable.jsx';
 import TaskForm from './tasks/TaskForm.jsx';
 import Icon from './Icon.jsx';
 import { fmtHours, mondayOf, startOfMonth, isoDate, addDays } from '../utils/format.js';
+import { useTheme } from '../context/ThemeContext.jsx';
+import { buildProjectColors } from '../utils/chartData.js';
 
 function weekInputForDate(iso) {
   const date = new Date(`${iso}T00:00:00Z`);
@@ -35,6 +37,7 @@ function weekStartFromInput(weekInput) {
 // Shared dashboard. `userId` = whose data to show (null = own). `canEdit` toggles
 // inline task edit/delete (false for viewers).
 export default function DashboardView({ userId = null, canEdit = false, title, subtitle }) {
+  const { theme } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const from = searchParams.get('from') || addDays(isoDate(), -29);
@@ -72,15 +75,16 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
     setLoading(true);
     setError('');
     try {
-      const [main, dist, trend, taskList] = await Promise.all([
+      const [main, dist, trend, taskList, daily] = await Promise.all([
         getSummary({ ...baseParams, group_by: groupBy }),
         getSummary({ ...baseParams, group_by: 'project' }),
         getSummary({ ...baseParams, from: addDays(from, -7 * 7), group_by: 'week' }),
         listTasks(baseParams),
+        groupBy === 'week' ? getSummary({ ...baseParams, group_by: 'day' }) : Promise.resolve(null),
       ]);
       setCards(main.cards);
       setMainRows(main.rows);
-      setStacked(main.stacked || []);
+      setStacked(daily?.stacked || main.stacked || []);
       setProjectDist(dist.rows);
       setWeekTrend(trend.rows);
       setTasks(taskList);
@@ -93,6 +97,11 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
 
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [baseParams, groupBy]);
   useEffect(() => { listProjects().then(setProjects).catch(() => {}); }, []);
+  const projectColors = useMemo(() => buildProjectColors([
+    ...projects.map(project => ({ label: project.name, color: project.color })),
+    ...projectDist,
+    ...stacked.map(row => ({ label: row.project, color: row.color })),
+  ], theme), [projects, projectDist, stacked, theme]);
 
   const handleUpdate = async (body) => {
     await updateTask(editing.id, body);
@@ -186,11 +195,11 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <HoursBarChart data={mainRows} />
-            {groupBy === 'day' ? <StackedByProject stacked={stacked} /> : <WeeklyTrend data={weekTrend} />}
+            <HoursBarChart data={mainRows} period={groupBy} />
+            <StackedByProject stacked={stacked} projectColors={projectColors} />
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ProjectDonut data={projectDist} />
+            <ProjectDonut data={projectDist} projectColors={projectColors} />
             <WeeklyTrend data={weekTrend} />
           </div>
         </>
