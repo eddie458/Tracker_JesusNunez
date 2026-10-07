@@ -21,7 +21,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
 
-      <Route path="/" element={<Protected><DashboardPage /></Protected>} />
+      <Route path="/" element={<Protected roles={['admin', 'employee']}><DashboardPage /></Protected>} />
       <Route
         path="/tasks"
         element={<Protected roles={['admin', 'employee']}><TasksPage /></Protected>}

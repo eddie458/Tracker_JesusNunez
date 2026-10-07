@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { homePathForRole } from '../utils/workspaceNavigation.js';
 
 // Wraps a route: requires a session, and optionally one of requiredRoles.
 export default function ProtectedRoute({ children, requiredRoles }) {
@@ -18,6 +19,7 @@ export default function ProtectedRoute({ children, requiredRoles }) {
   if (!user) return <Navigate to="/login" replace />;
 
   if (requiredRoles && !requiredRoles.includes(user.role)) {
+    if (user.role === 'viewer') return <Navigate to={homePathForRole(user.role)} replace />;
     return (
       <div className="relative flex h-screen flex-col items-center justify-center gap-2">
         <div className="surface-card px-8 py-6 text-center">

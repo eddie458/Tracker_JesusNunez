@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Icon from '../components/Icon.jsx';
 import ThemeMenu from '../components/layout/ThemeMenu.jsx';
+import { homePathForRole } from '../utils/workspaceNavigation.js';
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -12,15 +13,15 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (user) { navigate('/', { replace: true }); return null; }
+  if (user) return <Navigate to={homePathForRole(user.role)} replace />;
 
   const submit = async (e) => {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      await login(email, password);
-      navigate('/', { replace: true });
+      const loggedIn = await login(email, password);
+      navigate(homePathForRole(loggedIn.role), { replace: true });
     } catch (err) {
       setError(err.message || 'Login failed');
     } finally {

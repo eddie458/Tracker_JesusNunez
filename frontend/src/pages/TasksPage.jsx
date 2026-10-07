@@ -1,28 +1,12 @@
 import { useEffect, useState } from 'react';
 import { listTasks, createTask, updateTask, deleteTask } from '../api/tasks.js';
 import { listProjects, createProject } from '../api/users.js';
-import TaskTable from '../components/tasks/TaskTable.jsx';
+import GroupedTaskList from '../components/tasks/GroupedTaskList.jsx';
 import TaskForm from '../components/tasks/TaskForm.jsx';
 import TaskImportDialog from '../components/tasks/TaskImportDialog.jsx';
 import { downloadTasks, portableTasks } from '../utils/taskTransfer.js';
 import Icon from '../components/Icon.jsx';
-import { isoDate, addDays, dateOnly, fmtHours } from '../utils/format.js';
-
-function groupTasksByDay(tasks) {
-  const groups = tasks.reduce((byDay, task) => {
-    const day = dateOnly(task.start_datetime);
-    (byDay[day] ||= []).push(task);
-    return byDay;
-  }, {});
-
-  return Object.entries(groups).sort(([a], [b]) => b.localeCompare(a));
-}
-
-function dayLabel(day) {
-  return new Intl.DateTimeFormat(undefined, {
-    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
-  }).format(new Date(`${day}T00:00:00`));
-}
+import { isoDate, addDays } from '../utils/format.js';
 
 export default function TasksPage() {
   const [tasks, setTasks] = useState([]);
@@ -69,7 +53,6 @@ export default function TasksPage() {
     setProjects((prev) => [...prev, project]);
     return project;
   };
-  const taskGroups = groupTasksByDay(tasks);
 
   return (
     <div className="space-y-6">
@@ -122,33 +105,13 @@ export default function TasksPage() {
 
       {loading ? (
         <div className="surface-card py-16 text-center text-sm font-medium text-slate-500">Loading…</div>
-      ) : taskGroups.length ? (
-        <div className="space-y-7">
-          {taskGroups.map(([day, dayTasks]) => {
-            const totalMinutes = dayTasks.reduce((total, task) => total + Number(task.duration_minutes || 0), 0);
-            return (
-              <section key={day} aria-labelledby={`task-day-${day}`}>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
-                  <h2 id={`task-day-${day}`} className="font-display text-base font-bold text-slate-700">
-                    {dayLabel(day)}
-                  </h2>
-                  <span className="badge bg-teal-50 text-teal-700">
-                    {dayTasks.length} {dayTasks.length === 1 ? 'task' : 'tasks'} · {fmtHours(totalMinutes)}
-                  </span>
-                </div>
-                <TaskTable
-                  tasks={dayTasks}
-                  hideDate
-                  onEdit={(t) => { setEditing(t); setShowForm(true); }}
-                  onDelete={handleDelete}
-                  onAttachmentsChanged={() => load({ background: true })}
-                />
-              </section>
-            );
-          })}
-        </div>
       ) : (
-        <TaskTable tasks={[]} />
+        <GroupedTaskList
+          tasks={tasks}
+          onEdit={t => { setEditing(t); setShowForm(true); }}
+          onDelete={handleDelete}
+          onAttachmentsChanged={() => load({ background: true })}
+        />
       )}
 
       {showForm && (

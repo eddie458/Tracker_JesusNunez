@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import Icon from '../Icon.jsx';
 import { initials } from '../../utils/roleStyles.js';
 import ThemeMenu from './ThemeMenu.jsx';
+import { workspaceNavigation } from '../../utils/workspaceNavigation.js';
 
 function NavItem({ to, label, icon, onClick }) {
   return (
@@ -18,7 +19,6 @@ export default function Shell({ children }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const isViewer = user?.role === 'viewer';
   const closeMenu = () => setMenuOpen(false);
   const section = pathname === '/tasks' ? 'Time entries' : pathname === '/admin' ? 'Administration' : pathname === '/viewer' || pathname.startsWith('/users/') ? 'People' : 'Overview';
   const handleLogout = async () => { await logout(); navigate('/login'); };
@@ -35,10 +35,7 @@ export default function Shell({ children }) {
         <div className="mb-10 flex items-center justify-between gap-2">{brand}<button type="button" onClick={closeMenu} aria-label="Close navigation" className="grid h-8 w-8 place-items-center rounded-md text-slate-500 lg:hidden"><Icon name="close" /></button></div>
         <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-400">Workspace</p>
         <nav className="space-y-1" aria-label="Main navigation">
-          <NavItem to="/" label="Dashboard" icon="dashboard" onClick={closeMenu} />
-          {!isViewer && <NavItem to="/tasks" label="Tasks" icon="tasks" onClick={closeMenu} />}
-          {user?.role === 'admin' && <NavItem to="/admin" label="Administration" icon="settings" onClick={closeMenu} />}
-          {isViewer && <NavItem to="/viewer" label="People" icon="users" onClick={closeMenu} />}
+          {workspaceNavigation(user?.role).map(item => <NavItem key={item.to} {...item} onClick={closeMenu} />)}
         </nav>
         <div className="mt-auto pt-8">
           <div className="mb-5"><ThemeMenu /></div>

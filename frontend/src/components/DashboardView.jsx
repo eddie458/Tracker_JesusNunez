@@ -6,7 +6,7 @@ import { listProjects } from '../api/users.js';
 import { downloadWeeklyReport } from '../api/reports.js';
 import StatCard from './charts/StatCard.jsx';
 import { HoursBarChart, StackedByProject, ProjectDonut, WeeklyTrend } from './charts/Charts.jsx';
-import TaskTable from './tasks/TaskTable.jsx';
+import GroupedTaskList from './tasks/GroupedTaskList.jsx';
 import TaskForm from './tasks/TaskForm.jsx';
 import Icon from './Icon.jsx';
 import { fmtHours, mondayOf, startOfMonth, isoDate, addDays } from '../utils/format.js';
@@ -208,8 +208,9 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
       {/* Task table */}
       <div>
         <h2 className="mb-3 text-base font-semibold text-slate-800">Tasks in range</h2>
-        <TaskTable
+        <GroupedTaskList
           tasks={tasks}
+          headingLevel={3}
           onEdit={canEdit ? setEditing : undefined}
           onDelete={canEdit ? handleDelete : undefined}
         />
