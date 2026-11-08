@@ -165,17 +165,21 @@ protect it, serve over HTTPS, and set `APP_DEBUG=false`.
 - **Security.** PHP sessions with an `HttpOnly` cookie, bcrypt password hashing,
   a CSRF token required on POST/PUT/DELETE, and PDO prepared statements
   everywhere.
+- **Paged task lists.** The Dashboard and Tasks lists show up to 20 tasks per
+  page without splitting a day, so each day's totals stay accurate. A single day
+  with more than 20 tasks gets a page to itself.
 
 ## Task import and export
 
-On **Tasks**, use **Import** or choose **CSV / JSON → Export**. Export includes
-all entries in the current date/project filters (and the user's permitted scope),
-not just a visible day. CSV is recommended for editing in Excel or Google Sheets;
-JSON is recommended for portable task backups. Weekly TXT reports remain separate.
+On **Tasks**, use **Import** or choose **JSON / CSV → Export** (JSON is selected
+by default). Export includes all entries in the current date/project filters (and
+the user's permitted scope), not just the visible page. JSON is recommended for
+portable task backups; CSV is recommended for editing in Excel or Google Sheets.
+Weekly TXT reports remain separate.
 
 Import accepts UTF-8 comma-separated CSV (quoted cells, multiline notes, and a BOM
 are supported) or JSON exported by this app. A plain JSON array of task objects is
-also accepted. Download the CSV or JSON template in the import dialog for an
+also accepted. Download the JSON or CSV template in the import dialog for an
 editable example. The JSON template includes the versioned `time-tracker-tasks`
 envelope and a sample task with every supported field; add entries to its `tasks`
 array as needed. Leave `user_email` blank to import for your own account.

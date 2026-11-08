@@ -72,14 +72,14 @@ export default function TaskImportDialog({ onClose, onImported }) {
         </div>
         <div className="space-y-4 overflow-y-auto p-4 sm:p-6">
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-            <p>Use <strong>CSV</strong> for spreadsheets or <strong>JSON</strong> for portable backups. No task-count limit; files must be 5 MB or smaller.</p>
+            <p>Use <strong>JSON</strong> for portable backups or <strong>CSV</strong> for spreadsheets. No task-count limit; files must be 5 MB or smaller.</p>
             <p className="mt-2 text-xs">Required: name, date (YYYY-MM-DD), start_time and end_time (24-hour HH:MM). An end time on or before the start ends the next day.</p>
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-              <button disabled={!!busy} className="btn-text inline-flex min-h-10 items-center gap-2 !px-0 text-teal-700" onClick={() => downloadTasks(TEMPLATE_TASKS, 'csv', 'task-import-template.csv')}><Icon name="download" className="h-4 w-4" />Download CSV template</button>
               <button disabled={!!busy} className="btn-text inline-flex min-h-10 items-center gap-2 !px-0 text-teal-700" onClick={() => downloadTasks(TEMPLATE_TASKS, 'json', 'task-import-template.json')}><Icon name="download" className="h-4 w-4" />Download JSON template</button>
+              <button disabled={!!busy} className="btn-text inline-flex min-h-10 items-center gap-2 !px-0 text-teal-700" onClick={() => downloadTasks(TEMPLATE_TASKS, 'csv', 'task-import-template.csv')}><Icon name="download" className="h-4 w-4" />Download CSV template</button>
             </div>
           </div>
-          <label className="block"><span className="field-label">Choose your file</span><input type="file" accept=".csv,.json,text/csv,application/json" disabled={!!busy} onChange={selectFile} className="input-field min-w-0 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-teal-50 file:px-3 file:py-1 file:font-medium file:text-teal-700" /></label>
+          <label className="block"><span className="field-label">Choose your file</span><input type="file" accept=".json,.csv,application/json,text/csv" disabled={!!busy} onChange={selectFile} className="input-field min-w-0 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-teal-50 file:px-3 file:py-1 file:font-medium file:text-teal-700" /></label>
           <p className="text-xs leading-relaxed text-slate-500">Imports add entries; existing tasks aren’t changed. Matching entries are skipped. Blank user_email uses your account; only administrators can import for other active users.</p>
           <div aria-live="polite" aria-busy={!!busy}>
             {busy === 'preview' && <p className="text-sm text-teal-700">Checking your file…</p>}

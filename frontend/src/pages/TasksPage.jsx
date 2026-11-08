@@ -17,7 +17,7 @@ export default function TasksPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [showImport, setShowImport] = useState(false);
-  const [exportFormat, setExportFormat] = useState('csv');
+  const [exportFormat, setExportFormat] = useState('json');
 
   const [from, setFrom] = useState(addDays(isoDate(), -29));
   const [to, setTo] = useState(isoDate());
@@ -42,11 +42,12 @@ export default function TasksPage() {
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [from, to, projectId]);
 
   const handleCreate = async (body) => { const saved = await createTask(body); await load(); return saved; };
-  const handleUpdate = async (body) => { const saved = await updateTask(editing.id, body); await load(); return saved; };
+  // Background reloads keep the list mounted, so edits stay on the current page.
+  const handleUpdate = async (body) => { const saved = await updateTask(editing.id, body); await load({ background: true }); return saved; };
   const handleDelete = async (task) => {
     if (!confirm(`Delete "${task.name}" and all its evidence attachments? This cannot be undone.`)) return;
     await deleteTask(task.id);
-    await load();
+    await load({ background: true });
   };
   const handleCreateProject = async (name) => {
     const project = await createProject({ name });
@@ -74,10 +75,10 @@ export default function TasksPage() {
       {notice && <p role="status" className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm text-teal-800">{notice}</p>}
 
       <div className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div><h2 className="text-sm font-semibold text-slate-800">Take your tasks with you</h2><p className="mt-1 text-xs text-slate-500">Export the current filtered list, or import a CSV / JSON file.</p></div>
+        <div><h2 className="text-sm font-semibold text-slate-800">Take your tasks with you</h2><p className="mt-1 text-xs text-slate-500">Export the current filtered list, or import a JSON / CSV file.</p></div>
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
           <button className="btn-outline col-span-2 sm:col-span-1" onClick={() => setShowImport(true)}><Icon name="upload" className="h-4 w-4" />Import</button>
-          <label className="min-w-0"><span className="sr-only">Export format</span><select className="input-field !py-2 sm:!w-auto" value={exportFormat} onChange={e => setExportFormat(e.target.value)}><option value="csv">CSV</option><option value="json">JSON</option></select></label>
+          <label className="min-w-0"><span className="sr-only">Export format</span><select className="input-field !py-2 sm:!w-auto" value={exportFormat} onChange={e => setExportFormat(e.target.value)}><option value="json">JSON</option><option value="csv">CSV</option></select></label>
           <button disabled={loading || !!error || !tasks.length} className="btn-outline" onClick={() => {
             downloadTasks(portableTasks(tasks), exportFormat, `tasks-${from || 'all'}-to-${to || 'all'}.${exportFormat}`);
             setNotice(`Exported ${tasks.length} task(s) as ${exportFormat.toUpperCase()} using the current filters.`);

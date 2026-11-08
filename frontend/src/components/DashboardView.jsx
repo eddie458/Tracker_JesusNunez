@@ -209,6 +209,7 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
       <div>
         <h2 className="mb-3 text-base font-semibold text-slate-800">Tasks in range</h2>
         <GroupedTaskList
+          key={[userId, from, to, projectFilter].join('|')}
           tasks={tasks}
           headingLevel={3}
           onEdit={canEdit ? setEditing : undefined}
