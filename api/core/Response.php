@@ -23,8 +23,8 @@ class Response {
         exit;
     }
 
-    public static function noContent(): void {
-        http_response_code(204);
+    public static function noContent(int $status = 204): void {
+        http_response_code($status);
         exit;
     }
 }

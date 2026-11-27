@@ -21,6 +21,18 @@ class Project {
         return Database::one('SELECT * FROM projects WHERE id = ?', [$id]);
     }
 
+    public static function activeForOwner(int $userId): array {
+        $rows = Database::all('SELECT id, name FROM projects WHERE created_by = ? AND is_archived = 0 ORDER BY name, id', [$userId]);
+        return array_map(fn($row) => ['id' => (int) $row['id'], 'name' => $row['name']], $rows);
+    }
+
+    // Call inside the write transaction to hold the project active until commit.
+    public static function lockActiveForOwner(int $id, int $userId): bool {
+        $lock = db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        return Database::one('SELECT id FROM projects WHERE id = ? AND created_by = ? AND is_archived = 0' . $lock,
+            [$id, $userId]) !== null;
+    }
+
     public static function create(int $ownerId, string $name, string $color): int {
         return Database::insert(
             'INSERT INTO projects (name, color, created_by) VALUES (?, ?, ?)',

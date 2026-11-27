@@ -4,6 +4,8 @@ import Shell from './components/layout/Shell.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import TasksPage from './pages/TasksPage.jsx';
+import NotesPage from './pages/NotesPage.jsx';
+import AccountPage from './pages/AccountPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import UserDetailPage from './pages/UserDetailPage.jsx';
 import ViewerPage from './pages/ViewerPage.jsx';
@@ -25,6 +27,14 @@ export default function App() {
       <Route
         path="/tasks"
         element={<Protected roles={['admin', 'employee']}><TasksPage /></Protected>}
+      />
+      <Route
+        path="/notes"
+        element={<Protected roles={['admin', 'employee']}><NotesPage /></Protected>}
+      />
+      <Route
+        path="/account"
+        element={<Protected roles={['admin', 'employee']}><AccountPage /></Protected>}
       />
       <Route
         path="/users/:id"

@@ -222,6 +222,72 @@ cd ..
 php api/tests/task_import.php
 ```
 
+## AI integrations and Notes
+
+Open **Account → Integration tokens → New token** and name the client. Choose
+**Save notes**, **Log tasks**, and/or **List projects**, set its lifetime, and
+choose the projects it may use. Copy the token into the client’s credential
+settings when Tracker displays it. You can see when the token was last used
+and revoke it from **Account**. Tokens act on behalf of the account that issued
+them, including when that account is an administrator. The project list
+contains active projects owned by that account.
+
+A signed-in employee or administrator can use **Notes → New note** to save a
+work date, title, text, and optional project. Notes also shows summaries from
+connected clients with the name of the integration that sent them. For
+confirmed hours, the client can log a time entry on **Tasks**, including its
+own notes. Tasks count toward dashboard and report totals.
+
+For an existing database, apply [migration 003](api/migrations/003_agent_integrations.sql)
+to add integrations, then [migration 004](api/migrations/004_manual_work_notes.sql)
+to enable direct note creation. With a locally configured database, run
+`php api/migrate_agent_integrations.php`. For Hostinger, use the
+[Hostinger update instructions](deployment/hostinger/README.md#ai-integrations-update).
+
+### Connect a client
+
+Send `Authorization: Bearer <token>` with agent requests over HTTPS in production.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /api/v1/openapi.json` | Public OpenAPI schema for client configuration |
+| `GET /api/v1/projects` | List projects available to this token |
+| `POST /api/v1/notes` | Save a dated note |
+| `POST /api/v1/tasks` | Log a timed task |
+| `POST /api/mcp` | Discover and call authorized tools through Streamable HTTP |
+
+For example, with a notes token stored as `TRACKER_TOKEN`, use a unique
+`request_id` for each write. Include `project_id` when the token is limited to
+selected projects.
+
+```sh
+curl --fail-with-body https://tracker.jesusnunez.top/api/v1/notes \
+  -H "Authorization: Bearer $TRACKER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"request_id":"summary-2026-11-24-01","date":"2026-11-24","title":"Import review","body":"Checked the import and documented the results."}'
+```
+
+Use the same `request_id` and payload when retrying. A new write returns HTTP
+201 with the saved `id`. A replay returns HTTP 200 with the same `id` and
+`replayed: true`. Reusing the ID with different content returns HTTP 409.
+Tokens can complete up to 60 requests per minute.
+
+- **Codex** can call REST directly or add the MCP URL with a token environment
+  variable. `codex mcp add tracker --url https://tracker.jesusnunez.top/api/mcp --bearer-token-env-var TRACKER_TOKEN`
+  [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+- **Claude Code** can use the MCP URL with an `Authorization` header containing
+  `Bearer ${TRACKER_TOKEN}` in its HTTP MCP configuration. **Claude web** and
+  **Cowork** can add the same URL as a custom connector with the bearer token in
+  its request-header settings.
+  [Claude Code MCP](https://code.claude.com/docs/en/mcp) ·
+  [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+- **ChatGPT** can use a private GPT Action where your workspace allows Actions.
+  Import the OpenAPI URL and set its API key authentication to Bearer.
+  [GPT Actions setup](https://developers.openai.com/api/docs/actions/getting-started)
+
+Run `php api/tests/integrations.php` to verify token ownership, project access,
+revocation, and write retries using a disposable SQLite database.
+
 ## Task evidence attachments
 
 Use **Add evidence files** in the New/Edit task form, or expand **Evidence** on a

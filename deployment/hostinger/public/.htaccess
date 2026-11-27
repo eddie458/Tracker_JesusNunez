@@ -6,6 +6,10 @@ DirectoryIndex index.html
 </FilesMatch>
 
 RewriteEngine On
+# Supply Authorization to PHP after LiteSpeed's internal rewrite.
+RewriteCond %{HTTP:Authorization} !^$
+RewriteRule ^api(?:/|$) - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
 # Keep API responses separate from the React single-page application.
 RewriteRule ^api/index\.php$ - [L]
 RewriteRule ^api(?:/.*)?$ api/index.php [QSA,L]

@@ -53,3 +53,20 @@ to build an update archive that excludes `.env` entirely. Merge code files into
 the existing private `tracker_api` folder; retain the production credentials.
 Copy the frontend's `favicon.svg` alongside `index.html`, and retain old hashed
 assets with the backed-up HTML for rollback.
+
+## AI integrations update
+
+1. Back up the existing Tracker database and site files. In phpMyAdmin, select
+   the Tracker database and import `api/migrations/003_agent_integrations.sql`
+   if the integration tables are missing. Then import
+   `api/migrations/004_manual_work_notes.sql` to enable **Notes → New note**.
+   New deployments get the full schema from `api/schema.sql`.
+2. Build React and create packages with `--update`. Install both packages, using
+   the updated public `.htaccess` to forward `Authorization` to PHP. Keep the
+   production `.env` and HTTPS settings in place.
+3. Sign in, open **Account**, and create a short-lived test token with **List
+   projects** and **Save notes**. From an external client, confirm `GET
+   /api/v1/projects` returns JSON with that token, save a sample work note,
+   and check that it appears in **Notes**. Revoke the token and confirm the next
+   API request receives HTTP 401. The OpenAPI schema is at `/api/v1/openapi.json`
+   and the MCP endpoint is `/api/mcp`.

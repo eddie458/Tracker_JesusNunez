@@ -41,15 +41,18 @@ function v_int($value, string $field): int {
 }
 
 function v_date($value, string $field): string {
-    $d = DateTime::createFromFormat('Y-m-d', (string) $value);
-    if (!$d || $d->format('Y-m-d') !== $value) {
+    if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value)) {
+        throw new ApiException("$field must be a YYYY-MM-DD date", 422);
+    }
+    $date = DateTime::createFromFormat('!Y-m-d', $value);
+    if (!$date || $date->format('Y-m-d') !== $value) {
         throw new ApiException("$field must be a YYYY-MM-DD date", 422);
     }
     return $value;
 }
 
 function v_time($value, string $field): string {
-    if (!preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', (string) $value)) {
+    if (!is_string($value) || !preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/D', $value)) {
         throw new ApiException("$field must be a HH:MM time", 422);
     }
     return $value;
@@ -61,4 +64,38 @@ function v_color($value): string {
         throw new ApiException('Color must be a hex value like #4f46e5', 422);
     }
     return $v;
+}
+
+function v_task_entry(array $body): array {
+    $name = v_string($body['name'] ?? null, 'name', 1, 200);
+    $date = v_date($body['date'] ?? null, 'date');
+    $start = v_time($body['start_time'] ?? null, 'start_time');
+    $end = v_time($body['end_time'] ?? null, 'end_time');
+    $notes = $body['notes'] ?? null;
+    $notes = ($notes === null || $notes === '') ? null : v_string($notes, 'notes', 1, 5000);
+
+    $times = Task::buildDatetimes($date, $start, $end);
+    if ($times['minutes'] <= 0) throw new ApiException('Task duration must be greater than zero', 422);
+    return $times + ['name' => $name, 'notes' => $notes];
+}
+
+function v_work_note(array $body): array {
+    return [
+        'date' => v_date($body['date'] ?? null, 'date'),
+        'title' => v_string($body['title'] ?? null, 'title', 1, 200),
+        'body' => v_string($body['body'] ?? null, 'body', 1, 10000),
+    ];
+}
+
+function v_optional_project_id($value): ?int {
+    if ($value !== null && (!is_int($value) || $value < 1)) {
+        throw new ApiException('project_id must be a positive integer or null', 422);
+    }
+    return $value;
+}
+
+function v_allowed_fields(array $body, array $allowed): void {
+    foreach (array_keys($body) as $field) {
+        if (!in_array($field, $allowed, true)) throw new ApiException("Unexpected field: $field", 422);
+    }
 }

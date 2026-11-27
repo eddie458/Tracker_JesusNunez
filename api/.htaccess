@@ -1,5 +1,7 @@
 # Route every /api request through the front controller.
 RewriteEngine On
+RewriteCond %{HTTP:Authorization} !^$
+RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
 # Skip real files/directories (none expected under /api, but safe).
 RewriteCond %{REQUEST_FILENAME} !-f

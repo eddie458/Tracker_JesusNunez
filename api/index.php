@@ -18,17 +18,29 @@ require __DIR__ . '/helpers/validation.php';
 require __DIR__ . '/middleware/require_auth.php';
 require __DIR__ . '/middleware/require_role.php';
 
-session_start();
-
 $request = new Request();
+$agentRoute = $request->path === '/api/mcp' || str_starts_with($request->path, '/api/v1/');
+$tokenSettings = $request->path === '/api/integrations/tokens'
+    || str_starts_with($request->path, '/api/integrations/tokens/');
 
-// CSRF protection for state-changing verbs (skip login, which mints the token).
-try {
-    if (!($request->method === 'POST' && $request->path === '/api/auth/login')) {
-        Auth::verifyCsrf($request);
+if ($agentRoute || $tokenSettings || $request->path === '/api/notes') {
+    header('Cache-Control: no-store');
+    header('X-Content-Type-Options: nosniff');
+}
+if (($agentRoute || $tokenSettings) && !$https && PHP_SAPI !== 'cli-server') {
+    Response::error('HTTPS is required', 403);
+}
+
+// The agent routes authenticate only with bearer tokens and never open a session.
+if (!$agentRoute) {
+    session_start();
+    try {
+        if (!($request->method === 'POST' && $request->path === '/api/auth/login')) {
+            Auth::verifyCsrf($request);
+        }
+    } catch (ApiException $e) {
+        Response::error($e->getMessage(), $e->status);
     }
-} catch (ApiException $e) {
-    Response::error($e->getMessage(), $e->status);
 }
 
 $router = new Router();
@@ -69,6 +81,22 @@ $router->get ('/api/tasks/{id}',  [TaskController::class, 'show']);
 $router->put ('/api/tasks/{id}',  [TaskController::class, 'update']);
 $router->del ('/api/tasks/{id}',  [TaskController::class, 'destroy']);
 
+// Signed-in account settings and notes
+$router->get('/api/integrations/tokens', [IntegrationController::class, 'index']);
+$router->post('/api/integrations/tokens', [IntegrationController::class, 'store']);
+$router->del('/api/integrations/tokens/{id}', [IntegrationController::class, 'destroy']);
+$router->get('/api/notes', [WorkNoteController::class, 'index']);
+$router->post('/api/notes', [WorkNoteController::class, 'store']);
+
+// External integrations
+$router->get('/api/v1/openapi[.]json', [AgentController::class, 'openApi']);
+$router->get('/api/v1/projects', [AgentController::class, 'projects']);
+$router->post('/api/v1/tasks', [AgentController::class, 'createTask']);
+$router->post('/api/v1/notes', [AgentController::class, 'createNote']);
+$router->post('/api/mcp', [McpController::class, 'post']);
+$router->get('/api/mcp', [McpController::class, 'unsupported']);
+$router->del('/api/mcp', [McpController::class, 'unsupported']);
+
 // Evidence files are always served through authorization checks, never a public URL.
 $router->get('/api/attachments/limits', [AttachmentController::class, 'limits']);
 $router->get('/api/tasks/{id}/attachments', [AttachmentController::class, 'index']);
@@ -85,12 +113,14 @@ $router->get ('/api/reports/weekly',  [ReportController::class, 'weekly']);
 try {
     $router->dispatch($request);
 } catch (ApiException $e) {
+    if ($agentRoute && $e->status === 401) header('WWW-Authenticate: Bearer realm="Time Tracker"');
+    if ($agentRoute && $e->status === 429) header('Retry-After: 60');
     Response::error($e->getMessage(), $e->status);
 } catch (Throwable $e) {
     // Keep diagnostics on the server, never in production JSON responses.
     error_log(sprintf('Time Tracker %s %s: %s (%s:%d)', $request->method, $request->path,
         $e->getMessage(), $e->getFile(), $e->getLine()));
-    $debug = env('APP_DEBUG', 'false') === 'true';
+    $debug = !$agentRoute && !$tokenSettings && env('APP_DEBUG', 'false') === 'true';
     Response::error($debug ? $e->getMessage() : 'Server error', 500,
         $debug ? ['trace' => $e->getTraceAsString()] : []);
 }

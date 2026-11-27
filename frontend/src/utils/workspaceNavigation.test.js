@@ -7,9 +7,9 @@ test('viewers land on People and only have People in their workspace navigation'
   assert.deepEqual(workspaceNavigation('viewer'), [{ to: '/viewer', label: 'People', icon: 'users' }]);
 });
 
-test('employees and admins keep their existing home and navigation', () => {
+test('employees and admins can open their notes and account from the workspace', () => {
   for (const role of ['admin', 'employee']) assert.equal(homePathForRole(role), '/');
-  assert.deepEqual(workspaceNavigation('admin').map(item => item.to), ['/', '/tasks', '/admin']);
-  assert.deepEqual(workspaceNavigation('employee').map(item => item.to), ['/', '/tasks']);
+  assert.deepEqual(workspaceNavigation('admin').map(item => item.to), ['/', '/tasks', '/notes', '/admin', '/account']);
+  assert.deepEqual(workspaceNavigation('employee').map(item => item.to), ['/', '/tasks', '/notes', '/account']);
   assert.deepEqual(workspaceNavigation(undefined), []);
 });

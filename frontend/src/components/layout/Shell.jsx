@@ -6,6 +6,14 @@ import { initials } from '../../utils/roleStyles.js';
 import ThemeMenu from './ThemeMenu.jsx';
 import { workspaceNavigation } from '../../utils/workspaceNavigation.js';
 
+const sections = {
+  '/tasks': 'Time entries',
+  '/notes': 'Notes',
+  '/account': 'Account',
+  '/admin': 'Administration',
+  '/viewer': 'People',
+};
+
 function NavItem({ to, label, icon, onClick }) {
   return (
     <NavLink to={to} end onClick={onClick} className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors ${isActive ? 'nav-active text-teal-800' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'}`}>
@@ -20,7 +28,7 @@ export default function Shell({ children }) {
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
-  const section = pathname === '/tasks' ? 'Time entries' : pathname === '/admin' ? 'Administration' : pathname === '/viewer' || pathname.startsWith('/users/') ? 'People' : 'Overview';
+  const section = pathname.startsWith('/users/') ? 'People' : sections[pathname] ?? 'Overview';
   const handleLogout = async () => { await logout(); navigate('/login'); };
   const brand = <div className="flex items-center gap-3"><span className="brand-mark grid h-9 w-9 place-items-center rounded-lg text-white"><Icon name="clock" /></span><div><p className="text-sm font-semibold tracking-tight text-slate-900">Time Tracker</p><p className="mt-0.5 text-[11px] text-slate-500">Your time, well spent.</p></div></div>;
 

@@ -39,8 +39,32 @@ class Request {
         return $this->query[$key] ?? $default;
     }
 
+    public function jsonObject(): stdClass {
+        $type = strtolower(trim(explode(';', $this->header('Content-Type') ?? '', 2)[0]));
+        if ($type !== 'application/json') {
+            throw new ApiException('Content-Type must be application/json', 415);
+        }
+
+        $limit = 64 * 1024;
+        $raw = file_get_contents('php://input', false, null, 0, $limit + 1);
+        if ($raw === false) throw new ApiException('Could not read request body', 400);
+        if (strlen($raw) > $limit) throw new ApiException('Request body exceeds 64 KB', 413);
+
+        try {
+            $body = json_decode($raw, false, 32, JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            throw new ApiException('Request body must be valid JSON', 400);
+        }
+        if (!$body instanceof stdClass) throw new ApiException('Request body must be a JSON object', 400);
+        return $body;
+    }
+
     public function header(string $name): ?string {
-        $key = 'HTTP_' . strtoupper(str_replace('-', '_', $name));
-        return $_SERVER[$key] ?? null;
+        $key = strtoupper(str_replace('-', '_', $name));
+        return $_SERVER['HTTP_' . $key] ?? match ($key) {
+            'AUTHORIZATION' => $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null,
+            'CONTENT_TYPE' => $_SERVER['CONTENT_TYPE'] ?? null,
+            default => null,
+        };
     }
 }

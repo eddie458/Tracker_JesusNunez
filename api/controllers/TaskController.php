@@ -44,7 +44,7 @@ class TaskController {
 
     public function store(Request $req): void {
         $user = Auth::requireRole(['admin', 'employee']);
-        $data = $this->validateBody($req);
+        $data = v_task_entry($req->body());
 
         // Admins may log time for another user; employees only for themselves.
         $targetUser = $req->input('user_id') !== null
@@ -64,7 +64,7 @@ class TaskController {
         if (!$task) throw new ApiException('Task not found', 404);
         Auth::assertCanWrite($user, (int) $task['user_id']);
 
-        $data = $this->validateBody($req);
+        $data = v_task_entry($req->body());
         $projectId = $this->resolveProject($req, $user, (int) $task['user_id']);
 
         Task::update((int) $task['id'], (int) $task['user_id'], $projectId,
@@ -82,22 +82,6 @@ class TaskController {
     }
 
     // ---- helpers ----
-
-    private function validateBody(Request $req): array {
-        $name  = v_string($req->input('name'), 'name', 1, 200);
-        $date  = v_date($req->input('date'), 'date');
-        $start = v_time($req->input('start_time'), 'start_time');
-        $end   = v_time($req->input('end_time'), 'end_time');
-        $notes = $req->input('notes');
-        $notes = ($notes === null || $notes === '') ? null : v_string($notes, 'notes', 1, 5000);
-
-        $dt = Task::buildDatetimes($date, $start, $end);
-        if ($dt['minutes'] <= 0) {
-            throw new ApiException('Task duration must be greater than zero', 422);
-        }
-        return ['name' => $name, 'start' => $dt['start'], 'end' => $dt['end'],
-                'minutes' => $dt['minutes'], 'notes' => $notes];
-    }
 
     // Validates project ownership; null means "no project".
     private function resolveProject(Request $req, array $user, int $targetUser): ?int {
