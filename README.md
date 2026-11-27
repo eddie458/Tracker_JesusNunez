@@ -125,18 +125,18 @@ npm run build      # outputs frontend/dist
 
 ## Appearance
 
-Choose **Sage**, **Ocean**, **Iris**, or **Terracotta** from the sidebar's
-Appearance menu (on mobile, open the navigation menu first). Click Appearance
-to reveal the four palettes; selecting one closes the menu. The same selector is
-available on the sign-in page. Each palette applies to the whole app, including
-background gradients, navigation, forms, dialogs, and charts. Custom project
-colors and warning/error colors remain unchanged.
+Open **Appearance** in the sidebar or on the sign-in page. On mobile, open the
+navigation drawer first. Pick **Inter**, **Source Sans 3**, **Lora**,
+**IBM Plex Mono**, **Bricolage Grotesque**, **DM Sans**, **Fraunces**,
+**Nunito**, or **Playfair Display** under **App font**. Choose **Sage**, **Ocean**, **Iris**,
+**Terracotta**, **Rosewood**, **Amber**, **Pine**, or **Graphite** under
+**Color palettes**. Both settings apply throughout the app as soon as you select
+them.
 
-Selections are saved per account in this browser, persist across refreshes, and
-sync between tabs. They are not synced across devices. The sign-in page uses the
-last selected palette; a new account defaults to that palette until it chooses
-its own. If browser storage is unavailable, selection still works for the
-current session.
+Each account's selections are saved in the current browser and sync between its
+tabs. The sign-in page and accounts without saved preferences use the most recent
+selections in that browser. If browser storage is unavailable, the selections
+work for the current session.
 
 ## Production deployment (same origin)
 

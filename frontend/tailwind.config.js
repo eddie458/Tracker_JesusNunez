@@ -6,8 +6,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        display: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['var(--app-font)'],
+        display: ['var(--app-font)'],
       },
       boxShadow: { card: '0 2px 4px -2px rgba(28, 45, 40, 0.04)' },
       colors: {
