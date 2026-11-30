@@ -225,11 +225,11 @@ php api/tests/task_import.php
 ## AI integrations and Notes
 
 Open **Account → Integration tokens → New token** and name the client. Choose
-**Read notes**, **Save notes**, **Log tasks**, or **List projects** as needed, set
-its lifetime, and choose the projects it may use. Copy the token into the
+**Read notes**, **Save notes**, **Read tasks**, **Log tasks**, or **List projects**
+as needed. Set the token’s lifetime and project access, then copy it into the
 client’s credential settings when Tracker displays it. You can see when the
 token was last used and revoke it from **Account**. Tokens act on behalf of the
-account that issued them, including when it is an administrator. The project list
+account that issued them, including administrator accounts. The project list
 contains active projects owned by that account.
 
 A signed-in employee or administrator can use **Notes → New note** to save a
@@ -254,18 +254,28 @@ Send `Authorization: Bearer <token>` with agent requests over HTTPS in productio
 | `GET /api/v1/projects` | List projects available to this token |
 | `GET /api/v1/notes` | Read notes, including those saved by other integrations |
 | `POST /api/v1/notes` | Save a dated note |
+| `GET /api/v1/tasks` | Read existing time entries and their notes |
 | `POST /api/v1/tasks` | Log a timed task |
 | `POST /api/mcp` | Discover and call authorized tools through Streamable HTTP |
 
 A token with **Read notes** (`notes:read`) can use `GET /api/v1/notes` or the
 MCP `list_notes` tool. It can read manual notes and notes saved by any
-integration under the account that issued it. A token limited to selected
-projects sees only notes assigned to those projects. Pass the returned
-`next_cursor` as `before` to fetch the next page of up to 25 notes. A `null`
-cursor marks the last page.
+integration under the account that issued it. A token with **Read tasks**
+(`tasks:read`) can use `GET /api/v1/tasks` or MCP `list_tasks` to read manual
+and integration-created tasks under that account. It returns the task name,
+project, start and end times, duration in minutes, and task notes.
+
+Read tokens limited to selected projects see only entries assigned to those
+projects. The **Any of my projects or unassigned work** setting covers entries
+in the account’s own projects and unassigned entries. Each page contains up to
+25 entries, newest saved first. Pass `next_cursor` as `before` to fetch the next
+page. A `null` cursor marks the last page.
 
 ```sh
 curl --fail-with-body https://tracker.jesusnunez.top/api/v1/notes \
+  -H "Authorization: Bearer $TRACKER_TOKEN"
+
+curl --fail-with-body https://tracker.jesusnunez.top/api/v1/tasks \
   -H "Authorization: Bearer $TRACKER_TOKEN"
 ```
 
@@ -298,8 +308,9 @@ Tokens can complete up to 60 requests per minute.
   Import the OpenAPI URL and set its API key authentication to Bearer.
   [GPT Actions setup](https://developers.openai.com/api/docs/actions/getting-started)
 
-Run `php api/tests/integrations.php` to verify token ownership, note reads,
-project access, revocation, and write retries using a disposable SQLite database.
+Run `php api/tests/integrations.php` to verify token ownership, note and task
+reads, project access, revocation, and write retries using a disposable SQLite
+database.
 
 ## Task evidence attachments
 

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Isolated tests for token authorization, note reads, and write retries.
+// Isolated tests for token authorization, reads, and write retries.
 $pdo = new PDO('sqlite::memory:', null, null, [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -28,7 +28,8 @@ $pdo->exec('PRAGMA foreign_keys = ON;
         project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL, work_date TEXT, title TEXT, body TEXT, created_at TEXT);
     CREATE TABLE integration_writes (token_id INTEGER, request_id TEXT, operation TEXT, payload_hash TEXT,
         record_id INTEGER, created_at TEXT, PRIMARY KEY (token_id, request_id));
-    CREATE TABLE tasks (id INTEGER PRIMARY KEY, user_id INTEGER, project_id INTEGER, name TEXT,
+    CREATE TABLE tasks (id INTEGER PRIMARY KEY, user_id INTEGER,
+        project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL, name TEXT,
         start_datetime TEXT, end_datetime TEXT, duration_minutes INTEGER, notes TEXT);
     CREATE TABLE task_day_hours (task_id INTEGER, user_id INTEGER, project_id INTEGER, work_date TEXT, minutes INTEGER);
     INSERT INTO users VALUES (1, "admin", 1), (2, "employee", 1);
@@ -156,3 +157,50 @@ check($readNotes($projectReader) === ['notes' => [], 'next_cursor' => null],
     'a read token with no remaining projects cannot see unassigned notes');
 IntegrationToken::revoke(1, $reader['id']);
 expectStatus(401, fn() => $readNotes($reader), 'revoked tokens cannot read notes');
+
+$taskReader = IntegrationToken::issue(1, 'Task Reader', ['tasks:read'], null, 30);
+$projectTaskReader = IntegrationToken::issue(1, 'Project Task Reader', ['tasks:read'], [4], 30);
+$taskWriter = IntegrationToken::issue(1, 'Task Writer', ['tasks:create'], null, 30);
+$readTasks = fn(array $credential, array $query = []) => IntegrationToken::using('Bearer ' . $credential['secret'],
+    fn($token) => AgentOperations::listTasks($token, $query));
+
+$pdo->exec('INSERT INTO projects (id, name, created_by) VALUES (5, "Other owned project", 1)');
+$start = '2026-11-24 09:00:00';
+$end = '2026-11-24 09:15:00';
+$manualTaskId = Task::create(1, 4, 'Manual task', $start, $end, 15, "Line one\nLine two");
+$otherProjectTaskId = Task::create(1, 5, 'Unselected project task', $start, $end, 15, null);
+Task::create(2, 4, 'Other account’s task in selected project', $start, $end, 15, null);
+Task::create(1, 3, 'Task in other account’s project', $start, $end, 15, null);
+
+$accountTasks = $readTasks($taskReader)['tasks'];
+check(array_column($accountTasks, 'id') === [$otherProjectTaskId, $manualTaskId, $taskResult['id']],
+    'a task reader sees historical agent and manual tasks within its account and project access');
+check($accountTasks[1]['notes'] === "Line one\nLine two" && $accountTasks[1]['project_name'] === 'Separate project'
+    && $accountTasks[2]['end_datetime'] === '2026-11-25 00:15:00' && $accountTasks[2]['duration_minutes'] === 45,
+    'task reads preserve project details, notes, and overnight timing');
+check(array_column($readTasks($projectTaskReader)['tasks'], 'id') === [$manualTaskId],
+    'selected projects limit results to the token owner’s tasks in those projects');
+expectStatus(403, fn() => $readTasks($taskWriter), 'task creation does not grant read access');
+expectStatus(403, fn() => IntegrationToken::using('Bearer ' . $taskReader['secret'],
+    fn($token) => AgentOperations::createTask($token, $task)), 'task read access does not grant creation');
+expectStatus(422, fn() => $readTasks($taskReader, ['before' => -1]), 'task cursors must be positive');
+expectStatus(422, fn() => $readTasks($taskReader, ['user_id' => 2]), 'a task token cannot select another account');
+
+$projectTaskIds = [$manualTaskId];
+for ($i = 1; $i <= 25; $i++) {
+    $projectTaskIds[] = Task::create(1, 4, "Paginated task $i", $start, $end, 15, null);
+}
+Task::create(1, 5, 'Newer task outside the allowlist', $start, $end, 15, null);
+$projectTaskIds = array_reverse($projectTaskIds);
+$taskPage = $readTasks($projectTaskReader);
+check(array_column($taskPage['tasks'], 'id') === array_slice($projectTaskIds, 0, 25)
+    && $taskPage['next_cursor'] === $projectTaskIds[24], 'task pagination scopes the query before applying the page limit');
+$olderTasks = $readTasks($projectTaskReader, ['before' => (string) $taskPage['next_cursor']]);
+check(array_column($olderTasks['tasks'], 'id') === [$manualTaskId] && $olderTasks['next_cursor'] === null,
+    'the task cursor retrieves the remaining older entry');
+
+$pdo->exec('DELETE FROM projects WHERE id = 4');
+check($readTasks($projectTaskReader) === ['tasks' => [], 'next_cursor' => null],
+    'deleting a token’s final selected project keeps its task reads restricted');
+IntegrationToken::revoke(1, $taskReader['id']);
+expectStatus(401, fn() => $readTasks($taskReader), 'revoked tokens cannot read tasks');

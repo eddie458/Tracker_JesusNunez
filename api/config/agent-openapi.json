@@ -3,7 +3,7 @@
   "info": {
     "title": "Time Tracker Agent API",
     "version": "1.0.0",
-    "description": "Read or save work notes and log confirmed time entries for the account that issued your integration token."
+    "description": "Read or save work notes and confirmed time entries for the account that issued your integration token."
   },
   "servers": [{ "url": "https://tracker.jesusnunez.top" }],
   "security": [{ "integrationToken": [] }],
@@ -100,6 +100,53 @@
       }
     },
     "/api/v1/tasks": {
+      "get": {
+        "operationId": "list_tasks",
+        "description": "List recorded tasks under the token owner's account, including time entries logged by other integrations. Results honor the token's project access. Requires tasks:read.",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Pass next_cursor from the previous page to retrieve older tasks.",
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 25 tasks, newest saved first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["tasks", "next_cursor"],
+                  "properties": {
+                    "tasks": {
+                      "type": "array",
+                      "maxItems": 25,
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "name", "project_id", "project_name", "start_datetime", "end_datetime", "duration_minutes", "notes"],
+                        "properties": {
+                          "id": { "type": "integer" },
+                          "name": { "type": "string" },
+                          "project_id": { "type": ["integer", "null"] },
+                          "project_name": { "type": ["string", "null"] },
+                          "start_datetime": { "type": "string", "description": "Start in local wall time, YYYY-MM-DD HH:MM:SS." },
+                          "end_datetime": { "type": "string", "description": "End in local wall time, YYYY-MM-DD HH:MM:SS." },
+                          "duration_minutes": { "type": "integer" },
+                          "notes": { "type": ["string", "null"] }
+                        }
+                      }
+                    },
+                    "next_cursor": { "type": ["integer", "null"], "description": "Pass this as before for older tasks. A null value marks the last page." }
+                  }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
       "post": {
         "operationId": "create_task",
         "description": "Log a task with a date and start and end times confirmed by the user. This contributes to tracked hours. Requires tasks:create.",
@@ -124,6 +171,13 @@
         "additionalProperties": false,
         "properties": {
           "before": { "type": "integer", "minimum": 1, "description": "Pass next_cursor from the previous page to retrieve older notes." }
+        }
+      },
+      "ListTasks": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "before": { "type": "integer", "minimum": 1, "description": "Pass next_cursor from the previous page to retrieve older tasks." }
         }
       },
       "NewNote": {

@@ -13,6 +13,12 @@ class AgentController {
         Response::json($result);
     }
 
+    public function tasks(Request $req): void {
+        $result = IntegrationToken::using($req->header('Authorization'),
+            fn($token) => AgentOperations::listTasks($token, $req->query));
+        Response::json($result);
+    }
+
     public function createTask(Request $req): void {
         $result = IntegrationToken::using($req->header('Authorization'),
             fn($token) => AgentOperations::createTask($token, get_object_vars($req->jsonObject())));

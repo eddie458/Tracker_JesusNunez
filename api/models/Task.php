@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 class Task {
+    private const PAGE_SIZE = 25;
+
     // Build start/end DATETIME from a date + start time + end time.
     // If end <= start, the task is treated as ending the next day.
     public static function buildDatetimes(string $date, string $startTime, string $endTime): array {
@@ -66,6 +68,35 @@ class Task {
         if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
         $sql .= ' ORDER BY t.start_datetime DESC';
         return Database::all($sql, $params);
+    }
+
+    public static function pageForOwner(int $userId, ?int $before, ?array $projectIds): array {
+        if ($projectIds === []) return ['tasks' => [], 'next_cursor' => null];
+
+        // Administrators can assign tasks to projects owned by another account.
+        $where = ['t.user_id = ?', '(t.project_id IS NULL OR p.created_by = t.user_id)'];
+        $params = [$userId];
+        if ($before !== null) {
+            $where[] = 't.id < ?';
+            $params[] = $before;
+        }
+        if ($projectIds !== null) {
+            $placeholders = implode(', ', array_fill(0, count($projectIds), '?'));
+            $where[] = "t.project_id IN ($placeholders)";
+            $params = array_merge($params, $projectIds);
+        }
+
+        $conditions = implode(' AND ', $where);
+        $limit = self::PAGE_SIZE + 1;
+        $tasks = Database::all(
+            "SELECT t.id, t.name, t.project_id, p.name AS project_name,
+                    t.start_datetime, t.end_datetime, t.duration_minutes, t.notes
+               FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
+              WHERE $conditions ORDER BY t.id DESC LIMIT $limit", $params
+        );
+        $hasMore = count($tasks) > self::PAGE_SIZE;
+        $tasks = array_slice($tasks, 0, self::PAGE_SIZE);
+        return ['tasks' => $tasks, 'next_cursor' => $hasMore ? (int) end($tasks)['id'] : null];
     }
 
     // Create task + regenerate its per-day rows, atomically.

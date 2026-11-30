@@ -87,10 +87,10 @@ function v_work_note(array $body): array {
     ];
 }
 
-function v_note_cursor($value): ?int {
+function v_id_cursor($value, string $record): ?int {
     if ($value === null) return null;
     $before = v_int($value, 'before');
-    if ($before < 1) throw new ApiException('before must be a positive note ID', 422);
+    if ($before < 1) throw new ApiException("before must be a positive $record ID", 422);
     return $before;
 }
 

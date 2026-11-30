@@ -8,6 +8,7 @@ const permissions = {
   'notes:create': 'Save notes',
   'notes:read': 'Read notes',
   'tasks:create': 'Log tasks',
+  'tasks:read': 'Read tasks',
   'projects:read': 'List projects',
 };
 const statusColors = {
@@ -231,7 +232,7 @@ export default function AccountPage() {
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 id="integration-heading" className="text-lg font-semibold text-slate-900">Integration tokens</h2>
-            <p className="mt-1 text-sm text-slate-500">Give an AI client permission to read or save notes, log tasks, or list projects under your account.</p>
+            <p className="mt-1 text-sm text-slate-500">Give an AI client permission to read notes and tasks, save notes, log time, or list projects under your account.</p>
           </div>
           {!creating && !secret && (
             <button type="button" className="btn-primary" disabled={!data} onClick={() => setCreating(true)}>

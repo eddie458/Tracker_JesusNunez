@@ -9,6 +9,7 @@ class McpController {
     private const TOOLS = [
         'list_projects' => ['projects:read', '/api/v1/projects', 'get', null, 'listProjects'],
         'list_notes' => ['notes:read', '/api/v1/notes', 'get', 'ListNotes', 'listNotes'],
+        'list_tasks' => ['tasks:read', '/api/v1/tasks', 'get', 'ListTasks', 'listTasks'],
         'create_note' => ['notes:create', '/api/v1/notes', 'post', 'NewNote', 'createNote'],
         'create_task' => ['tasks:create', '/api/v1/tasks', 'post', 'NewTask', 'createTask'],
     ];
