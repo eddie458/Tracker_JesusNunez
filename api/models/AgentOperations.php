@@ -12,6 +12,13 @@ class AgentOperations {
         return ['projects' => $projects];
     }
 
+    public static function listNotes(array $token, array $query): array {
+        self::requireScope($token, 'notes:read');
+        v_allowed_fields($query, ['before']);
+        $before = v_note_cursor($query['before'] ?? null);
+        return WorkNote::page($token['user_id'], $before, $token['project_ids']);
+    }
+
     public static function createTask(array $token, array $body): array {
         self::requireScope($token, 'tasks:create');
         v_allowed_fields($body, ['name', 'date', 'start_time', 'end_time', 'project_id', 'notes', 'request_id']);

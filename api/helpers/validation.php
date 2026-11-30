@@ -87,6 +87,13 @@ function v_work_note(array $body): array {
     ];
 }
 
+function v_note_cursor($value): ?int {
+    if ($value === null) return null;
+    $before = v_int($value, 'before');
+    if ($before < 1) throw new ApiException('before must be a positive note ID', 422);
+    return $before;
+}
+
 function v_optional_project_id($value): ?int {
     if ($value !== null && (!is_int($value) || $value < 1)) {
         throw new ApiException('project_id must be a positive integer or null', 422);

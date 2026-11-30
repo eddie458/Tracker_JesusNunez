@@ -3,7 +3,7 @@
   "info": {
     "title": "Time Tracker Agent API",
     "version": "1.0.0",
-    "description": "Save work summaries and confirmed time entries to the account that issued your integration token."
+    "description": "Read or save work notes and log confirmed time entries for the account that issued your integration token."
   },
   "servers": [{ "url": "https://tracker.jesusnunez.top" }],
   "security": [{ "integrationToken": [] }],
@@ -39,6 +39,51 @@
       }
     },
     "/api/v1/notes": {
+      "get": {
+        "operationId": "list_notes",
+        "description": "List notes saved manually or by any integration under the token owner's account. Results honor the token's project access. Requires notes:read.",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Pass next_cursor from the previous page to retrieve older notes.",
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 25 notes, newest saved first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["notes", "next_cursor"],
+                  "properties": {
+                    "notes": {
+                      "type": "array",
+                      "maxItems": 25,
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "date", "title", "body", "project_name", "source"],
+                        "properties": {
+                          "id": { "type": "integer" },
+                          "date": { "type": "string", "format": "date" },
+                          "title": { "type": "string" },
+                          "body": { "type": "string" },
+                          "project_name": { "type": ["string", "null"] },
+                          "source": { "type": ["string", "null"], "description": "The integration label, or null for a manual note." }
+                        }
+                      }
+                    },
+                    "next_cursor": { "type": ["integer", "null"], "description": "Pass this as before for older notes. A null value marks the last page." }
+                  }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
       "post": {
         "operationId": "create_note",
         "description": "Save a dated work summary to Notes. Use this when the user provides no confirmed time range. Requires notes:create.",
@@ -74,6 +119,13 @@
   "components": {
     "securitySchemes": { "integrationToken": { "type": "http", "scheme": "bearer" } },
     "schemas": {
+      "ListNotes": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "before": { "type": "integer", "minimum": 1, "description": "Pass next_cursor from the previous page to retrieve older notes." }
+        }
+      },
       "NewNote": {
         "type": "object",
         "additionalProperties": false,

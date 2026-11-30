@@ -5,11 +5,7 @@ class WorkNoteController {
     public function index(Request $req): void {
         $user = Auth::requireRole(IntegrationToken::OWNER_ROLES);
         $userId = (int) $user['id'];
-        $before = $req->queryParam('before');
-        if ($before !== null) {
-            $before = v_int($before, 'before');
-            if ($before < 1) throw new ApiException('before must be a positive note ID', 422);
-        }
+        $before = v_note_cursor($req->queryParam('before'));
         $page = WorkNote::page($userId, $before);
         if ($before === null) $page['projects'] = Project::activeForOwner($userId);
         Response::json($page);

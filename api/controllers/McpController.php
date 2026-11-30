@@ -8,6 +8,7 @@ class McpController {
     private const SERVER = ['name' => 'time-tracker', 'title' => 'Time Tracker', 'version' => '1.0.0'];
     private const TOOLS = [
         'list_projects' => ['projects:read', '/api/v1/projects', 'get', null, 'listProjects'],
+        'list_notes' => ['notes:read', '/api/v1/notes', 'get', 'ListNotes', 'listNotes'],
         'create_note' => ['notes:create', '/api/v1/notes', 'post', 'NewNote', 'createNote'],
         'create_task' => ['tasks:create', '/api/v1/tasks', 'post', 'NewTask', 'createTask'],
     ];

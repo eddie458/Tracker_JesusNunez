@@ -91,6 +91,7 @@ $router->post('/api/notes', [WorkNoteController::class, 'store']);
 // External integrations
 $router->get('/api/v1/openapi[.]json', [AgentController::class, 'openApi']);
 $router->get('/api/v1/projects', [AgentController::class, 'projects']);
+$router->get('/api/v1/notes', [AgentController::class, 'notes']);
 $router->post('/api/v1/tasks', [AgentController::class, 'createTask']);
 $router->post('/api/v1/notes', [AgentController::class, 'createNote']);
 $router->post('/api/mcp', [McpController::class, 'post']);

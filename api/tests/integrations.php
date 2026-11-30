@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Isolated tests for authorization and write/retry semantics. No app database is loaded.
+// Isolated tests for token authorization, note reads, and write retries.
 $pdo = new PDO('sqlite::memory:', null, null, [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -112,3 +112,47 @@ check(count($manual) === 1 && (int) $manual[0]['id'] === $manualId && $manual[0]
     'signed-in work notes are listed without a token');
 check($manual[0]['project_name'] === 'External' && count(WorkNote::page(1, null)['notes']) === 1,
     'manual notes retain the project and are private to their author');
+
+$reader = IntegrationToken::issue(1, 'Note Reader', ['notes:read'], null, 30);
+$projectReader = IntegrationToken::issue(1, 'Project Note Reader', ['notes:read'], [2], 30);
+$writer = IntegrationToken::issue(1, 'Second Agent', ['notes:create'], null, 30);
+$readNotes = fn(array $credential, array $query = []) => IntegrationToken::using('Bearer ' . $credential['secret'],
+    fn($token) => AgentOperations::listNotes($token, $query));
+
+$projectNote = array_replace($note, ['request_id' => 'project-note-001', 'project_id' => 2]);
+$projectNoteId = IntegrationToken::using('Bearer ' . $writer['secret'],
+    fn($token) => AgentOperations::createNote($token, $projectNote))['id'];
+$unassignedId = WorkNote::create(1, null, null, '2026-11-24', 'Unassigned note', 'Saved manually');
+$pdo->exec('INSERT INTO projects (id, name, created_by) VALUES (4, "Separate project", 1)');
+$separateId = WorkNote::create(1, null, 4, '2026-11-24', 'Separate project note', 'Outside the selected projects');
+
+$accountNotes = $readNotes($reader)['notes'];
+check(array_column($accountNotes, 'id') === [$separateId, $unassignedId, $projectNoteId, $saved['id']]
+    && array_column($accountNotes, 'source') === [null, null, 'Second Agent', 'Agent Test'],
+    'a reader sees its account’s manual notes and notes from other agents, including a revoked author token');
+check(array_column($readNotes($projectReader)['notes'], 'id') === [$projectNoteId],
+    'project restrictions also apply to note reads');
+expectStatus(403, fn() => $readNotes($writer), 'save-only tokens cannot read notes');
+expectStatus(403, fn() => IntegrationToken::using('Bearer ' . $reader['secret'],
+    fn($token) => AgentOperations::createNote($token, $projectNote)), 'read-only tokens cannot save notes');
+expectStatus(422, fn() => $readNotes($reader, ['before' => 0]), 'note cursors must be positive');
+expectStatus(422, fn() => $readNotes($reader, ['user_id' => 2]), 'notes cannot be requested for another account');
+
+$projectNoteIds = [$projectNoteId];
+for ($i = 1; $i <= 25; $i++) {
+    $projectNoteIds[] = WorkNote::create(1, null, 2, '2026-11-24', "Project note $i", 'Pagination fixture');
+}
+WorkNote::create(1, null, 4, '2026-11-24', 'Newer out-of-scope note', 'Outside the selected projects');
+$projectNoteIds = array_reverse($projectNoteIds);
+$firstPage = $readNotes($projectReader);
+check(array_column($firstPage['notes'], 'id') === array_slice($projectNoteIds, 0, 25)
+    && $firstPage['next_cursor'] === $projectNoteIds[24], 'note pagination applies the project filter before the page limit');
+$olderPage = $readNotes($projectReader, ['before' => (string) $firstPage['next_cursor']]);
+check(array_column($olderPage['notes'], 'id') === [$projectNoteId] && $olderPage['next_cursor'] === null,
+    'the next cursor retrieves older notes without duplicates');
+
+$pdo->exec('DELETE FROM projects WHERE id = 2');
+check($readNotes($projectReader) === ['notes' => [], 'next_cursor' => null],
+    'a read token with no remaining projects cannot see unassigned notes');
+IntegrationToken::revoke(1, $reader['id']);
+expectStatus(401, fn() => $readNotes($reader), 'revoked tokens cannot read notes');

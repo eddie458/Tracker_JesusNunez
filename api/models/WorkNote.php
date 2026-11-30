@@ -11,12 +11,19 @@ class WorkNote {
         );
     }
 
-    public static function page(int $userId, ?int $before): array {
+    public static function page(int $userId, ?int $before, ?array $projectIds = null): array {
+        if ($projectIds === []) return ['notes' => [], 'next_cursor' => null];
+
         $where = 'n.user_id = ?';
         $params = [$userId];
         if ($before !== null) {
             $where .= ' AND n.id < ?';
             $params[] = $before;
+        }
+        if ($projectIds !== null) {
+            $placeholders = implode(', ', array_fill(0, count($projectIds), '?'));
+            $where .= " AND n.project_id IN ($placeholders)";
+            $params = array_merge($params, $projectIds);
         }
         $limit = self::PAGE_SIZE + 1;
         $notes = Database::all(
