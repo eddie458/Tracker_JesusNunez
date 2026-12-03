@@ -133,8 +133,9 @@ npm run dev:mock   # http://localhost:5173, /api answered by frontend/mock/api.j
 ```
 
 Screenshot tests open every page against the mock API, on port 5179 in your
-installed Google Chrome, and compare each one with the saved screenshots in
-`frontend/e2e/__screenshots__`:
+installed Google Chrome, at desktop and phone sizes in day and night. They also
+open a dialog, a confirmation and the undo toast, and compare each screen with
+the saved screenshots in `frontend/e2e/__screenshots__`:
 
 ```bash
 npm run test:visual          # compare every page with the saved screenshots
@@ -144,12 +145,19 @@ npm run test:visual:update   # save new screenshots after an intended visual cha
 ## Appearance
 
 Open **Appearance** in the sidebar or on the sign-in page. On mobile, open the
-navigation drawer first. Pick **Inter**, **Source Sans 3**, **Lora**,
-**IBM Plex Mono**, **Bricolage Grotesque**, **DM Sans**, **Fraunces**,
-**Nunito**, or **Playfair Display** under **App font**. Choose **Sage**, **Ocean**, **Iris**,
-**Terracotta**, **Rosewood**, **Amber**, **Pine**, or **Graphite** under
-**Color palettes**. Both settings apply throughout the app as soon as you select
-them.
+navigation drawer first.
+
+- **Mode:** **System** follows the device's light or dark setting; **Day** and
+  **Night** fix it.
+- **Fonts:** **Timetable** (Barlow), **Hyperlegible** (Atkinson Hyperlegible
+  Next), **Editorial** (Source Serif 4 and Source Sans 3), or **Technical**
+  (IBM Plex Sans and Plex Mono). Each pairing sets body text, headings and the
+  figures used for times and totals. A font chosen from the old font menu
+  carries over to the closest pairing.
+- **Palette:** **Sage**, **Ocean**, **Iris**, **Terracotta**, **Rosewood**,
+  **Amber**, **Pine**, or **Graphite**.
+
+Every choice applies throughout the app as soon as you select it.
 
 Each account's selections are saved in the current browser and sync between its
 tabs. The sign-in page and accounts without saved preferences use the most recent

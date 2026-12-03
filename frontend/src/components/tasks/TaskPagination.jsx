@@ -4,17 +4,17 @@ import { pagerItems } from '../../utils/taskGroups.js';
 export default function TaskPagination({ page, pageCount, first, last, total, onChange }) {
   return (
     <nav aria-label="Task pages" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <p aria-live="polite" className="text-center text-xs font-medium tabular-nums text-slate-500 sm:text-left">
+      <p aria-live="polite" className="text-center text-xs font-medium tabular-nums text-ink-3 sm:text-left">
         Showing {first}–{last} of {total} tasks
       </p>
       <div className="flex items-center justify-between gap-2 sm:justify-end">
         <button type="button" disabled={page === 1} onClick={() => onChange(page - 1)} className="btn-outline">
           Previous
         </button>
-        <span className="text-xs font-medium tabular-nums text-slate-500 sm:hidden">Page {page} of {pageCount}</span>
+        <span className="text-xs font-medium tabular-nums text-ink-3 sm:hidden">Page {page} of {pageCount}</span>
         <div className="hidden items-center gap-1 sm:flex">
           {pagerItems(page, pageCount).map((item, index) => (item === null ? (
-            <span key={`gap-${index}`} aria-hidden="true" className="px-1 text-sm text-slate-400">…</span>
+            <span key={`gap-${index}`} aria-hidden="true" className="px-1 text-sm text-ink-3">…</span>
           ) : (
             <button
               key={item}

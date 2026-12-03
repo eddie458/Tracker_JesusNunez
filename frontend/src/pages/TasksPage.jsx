@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { listTasks, createTask, updateTask, deleteTask } from '../api/tasks.js';
+import { listTasks, createTask, updateTask } from '../api/tasks.js';
 import { listProjects, createProject } from '../api/users.js';
 import GroupedTaskList from '../components/tasks/GroupedTaskList.jsx';
 import TaskForm from '../components/tasks/TaskForm.jsx';
 import TaskImportDialog from '../components/tasks/TaskImportDialog.jsx';
+import { useTaskDelete } from '../components/tasks/useTaskDelete.js';
+import Alert from '../components/ui/Alert.jsx';
 import { downloadTasks, portableTasks } from '../utils/taskTransfer.js';
 import Icon from '../components/Icon.jsx';
 import { isoDate, addDays } from '../utils/format.js';
@@ -44,11 +46,8 @@ export default function TasksPage() {
   const handleCreate = async (body) => { const saved = await createTask(body); await load(); return saved; };
   // Background reloads keep the list mounted, so edits stay on the current page.
   const handleUpdate = async (body) => { const saved = await updateTask(editing.id, body); await load({ background: true }); return saved; };
-  const handleDelete = async (task) => {
-    if (!confirm(`Delete "${task.name}" and all its evidence attachments? This cannot be undone.`)) return;
-    await deleteTask(task.id);
-    await load({ background: true });
-  };
+  const { remove: handleDelete, withoutPending } = useTaskDelete(() => load({ background: true }));
+  const visibleTasks = withoutPending(tasks);
   const handleCreateProject = async (name) => {
     const project = await createProject({ name });
     setProjects((prev) => [...prev, project]);
@@ -67,21 +66,17 @@ export default function TasksPage() {
         </button>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-          {error}
-        </div>
-      )}
-      {notice && <p role="status" className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm text-teal-800">{notice}</p>}
+      {error && <Alert>{error}</Alert>}
+      {notice && <Alert tone="ok">{notice}</Alert>}
 
       <div className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div><h2 className="text-sm font-semibold text-slate-800">Take your tasks with you</h2><p className="mt-1 text-xs text-slate-500">Export the current filtered list, or import a JSON / CSV file.</p></div>
+        <div><h2 className="text-sm font-semibold text-ink">Take your tasks with you</h2><p className="mt-1 text-xs text-ink-3">Export the current filtered list, or import a JSON / CSV file.</p></div>
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
           <button className="btn-outline col-span-2 sm:col-span-1" onClick={() => setShowImport(true)}><Icon name="upload" className="h-4 w-4" />Import</button>
           <label className="min-w-0"><span className="sr-only">Export format</span><select className="input-field !py-2 sm:!w-auto" value={exportFormat} onChange={e => setExportFormat(e.target.value)}><option value="json">JSON</option><option value="csv">CSV</option></select></label>
-          <button disabled={loading || !!error || !tasks.length} className="btn-outline" onClick={() => {
-            downloadTasks(portableTasks(tasks), exportFormat, `tasks-${from || 'all'}-to-${to || 'all'}.${exportFormat}`);
-            setNotice(`Exported ${tasks.length} task(s) as ${exportFormat.toUpperCase()} using the current filters.`);
+          <button disabled={loading || !!error || !visibleTasks.length} className="btn-outline" onClick={() => {
+            downloadTasks(portableTasks(visibleTasks), exportFormat, `tasks-${from || 'all'}-to-${to || 'all'}.${exportFormat}`);
+            setNotice(`Exported ${visibleTasks.length} task(s) as ${exportFormat.toUpperCase()} using the current filters.`);
           }}><Icon name="download" className="h-4 w-4" />Export</button>
         </div>
       </div>
@@ -105,10 +100,10 @@ export default function TasksPage() {
       </div>
 
       {loading ? (
-        <div className="surface-card py-16 text-center text-sm font-medium text-slate-500">Loading…</div>
+        <div className="surface-card py-16 text-center text-sm font-medium text-ink-3">Loading…</div>
       ) : (
         <GroupedTaskList
-          tasks={tasks}
+          tasks={visibleTasks}
           onEdit={t => { setEditing(t); setShowForm(true); }}
           onDelete={handleDelete}
           onAttachmentsChanged={() => load({ background: true })}

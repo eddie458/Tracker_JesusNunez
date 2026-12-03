@@ -24,9 +24,13 @@ export default defineConfig({
     // one screenshot. Real changes (a colour, a font, spacing) differ by far more than this allows.
     toHaveScreenshot: { animations: 'disabled', caret: 'hide', maxDiffPixels: 2500 },
   },
+  // Each size runs in day and night. The app follows the system's colour scheme until someone
+  // picks a mode, so the night projects only need a dark scheme.
   projects: [
     { name: 'desktop', grepInvert: /@phone-only/, use: { viewport: { width: 1280, height: 800 } } },
     { name: 'phone', grepInvert: /@desktop-only/, use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+    { name: 'desktop-night', grepInvert: /@phone-only|@day-only/, use: { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' } },
+    { name: 'phone-night', grepInvert: /@desktop-only|@day-only/, use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'dark' } },
   ],
   webServer: {
     command: `npm run dev:mock -- --port ${port} --strictPort`,

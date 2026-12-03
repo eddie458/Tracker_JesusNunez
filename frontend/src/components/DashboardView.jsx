@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getSummary } from '../api/stats.js';
-import { listTasks, updateTask, deleteTask } from '../api/tasks.js';
+import { listTasks, updateTask } from '../api/tasks.js';
 import { listProjects } from '../api/users.js';
 import { downloadWeeklyReport } from '../api/reports.js';
 import StatCard from './charts/StatCard.jsx';
 import { HoursBarChart, StackedByProject, ProjectDonut, WeeklyTrend } from './charts/Charts.jsx';
 import GroupedTaskList from './tasks/GroupedTaskList.jsx';
 import TaskForm from './tasks/TaskForm.jsx';
+import { useTaskDelete } from './tasks/useTaskDelete.js';
+import Alert from './ui/Alert.jsx';
 import Icon from './Icon.jsx';
 import { fmtHours, mondayOf, startOfMonth, isoDate, addDays } from '../utils/format.js';
 import { useTheme } from '../context/ThemeContext.jsx';
@@ -107,11 +109,7 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
     await updateTask(editing.id, body);
     await load();
   };
-  const handleDelete = async (task) => {
-    if (!confirm(`Delete "${task.name}"?`)) return;
-    await deleteTask(task.id);
-    await load();
-  };
+  const { remove: handleDelete, withoutPending } = useTaskDelete(() => load());
 
   const report = () =>
     downloadWeeklyReport({ user_id: userId || undefined, week_start: weekStartFromInput(reportWeek) })
@@ -121,7 +119,7 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
     <div className="space-y-6">
       <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
         <div className="min-w-0">
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-teal-700">Time overview</p>
+          <p className="eyebrow mb-2">Time overview</p>
           <h1 className="page-heading break-words">{title || 'Dashboard'}</h1>
           <p className="page-description break-words">{subtitle || 'A clear view of your time, projects, and progress.'}</p>
         </div>
@@ -141,11 +139,7 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-          {error}
-        </div>
-      )}
+      {error && <Alert>{error}</Alert>}
 
       {/* Filters */}
       <div className="surface-card flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end">
@@ -177,11 +171,10 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
       {/* Summary cards */}
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Today" icon="clock" value={cards ? fmtHours(cards.today * 60) : '—'} />
-        <StatCard label="This week" icon="calendar" tone="blue" value={cards ? fmtHours(cards.week * 60) : '—'} />
-        <StatCard label="This month" icon="calendar" tone="violet" value={cards ? fmtHours(cards.month * 60) : '—'} />
+        <StatCard label="This week" icon="calendar" value={cards ? fmtHours(cards.week * 60) : '—'} />
+        <StatCard label="This month" icon="calendar" value={cards ? fmtHours(cards.month * 60) : '—'} />
         <StatCard
           label="Top project"
-          tone="amber"
           compact
           icon="folder"
           value={cards?.top_project ? cards.top_project.name : '—'}
@@ -191,7 +184,7 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
 
       {/* Charts */}
       {loading ? (
-        <div className="surface-card py-16 text-center text-sm font-medium text-slate-500">Loading charts…</div>
+        <div className="surface-card py-16 text-center text-sm font-medium text-ink-3">Loading charts…</div>
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -207,10 +200,10 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
 
       {/* Task table */}
       <div>
-        <h2 className="mb-3 text-base font-semibold text-slate-800">Tasks in range</h2>
+        <h2 className="section-title mb-4">Tasks in range</h2>
         <GroupedTaskList
           key={[userId, from, to, projectFilter].join('|')}
-          tasks={tasks}
+          tasks={withoutPending(tasks)}
           headingLevel={3}
           onEdit={canEdit ? setEditing : undefined}
           onDelete={canEdit ? handleDelete : undefined}

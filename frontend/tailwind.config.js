@@ -9,19 +9,17 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['var(--app-font)'],
-        display: ['var(--app-font)'],
-        // Redesign type roles, set by the chosen pairing.
+        // Type roles, set by the chosen pairing. font-sans is the text face.
+        sans: ['var(--font-text)'],
         text: ['var(--font-text)'],
         heading: ['var(--font-heading)'],
         figures: ['var(--font-figures)'],
       },
-      boxShadow: { card: '0 2px 4px -2px rgba(28, 45, 40, 0.04)' },
       colors: {
+        // Old names for the palette ramps. Pages use the roles below; stage 5 removes these.
         slate: themePalette('neutral'),
-        // Existing teal utility names are the app's semantic accent palette.
         teal: themePalette('accent'),
-        // Redesign colour roles, which follow the palette and day or night mode.
+        // Colour roles, which follow the palette and day or night mode.
         canvas: role('canvas'),
         surface: { DEFAULT: role('surface'), 2: role('surface-2') },
         ink: { DEFAULT: role('ink'), 2: role('ink-2'), 3: role('ink-3') },
@@ -30,10 +28,14 @@ export default {
           DEFAULT: role('rail'), ink: role('rail-ink'), 'ink-2': role('rail-ink-2'), rule: role('rail-rule'),
           signal: role('rail-signal'), 'on-signal': role('on-rail-signal'),
         },
-        signal: { DEFAULT: role('signal'), soft: role('signal-soft'), ink: role('signal-ink'), inverse: role('signal-inverse') },
+        signal: {
+          DEFAULT: role('signal'), hover: role('signal-hover'), soft: role('signal-soft'), ink: role('signal-ink'),
+          inverse: role('signal-inverse'),
+        },
         'on-signal': role('on-signal'),
         danger: role('danger'),
         'on-danger': role('on-danger'),
+        warn: role('warn'),
         ok: role('ok'),
         scrim: role('scrim'),
         'no-project': role('no-project'),

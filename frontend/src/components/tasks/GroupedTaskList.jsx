@@ -28,11 +28,11 @@ export default function GroupedTaskList({ tasks, headingLevel = 2, ...tableProps
     <div ref={listRef} tabIndex={-1} className="scroll-mt-20 space-y-7 outline-none lg:scroll-mt-6">
       {groups.map(({ day, tasks: dayTasks, totalMinutes }) => (
         <section key={day} aria-labelledby={`${id}-task-day-${day}`}>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
-            <Heading id={`${id}-task-day-${day}`} className="font-display text-base font-bold text-slate-700">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2 border-b-2 border-ink pb-1.5">
+            <Heading id={`${id}-task-day-${day}`} className="font-heading text-lg font-semibold leading-tight text-ink">
               {taskDayLabel(day)}
             </Heading>
-            <span className="badge bg-teal-50 text-teal-700">
+            <span className="badge bg-signal-soft font-figures text-[13px] tabular-nums text-signal-ink">
               {dayTasks.length} {dayTasks.length === 1 ? 'task' : 'tasks'} · {fmtHours(totalMinutes)}
             </span>
           </div>

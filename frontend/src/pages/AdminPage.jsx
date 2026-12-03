@@ -7,6 +7,8 @@ import ProjectManager from '../components/admin/ProjectManager.jsx';
 import EditUserDialog from '../components/admin/EditUserDialog.jsx';
 import UserLoginHistory from '../components/admin/UserLoginHistory.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
+import Alert from '../components/ui/Alert.jsx';
 
 export default function AdminPage() {
   const { user } = useAuth();
@@ -17,6 +19,7 @@ export default function AdminPage() {
   const [editing, setEditing] = useState(null);
   const [history, setHistory] = useState(null);
   const [revision, setRevision] = useState(0);
+  const confirm = useConfirm();
 
   const load = async () => {
     setLoading(true); setError('');
@@ -27,7 +30,11 @@ export default function AdminPage() {
   useEffect(() => { load(); }, []);
 
   const deactivate = async (u) => {
-    if (!confirm(`Deactivate ${u.name}? They will no longer be able to sign in.`)) return;
+    if (!(await confirm({
+      title: `Deactivate ${u.name}?`,
+      message: 'They can no longer sign in. Their logged hours stay in reports.',
+      confirmLabel: 'Deactivate',
+    }))) return;
     try { await deactivateUser(u.id); setNotice(`${u.name} was deactivated.`); setRevision(value => value + 1); await load(); }
     catch (err) { setError(err.message); }
   };
@@ -38,18 +45,14 @@ export default function AdminPage() {
         <h1 className="page-heading">Administration</h1>
         <p className="page-description">Manage your workspace, people, and permissions.</p>
       </div>
-      {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-          {error}
-        </div>
-      )}
-      {notice && <p role="status" className="break-words rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm text-teal-800">{notice}</p>}
+      {error && <Alert>{error}</Alert>}
+      {notice && <Alert tone="ok">{notice}</Alert>}
 
       <CreateUserForm onCreated={async account => { setNotice(`${account.name} was created.`); setRevision(value => value + 1); await load(); }} />
 
       <div>
-        <div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-base font-semibold text-slate-800">Users <span className="ml-2 rounded-md bg-slate-200/60 px-2 py-0.5 text-xs font-medium text-slate-600">{users.length}</span></h2><button type="button" disabled={loading} onClick={load} className="btn-outline">{loading ? 'Refreshing…' : 'Refresh users'}</button></div>
-        <p className="mb-3 text-xs leading-relaxed text-slate-500">Sign-in uses email and password. Login tracking starts with this update; earlier logins are unavailable.</p>
+        <div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-base font-semibold text-ink">Users <span className="ml-2 rounded-chip bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-2">{users.length}</span></h2><button type="button" disabled={loading} onClick={load} className="btn-outline">{loading ? 'Refreshing…' : 'Refresh users'}</button></div>
+        <p className="mb-3 text-xs leading-relaxed text-ink-3">Sign-in uses email and password. Login tracking starts with this update; earlier logins are unavailable.</p>
         <UserTable users={users} currentUserId={user.id} onDeactivate={deactivate} onEdit={setEditing} onHistory={setHistory} />
       </div>
 

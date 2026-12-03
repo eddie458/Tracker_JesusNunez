@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildProjectColors, buildStackedChart, chartHours, formatChartDate, weekLabel } from './chartData.js';
+import { buildProjectColors, buildStackedChart, chartHours, formatChartDate, projectColor, weekLabel } from './chartData.js';
 import { THEMES } from './themes.js';
 
 test('chart colors distinguish repeated defaults and stay stable across row ordering and themes', () => {
@@ -10,9 +10,22 @@ test('chart colors distinguish repeated defaults and stay stable across row orde
     const colors = buildProjectColors(projects, theme);
     assert.equal(new Set(colors.values()).size, projects.length);
     assert.deepEqual(colors, buildProjectColors([...projects].reverse(), theme));
-    assert.equal(colors.get('Custom'), '#ab3456');
-    assert.equal(colors.get('(none)'), theme.neutral[500]);
+    assert.equal(colors.get('Custom'), projectColor('#ab3456'));
+    assert.equal(colors.get('(none)'), 'var(--no-project)');
+    assert.equal(colors.get('Project 0'), 'var(--chart-0)');
   }
+});
+
+test('project colours follow the night lift, and missing colours use the no-project grey', () => {
+  assert.equal(projectColor('#AB3456'), 'color-mix(in oklab, #AB3456, #fff var(--project-lift))');
+  for (const value of [null, undefined, '', 'red', '#abc', 'url(#x)']) assert.equal(projectColor(value), 'var(--no-project)');
+});
+
+test('a custom colour that matches the accent is not handed to another project', () => {
+  const theme = THEMES[0];
+  const colors = buildProjectColors([{ label: 'A', color: theme.accent[700] }, { label: 'B', color: null }], theme);
+  assert.equal(colors.get('A'), projectColor(theme.accent[700]));
+  assert.notEqual(colors.get('B'), 'var(--chart-0)');
 });
 
 test('stacked chart safely handles project names that resemble property paths and adds numeric strings', () => {

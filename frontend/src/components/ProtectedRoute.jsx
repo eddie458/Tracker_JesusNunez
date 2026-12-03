@@ -9,8 +9,8 @@ export default function ProtectedRoute({ children, requiredRoles }) {
   if (loading) {
     return (
       <div className="relative flex h-screen items-center justify-center">
-        <div className="flex items-center gap-3 text-slate-500">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
+        <div className="flex items-center gap-3 text-ink-3">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-signal border-t-transparent" />
           <span className="font-medium">Loading…</span>
         </div>
       </div>
@@ -23,8 +23,8 @@ export default function ProtectedRoute({ children, requiredRoles }) {
     return (
       <div className="relative flex h-screen flex-col items-center justify-center gap-2">
         <div className="surface-card px-8 py-6 text-center">
-          <p className="font-display text-3xl font-bold text-slate-700">403</p>
-          <p className="mt-1 text-sm text-slate-500">You don't have access to this page.</p>
+          <p className="font-heading text-3xl font-bold text-ink-2">403</p>
+          <p className="mt-1 text-sm text-ink-3">You don't have access to this page.</p>
         </div>
       </div>
     );

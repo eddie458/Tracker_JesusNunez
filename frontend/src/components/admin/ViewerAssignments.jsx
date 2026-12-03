@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getUserViewers, assignViewer, revokeViewer } from '../../api/users.js';
 import Icon from '../Icon.jsx';
+import Alert from '../ui/Alert.jsx';
 
 // Manage which viewers can see a given target user's data.
 export default function ViewerAssignments({ users }) {
@@ -52,21 +53,17 @@ export default function ViewerAssignments({ users }) {
       <div className="flex items-center gap-3">
         <span className="icon-tile"><Icon name="shield" className="h-[18px] w-[18px]" /></span>
         <div>
-          <h3 className="text-sm font-semibold text-slate-800">Viewer access</h3>
-          <p className="mt-0.5 text-xs text-slate-500">Choose whose data an existing viewer may read.</p>
+          <h3 className="text-sm font-semibold text-ink">Viewer access</h3>
+          <p className="mt-0.5 text-xs text-ink-3">Choose whose data an existing viewer may read.</p>
         </div>
       </div>
-      <p className="mt-4 text-xs leading-relaxed text-slate-500">The Viewer role creates a read-only account; assignments grant access to specific users. You can grant access to one or several accounts, not just your own. Alternatively, edit the viewer directly in the Users list.</p>
-      {error && (
-        <div className="mb-4 mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-          {error}
-        </div>
-      )}
+      <p className="mt-4 text-xs leading-relaxed text-ink-3">The Viewer role creates a read-only account; assignments grant access to specific users. You can grant access to one or several accounts, not just your own. Alternatively, edit the viewer directly in the Users list.</p>
+      {error && <Alert className="mb-4 mt-4">{error}</Alert>}
 
-      <div className="mt-5 rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5">
+      <div className="mt-5 rounded-sheet border border-rule bg-surface p-3.5">
         <label className="block">
           <span className="field-label">Choose the person to share</span>
-          <select disabled={busy} value={targetId} onChange={(e) => { requestId.current++; setAssignments([]); setViewerId(''); setTargetId(e.target.value); }} className="input-field bg-white">
+          <select disabled={busy} value={targetId} onChange={(e) => { requestId.current++; setAssignments([]); setViewerId(''); setTargetId(e.target.value); }} className="input-field bg-canvas">
             <option value="">Select a user…</option>
             {targets.map((u) => <option key={u.id} value={u.id}>{u.name} · {u.email} ({u.role})</option>)}
           </select>
@@ -74,7 +71,7 @@ export default function ViewerAssignments({ users }) {
       </div>
 
       {targetId && (
-        <div className="mt-4 border-t border-slate-100 pt-4">
+        <div className="mt-4 border-t border-rule pt-4">
           <form onSubmit={add} className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end">
             <label className="w-full flex-1">
               <span className="field-label">Grant to viewer</span>
@@ -88,14 +85,14 @@ export default function ViewerAssignments({ users }) {
 
           <ul className="space-y-1.5">
             {assignments.map((a) => (
-              <li key={a.id} className="flex items-start justify-between gap-3 rounded-xl bg-white/60 px-3 py-2.5 text-sm">
-                <span className="min-w-0 break-words font-medium text-slate-700">
-                  {a.viewer_name} <span className="break-all font-normal text-slate-500">· {a.viewer_email}</span>
+              <li key={a.id} className="flex items-start justify-between gap-3 rounded-control bg-canvas px-3 py-2.5 text-sm">
+                <span className="min-w-0 break-words font-medium text-ink-2">
+                  {a.viewer_name} <span className="break-all font-normal text-ink-3">· {a.viewer_email}</span>
                 </span>
                 <button disabled={busy || loading} onClick={() => remove(a)} className="btn-danger-ghost shrink-0">Revoke</button>
               </li>
             ))}
-            {!assignments.length && <li role={loading ? 'status' : undefined} className="py-3 text-sm font-medium text-slate-500">{loading ? 'Loading viewer access…' : error ? 'Could not load viewer access.' : 'No viewers assigned.'}</li>}
+            {!assignments.length && <li role={loading ? 'status' : undefined} className="py-3 text-sm font-medium text-ink-3">{loading ? 'Loading viewer access…' : error ? 'Could not load viewer access.' : 'No viewers assigned.'}</li>}
           </ul>
         </div>
       )}

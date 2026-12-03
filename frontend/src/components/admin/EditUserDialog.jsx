@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { getViewerTargets, updateUser } from '../../api/users.js';
 import { userSettingsPayload } from '../../utils/userSettings.js';
 import { useAuth } from '../../context/AuthContext.jsx';
-import AdminDialog from './AdminDialog.jsx';
+import Alert from '../ui/Alert.jsx';
+import Dialog from '../ui/Dialog.jsx';
 
 export default function EditUserDialog({ account, users, onClose, onSaved }) {
   const { user, setUser } = useAuth();
@@ -42,41 +43,41 @@ export default function EditUserDialog({ account, users, onClose, onSaved }) {
     finally { setBusy(false); }
   };
 
-  return <AdminDialog title="Edit user" description={`${account.name} · ${account.email}`} onClose={onClose} busy={busy} footer={<>
+  return <Dialog size="lg" title="Edit user" description={`${account.name} · ${account.email}`} onClose={onClose} busy={busy} closeLabel="Close user dialog" footer={<>
     <button type="button" onClick={onClose} disabled={busy} className="btn-outline">Cancel</button>
     <button type="submit" form="edit-user-form" disabled={busy || !accessReady} className="btn-primary">{busy ? 'Saving…' : 'Save changes'}</button>
   </>}>
     <form id="edit-user-form" onSubmit={submit} className="space-y-5">
-      {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {error && <Alert>{error}</Alert>}
       <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <label><span className="field-label">Full name</span><input required maxLength={120} autoComplete="off" value={form.name} onChange={set('name')} className="input-field" /></label>
-        <label><span className="field-label">Email address</span><input required type="email" maxLength={190} autoComplete="off" value={form.email} onChange={set('email')} className="input-field" /><span className="mt-1 block text-xs text-slate-500">Used to sign in, not the display name.</span></label>
+        <label><span className="field-label">Email address</span><input required type="email" maxLength={190} autoComplete="off" value={form.email} onChange={set('email')} className="input-field" /><span className="mt-1 block text-xs text-ink-3">Used to sign in, not the display name.</span></label>
         <label><span className="field-label">Role</span><select disabled={self} value={form.role} onChange={set('role')} className="input-field disabled:opacity-60"><option value="employee">Employee</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select></label>
         <label><span className="field-label">Account status</span><select disabled={self} value={form.is_active ? 'active' : 'inactive'} onChange={event => setForm(previous => ({ ...previous, is_active: event.target.value === 'active' }))} className="input-field disabled:opacity-60"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
       </fieldset>
-      {self && <p className="text-xs text-slate-500">Your own administrator role and active status are protected to prevent lockout.</p>}
-      {form.role !== account.role && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Changing roles removes any incompatible viewer assignments. Review access before saving.</p>}
-      <fieldset disabled={busy} className="space-y-3 border-t border-slate-200 pt-4">
-        <legend className="text-sm font-semibold text-slate-800">Reset password (optional)</legend>
-        <p className="text-xs text-slate-500">Leave blank to keep the current password. A reset signs out other sessions; existing passwords are never displayed.</p>
+      {self && <p className="text-xs text-ink-3">Your own administrator role and active status are protected to prevent lockout.</p>}
+      {form.role !== account.role && <Alert tone="warn">Changing roles removes any incompatible viewer assignments. Review access before saving.</Alert>}
+      <fieldset disabled={busy} className="space-y-3 border-t border-rule pt-4">
+        <legend className="text-sm font-semibold text-ink">Reset password (optional)</legend>
+        <p className="text-xs text-ink-3">Leave blank to keep the current password. A reset signs out other sessions; existing passwords are never displayed.</p>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label><span className="field-label">New password</span><input type="password" minLength={8} autoComplete="new-password" value={form.password} onChange={set('password')} placeholder="At least 8 characters" className="input-field" /></label>
           <label><span className="field-label">Confirm new password</span><input type="password" required={!!form.password} autoComplete="new-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} className="input-field" /></label>
         </div>
       </fieldset>
-      {form.role === 'viewer' && <fieldset disabled={busy || !accessReady} className="min-w-0 space-y-3 border-t border-slate-200 pt-4">
-        <legend className="text-sm font-semibold text-slate-800">Accounts this viewer can access</legend>
-        <p className="text-xs leading-relaxed text-slate-500">Read-only access to the selected users’ tasks, dashboards, reports, and evidence. No selections means no access to other users’ data.</p>
-        {accessError ? <div role="alert" className="text-sm text-rose-700">{accessError}</div> : !accessReady ? <p role="status" className="text-sm text-slate-500">Loading current access…</p> : <div className="max-h-64 space-y-2 overflow-y-auto rounded-lg border border-slate-200 p-2">
+      {form.role === 'viewer' && <fieldset disabled={busy || !accessReady} className="min-w-0 space-y-3 border-t border-rule pt-4">
+        <legend className="text-sm font-semibold text-ink">Accounts this viewer can access</legend>
+        <p className="text-xs leading-relaxed text-ink-3">Read-only access to the selected users’ tasks, dashboards, reports, and evidence. No selections means no access to other users’ data.</p>
+        {accessError ? <Alert>{accessError}</Alert> : !accessReady ? <p role="status" className="text-sm text-ink-3">Loading current access…</p> : <div className="max-h-64 space-y-2 overflow-y-auto rounded-control border border-rule p-2">
           {candidates.map(candidate => {
             const id = Number(candidate.id), selected = targets.includes(id);
             const unavailable = !Number(candidate.is_active) || candidate.role === 'viewer';
-            return <label key={id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg bg-slate-50 p-3"><input type="checkbox" checked={selected} disabled={unavailable && !selected} onChange={() => toggle(id)} className="mt-0.5 h-4 w-4 shrink-0 accent-teal-700" /><span className="min-w-0 text-sm text-slate-700"><span className="font-medium">{candidate.name}</span><span className="block break-all text-xs text-slate-500">{candidate.email} · {candidate.role}{unavailable ? ' · Unavailable (remove access)' : ''}</span></span></label>;
+            return <label key={id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-control bg-surface p-3"><input type="checkbox" checked={selected} disabled={unavailable && !selected} onChange={() => toggle(id)} className="mt-0.5 h-4 w-4 shrink-0 accent-signal" /><span className="min-w-0 text-sm text-ink-2"><span className="font-medium">{candidate.name}</span><span className="block break-all text-xs text-ink-3">{candidate.email} · {candidate.role}{unavailable ? ' · Unavailable (remove access)' : ''}</span></span></label>;
           })}
-          {!candidates.length && <p className="p-2 text-sm text-slate-500">No other accounts are available.</p>}
+          {!candidates.length && <p className="p-2 text-sm text-ink-3">No other accounts are available.</p>}
         </div>}
       </fieldset>}
       {accessError && <button type="button" onClick={() => setAttempt(value => value + 1)} className="btn-outline">Retry loading access</button>}
     </form>
-  </AdminDialog>;
+  </Dialog>;
 }

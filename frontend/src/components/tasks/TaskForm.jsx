@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, useEffect } from 'react';
 import { dateOnly, timeOnly } from '../../utils/format.js';
 import Icon from '../Icon.jsx';
+import Alert from '../ui/Alert.jsx';
+import Dialog, { DialogBody, DialogFooter } from '../ui/Dialog.jsx';
 import EvidencePicker from './EvidencePicker.jsx';
 import TaskEvidence from './TaskEvidence.jsx';
 import { uploadAttachment } from '../../api/attachments.js';
@@ -23,35 +24,6 @@ export default function TaskForm({ task, projects, onSubmit, onClose, onCreatePr
   const [files, setFiles] = useState([]);
   const [savedTask, setSavedTask] = useState(null);
   const [progress, setProgress] = useState('');
-  const dialogRef = useRef(null);
-  const busyRef = useRef(false);
-  busyRef.current = busy;
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-
-  useEffect(() => {
-    const previousFocus = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    dialogRef.current?.querySelector('input')?.focus();
-    const handleKey = (event) => {
-      if (event.key === 'Escape' && !busyRef.current) closeRef.current();
-      if (event.key !== 'Tab') return;
-      const controls = [...dialogRef.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]')];
-      if (!controls.length) { event.preventDefault(); dialogRef.current.focus(); return; }
-      const first = controls[0];
-      const last = controls[controls.length - 1];
-      if (!dialogRef.current.contains(document.activeElement)) { event.preventDefault(); first?.focus(); }
-      else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    };
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener('keydown', handleKey);
-      previousFocus?.focus();
-    };
-  }, []);
 
   useEffect(() => {
     if (task) {
@@ -100,21 +72,12 @@ export default function TaskForm({ task, projects, onSubmit, onClose, onCreatePr
 
   const crossesMidnight = endTime <= startTime;
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
-      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="task-dialog-title" className="flex max-h-[95dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-xl">
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-5 sm:px-6">
-          <div><h2 id="task-dialog-title" className="text-lg font-semibold text-slate-900">{editing ? 'Edit task' : 'New task'}</h2><p className="mt-1 text-xs text-slate-500">{editing ? 'Update the details of your time entry.' : 'Capture what you worked on and when.'}</p></div>
-          <button type="button" disabled={busy} onClick={onClose} aria-label="Close task form" className="rounded-md p-1 text-slate-400 hover:bg-slate-100 disabled:opacity-40"><Icon name="close" /></button>
-        </div>
-
+  return (
+    <Dialog title={editing ? 'Edit task' : 'New task'} description={editing ? 'Update the details of your time entry.' : 'Capture what you worked on and when.'}
+      onClose={onClose} busy={busy} closeLabel="Close task form">
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 space-y-3.5 overflow-y-auto p-4 sm:p-6">
-          {error && (
-            <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-              {error}
-            </div>
-          )}
+        <DialogBody className="space-y-3.5">
+          {error && <Alert className="mb-3">{error}</Alert>}
             <fieldset disabled={busy || !!savedTask} className="space-y-3.5">
             <Field label="Task name">
               <input required value={name} onChange={(e) => setName(e.target.value)}
@@ -132,8 +95,8 @@ export default function TaskForm({ task, projects, onSubmit, onClose, onCreatePr
               </Field>
             </div>
             {crossesMidnight && (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
-                End is on or before start — treated as ending the next day.
+              <p className="flex items-start gap-1.5 text-xs font-medium text-warn">
+                <Icon name="alert" className="mt-px h-4 w-4 shrink-0" />End is on or before start — treated as ending the next day.
               </p>
             )}
             <Field label="Project / category">
@@ -157,26 +120,24 @@ export default function TaskForm({ task, projects, onSubmit, onClose, onCreatePr
             </Field>
 
             </fieldset>
-            <div className="space-y-3 border-t border-slate-200 pt-4">
+            <div className="space-y-3 border-t border-rule pt-4">
               {task && <TaskEvidence taskId={task.id} canManage allowUpload={false} disabled={busy} onChanged={onAttachmentsChanged} />}
               <EvidencePicker files={files} onChange={setFiles} disabled={busy} />
-              <p className="text-xs text-slate-500">New files upload when you save.{task ? ' Existing file removals take effect immediately.' : ''}</p>
-              {progress && <p role="status" aria-live="polite" className="text-xs text-teal-700">{progress}</p>}
+              <p className="text-xs text-ink-3">New files upload when you save.{task ? ' Existing file removals take effect immediately.' : ''}</p>
+              {progress && <p role="status" aria-live="polite" className="text-xs text-signal-ink">{progress}</p>}
             </div>
 
-        </div>
-            <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-6">
+        </DialogBody>
+            <DialogFooter>
               <button type="button" disabled={busy} onClick={onClose} className="btn-outline">
                 {savedTask ? 'Close' : 'Cancel'}
               </button>
               <button type="submit" disabled={busy} className="btn-primary">
                 {busy ? 'Saving…' : savedTask ? files.length ? 'Retry attachments' : 'Done' : editing ? 'Save changes' : 'Create task'}
               </button>
-            </div>
+            </DialogFooter>
           </form>
-      </div>
-    </div>,
-    document.body
+    </Dialog>
   );
 }
 

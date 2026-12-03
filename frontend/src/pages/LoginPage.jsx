@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import Icon from '../components/Icon.jsx';
 import ThemeMenu from '../components/layout/ThemeMenu.jsx';
 import { homePathForRole } from '../utils/workspaceNavigation.js';
+import Alert from '../components/ui/Alert.jsx';
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -33,19 +34,15 @@ export default function LoginPage() {
     <div className="relative flex min-h-[100dvh] items-center justify-center px-4 py-8 sm:py-12">
       <div className="w-full max-w-[420px]">
         <div className="mb-8 flex items-center justify-center gap-2.5">
-          <span className="brand-mark grid h-9 w-9 place-items-center rounded-lg text-white"><Icon name="clock" /></span>
-          <span className="text-base font-semibold tracking-tight text-slate-900">Time Tracker</span>
+          <span className="grid h-9 w-9 place-items-center rounded-control bg-signal text-on-signal"><Icon name="clock" /></span>
+          <span className="font-heading text-xl font-semibold text-ink">Time Tracker</span>
         </div>
-        <div className="surface-card welcome-card p-6 sm:p-9">
+        <div className="surface-card p-6 sm:p-9">
           <div className="mb-7">
-            <h1 className="text-2xl font-semibold text-slate-900">Welcome back</h1>
-            <p className="mt-2 text-sm leading-relaxed text-slate-500">Sign in to manage your time and keep your work on track.</p>
+            <h1 className="font-heading text-3xl font-semibold leading-tight text-ink">Welcome back</h1>
+            <p className="mt-2 text-sm leading-relaxed text-ink-2">Sign in to manage your time and keep your work on track.</p>
           </div>
-          {error && (
-            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-              {error}
-            </div>
-          )}
+          {error && <Alert className="mb-4">{error}</Alert>}
 
           <form onSubmit={submit} className="space-y-4">
             <div>
@@ -80,7 +77,7 @@ export default function LoginPage() {
           </form>
         </div>
 
-        <p className="mt-6 text-center text-xs text-slate-500">
+        <p className="mt-6 text-center text-xs text-ink-3">
           Accounts are created by an administrator.
         </p>
         <div className="mx-auto mt-6 max-w-[280px]"><ThemeMenu /></div>

@@ -52,21 +52,8 @@ export const THEMES = [
   },
 ];
 
-// Family names are the self-hosted ones from src/fonts.js.
-export const FONTS = [
-  { id: 'inter', name: 'Inter', family: "'Inter Variable', ui-sans-serif, system-ui, sans-serif" },
-  { id: 'source-sans', name: 'Source Sans 3', family: "'Source Sans 3 Variable', 'Trebuchet MS', ui-sans-serif, sans-serif" },
-  { id: 'lora', name: 'Lora', family: "'Lora Variable', Georgia, ui-serif, serif" },
-  { id: 'plex-mono', name: 'IBM Plex Mono', family: "'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace" },
-  { id: 'bricolage', name: 'Bricolage Grotesque', family: "'Bricolage Grotesque Variable', 'Trebuchet MS', ui-sans-serif, sans-serif" },
-  { id: 'dm-sans', name: 'DM Sans', family: "'DM Sans Variable', ui-sans-serif, system-ui, sans-serif" },
-  { id: 'fraunces', name: 'Fraunces', family: "'Fraunces Variable', Georgia, ui-serif, serif" },
-  { id: 'nunito', name: 'Nunito', family: "'Nunito Variable', ui-rounded, 'Trebuchet MS', ui-sans-serif, sans-serif" },
-  { id: 'playfair', name: 'Playfair Display', family: "'Playfair Display Variable', Georgia, ui-serif, serif" },
-];
-
-// Appearance settings of the redesign. Their roles are in src/tokens.css; until stage 2 moves the
-// shared styles onto those roles, these settings are stored and applied but change nothing visible.
+// Appearance settings. tokens.css turns the mode, pairing and density into colour, type and row
+// roles; the palette supplies the ramps those roles are built from.
 export const MODES = [
   { id: 'system', name: 'System' },
   { id: 'day', name: 'Day' },
@@ -85,8 +72,8 @@ export const DENSITIES = [
   { id: 'compact', name: 'Compact' },
 ];
 
-// The pairing closest to each font in the current menu, so a saved font carries over when the
-// pairings replace that menu.
+// The fonts the app used to offer, each with its closest pairing, so a font someone picked carries
+// over until they choose a pairing.
 export const PAIRING_FOR_FONT = {
   inter: 'timetable', 'dm-sans': 'timetable', bricolage: 'timetable',
   nunito: 'hyperlegible',
@@ -95,12 +82,11 @@ export const PAIRING_FOR_FONT = {
 };
 
 export const DEFAULT_THEME = 'sage';
-export const DEFAULT_FONT = 'inter';
 export const DEFAULT_MODE = 'system';
 export const DEFAULT_PAIRING = 'timetable';
 export const DEFAULT_DENSITY = 'comfortable';
 export const DEFAULT_APPEARANCE = {
-  themeId: DEFAULT_THEME, fontId: DEFAULT_FONT, mode: DEFAULT_MODE, pairingId: DEFAULT_PAIRING, density: DEFAULT_DENSITY,
+  themeId: DEFAULT_THEME, mode: DEFAULT_MODE, pairingId: DEFAULT_PAIRING, density: DEFAULT_DENSITY,
 };
 
 // Each setting is saved per account and as the last choice made in this browser, which applies
@@ -111,6 +97,7 @@ const storageKeys = (setting) => {
   const last = `tracker:appearance:${setting}:last`;
   return [last, (userId) => userId == null ? last : `tracker:appearance:${setting}:user:${userId}`];
 };
+// Fonts were saved under these keys; they are only read now, to carry a font over to a pairing.
 export const [LAST_FONT_KEY, fontStorageKey] = storageKeys('font');
 export const [LAST_MODE_KEY, modeStorageKey] = storageKeys('mode');
 export const [LAST_PAIRING_KEY, pairingStorageKey] = storageKeys('pairing');
@@ -124,8 +111,8 @@ export const appearanceStorageKeys = (userId) => [
 
 export const getTheme = (id) => THEMES.find(theme => theme.id === id) || THEMES[0];
 export const isTheme = (id) => THEMES.some(theme => theme.id === id);
-export const getFont = (id) => FONTS.find(font => font.id === id) || FONTS[0];
-export const isFont = (id) => FONTS.some(font => font.id === id);
+const isFont = (id) => typeof id === 'string' && Object.hasOwn(PAIRING_FOR_FONT, id);
+export const getMode = (id) => MODES.find(mode => mode.id === id) || MODES[0];
 export const isMode = (id) => MODES.some(mode => mode.id === id);
 export const getPairing = (id) => PAIRINGS.find(pairing => pairing.id === id) || PAIRINGS[0];
 export const isPairing = (id) => PAIRINGS.some(pairing => pairing.id === id);
@@ -157,14 +144,6 @@ export function saveTheme(storage, userId, id) {
   return saveSelection(storage, themeStorageKey(userId), LAST_THEME_KEY, isTheme, id);
 }
 
-export function readFont(storage, userId) {
-  return readSelection(storage, fontStorageKey(userId), LAST_FONT_KEY, isFont, DEFAULT_FONT);
-}
-
-export function saveFont(storage, userId, id) {
-  return saveSelection(storage, fontStorageKey(userId), LAST_FONT_KEY, isFont, id);
-}
-
 export function readMode(storage, userId) {
   return readSelection(storage, modeStorageKey(userId), LAST_MODE_KEY, isMode, DEFAULT_MODE);
 }
@@ -173,7 +152,7 @@ export function saveMode(storage, userId, id) {
   return saveSelection(storage, modeStorageKey(userId), LAST_MODE_KEY, isMode, id);
 }
 
-// Until a pairing is chosen, it follows the font chosen from the current menu: the account's own
+// Until a pairing is chosen, it follows the font chosen from the old font menu: the account's own
 // choices first, then the last ones made in this browser.
 export function readPairing(storage, userId) {
   try {
@@ -202,7 +181,6 @@ export function saveDensity(storage, userId, id) {
 export function readAppearance(storage, userId) {
   return {
     themeId: readTheme(storage, userId),
-    fontId: readFont(storage, userId),
     mode: readMode(storage, userId),
     pairingId: readPairing(storage, userId),
     density: readDensity(storage, userId),
@@ -219,17 +197,15 @@ export function hexRgb(hex) {
   return [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16));
 }
 
+// The palette's two ramps as "r g b" values, and its three chart companions. tokens.css builds
+// every colour role, chart series included, from these.
 export function themeVariables(id) {
   const theme = getTheme(id);
   const vars = {};
   for (const [group, colors] of [['accent', theme.accent], ['neutral', theme.neutral]]) {
     for (const [shade, color] of Object.entries(colors)) vars[`--${group}-${shade}`] = hexRgb(color).join(' ');
   }
-  // Comma-separated tokens also work with rgba() in the decorative gradients.
-  [theme.accent[700], ...theme.companions].forEach((color, i) => {
-    vars[`--tone-${i}`] = hexRgb(color).join(', ');
-    vars[`--chart-${i}`] = color;
-  });
+  theme.companions.forEach((color, i) => { vars[`--companion-${i + 1}`] = color; });
   return vars;
 }
 
@@ -238,16 +214,9 @@ export function applyTheme(element, id) {
   for (const [name, value] of Object.entries(themeVariables(id))) element.style.setProperty(name, value);
 }
 
-export function applyFont(element, id) {
-  const font = getFont(id);
-  element.dataset.font = font.id;
-  element.style.setProperty('--app-font', font.family);
-}
-
 // tokens.css picks the colour, type and row roles from these attributes.
 export function applyAppearance(element, appearance, prefersDark) {
   applyTheme(element, appearance.themeId);
-  applyFont(element, appearance.fontId);
   element.dataset.mode = resolveMode(appearance.mode, prefersDark);
   element.dataset.pairing = getPairing(appearance.pairingId).id;
   element.dataset.density = isDensity(appearance.density) ? appearance.density : DEFAULT_DENSITY;

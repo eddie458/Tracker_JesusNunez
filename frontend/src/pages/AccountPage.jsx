@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createIntegrationToken, listIntegrationTokens, revokeIntegrationToken } from '../api/integrations.js';
 import Icon from '../components/Icon.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
 import { initials } from '../utils/roleStyles.js';
+import Alert from '../components/ui/Alert.jsx';
 
 const permissions = {
   'notes:create': 'Save notes',
@@ -12,9 +14,9 @@ const permissions = {
   'projects:read': 'List projects',
 };
 const statusColors = {
-  active: 'bg-teal-50 text-teal-800',
-  expired: 'bg-amber-50 text-amber-800',
-  revoked: 'bg-slate-100 text-slate-600',
+  active: 'bg-ok/10 text-ok',
+  expired: 'bg-warn/10 text-warn',
+  revoked: 'bg-surface-2 text-ink-2',
 };
 const timestamp = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -47,8 +49,8 @@ function CreateTokenForm({ projects, onCreated, onCancel }) {
   }
 
   return (
-    <form className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5" onSubmit={submit}>
-      <h3 className="text-base font-semibold text-slate-900">New integration token</h3>
+    <form className="space-y-4 rounded-control border border-rule bg-surface p-4 sm:p-5" onSubmit={submit}>
+      <h3 className="section-title">New integration token</h3>
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
         <label>
           <span className="field-label">Name</span>
@@ -68,8 +70,8 @@ function CreateTokenForm({ projects, onCreated, onCancel }) {
         <legend className="field-label">Permissions</legend>
         <div className="flex flex-wrap gap-2">
           {Object.entries(permissions).map(([scope, name]) => (
-            <label key={scope} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm">
-              <input type="checkbox" className="accent-teal-700" checked={scopes.includes(scope)} onChange={() => setScopes(values => toggle(values, scope))} />
+            <label key={scope} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-control border border-rule bg-canvas px-3 text-sm">
+              <input type="checkbox" className="accent-signal" checked={scopes.includes(scope)} onChange={() => setScopes(values => toggle(values, scope))} />
               {name}
             </label>
           ))}
@@ -79,20 +81,20 @@ function CreateTokenForm({ projects, onCreated, onCancel }) {
         <legend className="field-label">Project access</legend>
         <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
           <label className="flex items-center gap-2">
-            <input name="project-access" type="radio" className="accent-teal-700" checked={!restricted} onChange={() => setRestricted(false)} />
+            <input name="project-access" type="radio" className="accent-signal" checked={!restricted} onChange={() => setRestricted(false)} />
             Any of my projects or unassigned work
           </label>
           <label className="flex items-center gap-2">
-            <input name="project-access" type="radio" className="accent-teal-700" checked={restricted} onChange={() => setRestricted(true)} />
+            <input name="project-access" type="radio" className="accent-signal" checked={restricted} onChange={() => setRestricted(true)} />
             Selected projects
           </label>
         </div>
         {restricted && (
-          <div className="mt-3 grid max-h-44 gap-2 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-2">
-            {!projects.length && <p className="text-sm text-slate-500">Create an active project to restrict access to it.</p>}
+          <div className="mt-3 grid max-h-44 gap-2 overflow-y-auto rounded-control border border-rule bg-canvas p-3 sm:grid-cols-2">
+            {!projects.length && <p className="text-sm text-ink-3">Create an active project to restrict access to it.</p>}
             {projects.map(({ id, name }) => (
               <label key={id} className="flex min-w-0 items-center gap-2 text-sm">
-                <input type="checkbox" className="accent-teal-700" checked={selected.includes(id)} onChange={() => setSelected(values => toggle(values, id))} />
+                <input type="checkbox" className="accent-signal" checked={selected.includes(id)} onChange={() => setSelected(values => toggle(values, id))} />
                 <span className="break-words [overflow-wrap:anywhere]">{name}</span>
               </label>
             ))}
@@ -100,8 +102,8 @@ function CreateTokenForm({ projects, onCreated, onCancel }) {
         )}
       </fieldset>
 
-      {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
-      <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
+      {error && <Alert>{error}</Alert>}
+      <div className="flex flex-wrap justify-end gap-2 border-t border-rule pt-4">
         <button type="button" className="btn-outline" disabled={saving} onClick={onCancel}>Cancel</button>
         <button className="btn-primary" disabled={saving || !label.trim() || !scopes.length || (restricted && !selected.length)}>
           {saving ? 'Creating…' : 'Create token'}
@@ -127,17 +129,17 @@ function TokenSecret({ secret, onDone }) {
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-teal-200 bg-teal-50 p-4">
+    <div className="space-y-3 rounded-control border border-signal bg-signal-soft p-4">
       <div>
-        <h3 className="text-sm font-semibold text-teal-900">Token created</h3>
-        <p id="token-copy-help" className="mt-1 text-sm text-teal-800">Copy this secret now and save it in your AI client’s credential settings. It’s shown once.</p>
+        <h3 className="text-sm font-semibold text-signal-ink">Token created</h3>
+        <p id="token-copy-help" className="mt-1 text-sm text-ink-2">Copy this secret now and save it in your AI client’s credential settings. It’s shown once.</p>
       </div>
       <div className="flex flex-wrap gap-2 sm:flex-nowrap">
         <input ref={input} autoFocus readOnly spellCheck={false} autoComplete="off" className="input-field font-mono" aria-label="Token secret" aria-describedby="token-copy-help" value={secret} />
         <button type="button" className="btn-primary shrink-0" onClick={copy}>Copy token</button>
         <button type="button" className="btn-outline shrink-0" onClick={onDone}>Done</button>
       </div>
-      {copyStatus && <p role="status" className="text-xs font-medium text-teal-900">{copyStatus}</p>}
+      {copyStatus && <p role="status" className="text-xs font-medium text-signal-ink">{copyStatus}</p>}
     </div>
   );
 }
@@ -147,18 +149,18 @@ function TokenListItem({ token, onRevoke, revoking }) {
     <li className="flex flex-wrap items-start justify-between gap-3 py-4">
       <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">{token.label}</span>
+          <span className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">{token.label}</span>
           <span className={`badge capitalize ${statusColors[token.status]}`}>{token.status}</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {token.scopes.map(scope => <span key={scope} className="badge bg-slate-100 text-slate-600">{permissions[scope]}</span>)}
+          {token.scopes.map(scope => <span key={scope} className="badge bg-surface-2 text-ink-2">{permissions[scope]}</span>)}
         </div>
-        <p className="text-xs text-slate-500 [overflow-wrap:anywhere]">
+        <p className="text-xs text-ink-3 [overflow-wrap:anywhere]">
           {token.projects_restricted
             ? token.projects.map(project => project.is_archived ? `${project.name} (archived)` : project.name).join(', ') || 'No available projects'
             : 'Any of my projects or unassigned work'}
         </p>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-3">
           <span>Expires <time dateTime={token.expires_at}>{timestamp.format(new Date(token.expires_at))}</time></span>
           <span>{token.last_used_at
             ? <>Last used <time dateTime={token.last_used_at}>{timestamp.format(new Date(token.last_used_at))}</time></>
@@ -182,6 +184,7 @@ export default function AccountPage() {
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState(null);
   const [revoking, setRevoking] = useState(null);
+  const confirm = useConfirm();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -204,7 +207,11 @@ export default function AccountPage() {
   }
 
   async function onRevoke(token) {
-    if (!window.confirm(`Revoke “${token.label}”? The client will lose access immediately.`)) return;
+    if (!(await confirm({
+      title: `Revoke “${token.label}”?`,
+      message: 'The client loses access immediately. This can’t be undone.',
+      confirmLabel: 'Revoke token',
+    }))) return;
     setRevoking(token.id);
     setError('');
     try {
@@ -223,16 +230,16 @@ export default function AccountPage() {
       <div className="surface-card flex items-center gap-3 p-4 sm:p-5">
         <span className="icon-tile h-11 w-11 text-sm font-semibold">{initials(user.name)}</span>
         <div className="min-w-0">
-          <p className="break-words font-semibold text-slate-900">{user.name}</p>
-          <p className="break-words text-sm text-slate-500">{user.email}</p>
+          <p className="break-words font-semibold text-ink">{user.name}</p>
+          <p className="break-words text-sm text-ink-3">{user.email}</p>
         </div>
       </div>
 
       <section className="surface-card space-y-4 p-4 sm:p-5" aria-labelledby="integration-heading">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 id="integration-heading" className="text-lg font-semibold text-slate-900">Integration tokens</h2>
-            <p className="mt-1 text-sm text-slate-500">Give an AI client permission to read notes and tasks, save notes, log time, or list projects under your account.</p>
+            <h2 id="integration-heading" className="text-lg font-semibold text-ink">Integration tokens</h2>
+            <p className="mt-1 text-sm text-ink-3">Give an AI client permission to read notes and tasks, save notes, log time, or list projects under your account.</p>
           </div>
           {!creating && !secret && (
             <button type="button" className="btn-primary" disabled={!data} onClick={() => setCreating(true)}>
@@ -244,19 +251,17 @@ export default function AccountPage() {
         {creating && <CreateTokenForm projects={data.projects} onCreated={onCreated} onCancel={() => setCreating(false)} />}
         {secret && <TokenSecret secret={secret} onDone={() => setSecret(null)} />}
         {error && (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
-            {error}<button type="button" className="btn-outline" onClick={load}>Reload tokens</button>
-          </div>
+          <Alert action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={load}>Reload tokens</button>}>{error}</Alert>
         )}
-        {loading && !data && <p role="status" className="py-3 text-sm text-slate-500">Loading tokens…</p>}
-        {!!data?.tokens.length && <ul className="divide-y divide-slate-200 border-y border-slate-200">
+        {loading && !data && <p role="status" className="py-3 text-sm text-ink-3">Loading tokens…</p>}
+        {!!data?.tokens.length && <ul className="divide-y divide-rule border-y border-rule">
           {data.tokens.map(token => <TokenListItem key={token.id} token={token} onRevoke={onRevoke} revoking={revoking} />)}
         </ul>}
-        {data && !data.tokens.length && !creating && !secret && <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-500">You haven’t created any integration tokens.</p>}
+        {data && !data.tokens.length && !creating && !secret && <p className="rounded-control bg-surface p-4 text-sm text-ink-3">You haven’t created any integration tokens.</p>}
 
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500">
-          <span className="[overflow-wrap:anywhere]">MCP endpoint <code className="ml-1 text-slate-700">{new URL('/api/mcp', window.location.origin).href}</code></span>
-          <a className="font-semibold text-teal-700 hover:underline" href="/api/v1/openapi.json" target="_blank" rel="noreferrer">OpenAPI schema</a>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-3">
+          <span className="[overflow-wrap:anywhere]">MCP endpoint <code className="ml-1 text-ink-2">{new URL('/api/mcp', window.location.origin).href}</code></span>
+          <a className="font-semibold text-signal-ink hover:underline" href="/api/v1/openapi.json" target="_blank" rel="noreferrer">OpenAPI schema</a>
         </div>
       </section>
     </div>

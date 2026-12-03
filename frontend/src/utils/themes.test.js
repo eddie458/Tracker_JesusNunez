@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   THEMES, DEFAULT_THEME, LAST_THEME_KEY, themeStorageKey, getTheme, readTheme, saveTheme, themeVariables, hexRgb, applyTheme,
-  FONTS, DEFAULT_FONT, fontStorageKey, readFont, saveFont, applyFont,
+  fontStorageKey, LAST_FONT_KEY,
   DEFAULT_APPEARANCE, DEFAULT_DENSITY, DEFAULT_PAIRING, PAIRING_FOR_FONT, appearanceStorageKeys, applyAppearance, isPairing,
   modeStorageKey, pairingStorageKey, densityStorageKey, readAppearance, readMode, readPairing, readDensity, resolveMode,
   saveMode, savePairing, saveDensity,
@@ -23,7 +23,9 @@ test('unique color schemes supply complete accent and neutral palettes', () => {
       assert.equal(Object.keys(colors).length, 11);
       for (const color of Object.values(colors)) assert.match(color, /^#[0-9a-f]{6}$/);
     }
-    assert.equal(themeVariables(theme.id)['--chart-0'], theme.accent[700]);
+    const vars = themeVariables(theme.id);
+    assert.equal(Object.keys(vars).length, 25);
+    assert.deepEqual([1, 2, 3].map(i => vars[`--companion-${i}`]), theme.companions);
   }
   assert.equal(getTheme('invalid').id, DEFAULT_THEME);
 });
@@ -72,41 +74,9 @@ test('applying a scheme updates root tokens for components and portal dialogs', 
     assert.equal(root.dataset.theme, theme.id);
     assert.equal(values.get('--accent-700'), hexRgb(theme.accent[700]).join(' '));
     assert.equal(values.get('--neutral-800'), hexRgb(theme.neutral[800]).join(' '));
-    assert.equal(values.get('--tone-0'), hexRgb(theme.accent[700]).join(', '));
-    assert.equal(values.size, 30);
+    assert.equal(values.get('--companion-1'), theme.companions[0]);
+    assert.equal(values.size, 25);
   }
-});
-
-test('font preferences are scoped by account and can be saved independently of color palettes', () => {
-  const storage = memoryStorage();
-  assert.equal(readFont(storage, 1), DEFAULT_FONT);
-  saveTheme(storage, 1, 'rosewood');
-  assert.equal(saveFont(storage, 1, 'lora'), true);
-  assert.equal(saveFont(storage, 2, 'plex-mono'), true);
-  assert.equal(readFont(storage, 1), 'lora');
-  assert.equal(readFont(storage, 2), 'plex-mono');
-  assert.equal(readFont(storage), 'plex-mono');
-  assert.equal(readTheme(storage, 1), 'rosewood');
-  assert.equal(saveFont(storage, 1, 'unknown'), false);
-  assert.equal(storage.getItem(fontStorageKey(1)), 'lora');
-});
-
-test('each font applies globally and unknown saved fonts fall back to Inter', () => {
-  const storage = memoryStorage();
-  storage.setItem(fontStorageKey(1), 'invalid');
-  assert.equal(readFont(storage, 1), DEFAULT_FONT);
-
-  const values = new Map();
-  const root = { dataset: {}, style: { setProperty: (name, value) => values.set(name, value) } };
-  applyTheme(root, 'amber');
-  for (const font of FONTS) {
-    applyFont(root, font.id);
-    assert.equal(root.dataset.font, font.id);
-    assert.equal(values.get('--app-font'), font.family);
-  }
-  applyFont(root, 'invalid');
-  assert.equal(root.dataset.font, DEFAULT_FONT);
-  assert.equal(root.dataset.theme, 'amber');
 });
 
 test('mode, type pairing and density are saved for each account and invalid choices are never saved', () => {
@@ -136,17 +106,23 @@ test('mode, type pairing and density are saved for each account and invalid choi
   assert.equal(savePairing(blocked, 1, 'technical'), false);
 });
 
+// The nine fonts the font menu offered before the redesign.
+const OLD_FONTS = ['inter', 'dm-sans', 'bricolage', 'nunito', 'source-sans', 'lora', 'fraunces', 'playfair', 'plex-mono'];
+
 test('fonts saved before the redesign carry over to the closest type pairing until one is chosen', () => {
   // Choices saved before the redesign keep their keys.
   assert.equal(themeStorageKey(7), 'tracker:appearance:user:7');
   assert.equal(fontStorageKey(7), 'tracker:appearance:font:user:7');
-  assert.deepEqual(Object.keys(PAIRING_FOR_FONT).sort(), FONTS.map(font => font.id).sort());
+  assert.equal(LAST_FONT_KEY, 'tracker:appearance:font:last');
+  assert.deepEqual(Object.keys(PAIRING_FOR_FONT).sort(), [...OLD_FONTS].sort());
   for (const pairing of Object.values(PAIRING_FOR_FONT)) assert.ok(isPairing(pairing));
 
   const storage = memoryStorage();
   assert.equal(readPairing(storage, 1), DEFAULT_PAIRING);
-  saveFont(storage, 1, 'lora');
-  saveFont(storage, 2, 'plex-mono');
+  // What the old font menu wrote: the account's choice and the last one in this browser.
+  storage.setItem(fontStorageKey(1), 'lora');
+  storage.setItem(fontStorageKey(2), 'plex-mono');
+  storage.setItem(LAST_FONT_KEY, 'plex-mono');
   assert.equal(readPairing(storage, 1), 'editorial');
   assert.equal(readPairing(storage, 2), 'technical');
   assert.equal(readPairing(storage), 'technical');
@@ -158,17 +134,22 @@ test('fonts saved before the redesign carry over to the closest type pairing unt
   assert.equal(readPairing(storage, 3), 'hyperlegible', 'the last pairing wins over the last font');
 
   storage.setItem(pairingStorageKey(5), 'broken');
-  saveFont(storage, 5, 'nunito');
+  storage.setItem(fontStorageKey(5), 'nunito');
   assert.equal(readPairing(storage, 5), 'hyperlegible');
+  storage.setItem(fontStorageKey(6), 'comic-sans');
+  assert.equal(readPairing(storage, 6), 'hyperlegible', 'an unknown font falls through to the last pairing');
 });
 
-test('the keys other tabs watch include every key a choice is saved under', () => {
+test('the keys other tabs watch include every key a choice is saved under, and the old font keys', () => {
   const written = new Set();
   const storage = { getItem: () => null, setItem: key => written.add(key) };
-  for (const [save, id] of [[saveTheme, 'iris'], [saveFont, 'lora'], [saveMode, 'night'], [savePairing, 'editorial'], [saveDensity, 'compact']]) {
+  for (const [save, id] of [[saveTheme, 'iris'], [saveMode, 'night'], [savePairing, 'editorial'], [saveDensity, 'compact']]) {
     assert.equal(save(storage, 1, id), true);
   }
-  assert.deepEqual([...written].sort(), [...appearanceStorageKeys(1)].sort());
+  const watched = appearanceStorageKeys(1);
+  for (const key of written) assert.ok(watched.includes(key), key);
+  assert.ok(watched.includes(fontStorageKey(1)) && watched.includes(LAST_FONT_KEY));
+  assert.equal(watched.length, written.size + 2);
 });
 
 test('System mode follows the device, while Day and Night ignore it', () => {
@@ -181,15 +162,14 @@ test('System mode follows the device, while Day and Night ignore it', () => {
   }
 });
 
-test('applying the appearance sets the attributes tokens.css reads, and keeps the scheme and font tokens', () => {
+test('applying the appearance sets the attributes tokens.css reads, and the palette ramps', () => {
   const values = new Map();
   const root = { dataset: {}, style: { setProperty: (name, value) => values.set(name, value) } };
-  applyAppearance(root, { themeId: 'iris', fontId: 'lora', mode: 'system', pairingId: 'technical', density: 'compact' }, true);
-  assert.deepEqual({ ...root.dataset }, { theme: 'iris', font: 'lora', mode: 'night', pairing: 'technical', density: 'compact' });
+  applyAppearance(root, { themeId: 'iris', mode: 'system', pairingId: 'technical', density: 'compact' }, true);
+  assert.deepEqual({ ...root.dataset }, { theme: 'iris', mode: 'night', pairing: 'technical', density: 'compact' });
   assert.equal(values.get('--accent-700'), hexRgb(getTheme('iris').accent[700]).join(' '));
-  assert.equal(values.get('--app-font'), FONTS.find(font => font.id === 'lora').family);
-  assert.equal(values.size, 31);
+  assert.equal(values.size, 25);
 
-  applyAppearance(root, { themeId: 'x', fontId: 'x', mode: 'day', pairingId: 'x', density: 'x' }, true);
-  assert.deepEqual({ ...root.dataset }, { theme: DEFAULT_THEME, font: DEFAULT_FONT, mode: 'day', pairing: DEFAULT_PAIRING, density: DEFAULT_DENSITY });
+  applyAppearance(root, { themeId: 'x', mode: 'day', pairingId: 'x', density: 'x' }, true);
+  assert.deepEqual({ ...root.dataset }, { theme: DEFAULT_THEME, mode: 'day', pairing: DEFAULT_PAIRING, density: DEFAULT_DENSITY });
 });

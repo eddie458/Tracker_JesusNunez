@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useAuth } from './AuthContext.jsx';
 import {
-  applyAppearance, appearanceStorageKeys, DEFAULT_APPEARANCE, getPairing, getTheme, isDensity, isFont, isMode, isPairing,
-  isTheme, readAppearance, resolveMode, saveDensity, saveFont, saveMode, savePairing, saveTheme,
+  applyAppearance, appearanceStorageKeys, DEFAULT_APPEARANCE, getPairing, getTheme, isDensity, isMode, isPairing,
+  isTheme, readAppearance, resolveMode, saveDensity, saveMode, savePairing, saveTheme,
 } from '../utils/themes.js';
 
 const ThemeContext = createContext(null);
@@ -11,7 +11,6 @@ const DARK_QUERY = '(prefers-color-scheme: dark)';
 // How each Appearance setting is checked and saved.
 const SETTINGS = {
   themeId: [isTheme, saveTheme],
-  fontId: [isFont, saveFont],
   mode: [isMode, saveMode],
   pairingId: [isPairing, savePairing],
   density: [isDensity, saveDensity],
@@ -71,24 +70,20 @@ export function ThemeProvider({ children }) {
   const select = useCallback((setting, id) => {
     const [isValid, save] = SETTINGS[setting];
     if (!isValid(id)) return;
-    let saved = false;
-    try { saved = save(window.localStorage, userId, id); } catch { /* The choice still applies in this tab. */ }
-    // Reading the saved choices back keeps the pairing following the font until a pairing is chosen.
-    if (saved) restoreForUser();
-    else setAppearance(current => ({ ...current, [setting]: id }));
-  }, [userId, restoreForUser]);
+    try { save(window.localStorage, userId, id); } catch { /* The choice still applies in this tab. */ }
+    setAppearance(current => ({ ...current, [setting]: id }));
+  }, [userId]);
 
   const actions = useMemo(() => ({
     selectTheme: id => select('themeId', id),
-    selectFont: id => select('fontId', id),
     selectMode: id => select('mode', id),
     selectPairing: id => select('pairingId', id),
     selectDensity: id => select('density', id),
   }), [select]);
 
-  const { themeId, fontId, mode, pairingId, density } = appearance;
+  const { themeId, mode, pairingId, density } = appearance;
   const value = {
-    ...actions, themeId, theme: getTheme(themeId), fontId, mode, resolvedMode: resolveMode(mode, dark),
+    ...actions, themeId, theme: getTheme(themeId), mode, resolvedMode: resolveMode(mode, dark),
     pairingId, pairing: getPairing(pairingId), density,
   };
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

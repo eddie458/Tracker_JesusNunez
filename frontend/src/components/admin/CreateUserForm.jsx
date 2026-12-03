@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createUser } from '../../api/users.js';
 import Icon from '../Icon.jsx';
+import Alert from '../ui/Alert.jsx';
 
 export default function CreateUserForm({ onCreated }) {
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'employee' });
@@ -28,14 +29,10 @@ export default function CreateUserForm({ onCreated }) {
     <form onSubmit={submit} className="surface-card p-4 sm:p-6">
       <div className="mb-5 flex items-center gap-3">
         <span className="icon-tile"><Icon name="users" className="h-[18px] w-[18px]" /></span>
-        <div><h3 className="text-sm font-semibold text-slate-800">Create user</h3><p className="mt-1 text-xs text-slate-500">Accounts sign in with email and password.</p></div>
+        <div><h3 className="text-sm font-semibold text-ink">Create user</h3><p className="mt-1 text-xs text-ink-3">Accounts sign in with email and password.</p></div>
       </div>
-      {form.role === 'viewer' && <p className="mb-4 rounded-lg bg-teal-50 p-3 text-xs leading-relaxed text-teal-800">Viewer is a read-only role. After creating this account, use Edit → Accounts this viewer can access, or Viewer access below, to select whose data they can see.</p>}
-      {error && (
-        <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-          {error}
-        </div>
-      )}
+      {form.role === 'viewer' && <Alert tone="info" className="mb-4">Viewer is a read-only role. After creating this account, use Edit → Accounts this viewer can access, or Viewer access below, to select whose data they can see.</Alert>}
+      {error && <Alert className="mb-3">{error}</Alert>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label><span className="field-label">Full name</span><input required placeholder="e.g. Alex Morgan" value={form.name} onChange={set('name')} className="input-field" /></label>
         <label><span className="field-label">Email address</span><input required type="email" placeholder="name@company.com" value={form.email} onChange={set('email')} className="input-field" /></label>

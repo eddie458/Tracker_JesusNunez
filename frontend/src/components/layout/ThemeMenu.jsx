@@ -1,18 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTheme } from '../../context/ThemeContext.jsx';
-import { FONTS } from '../../utils/themes.js';
+import { getMode } from '../../utils/themes.js';
 import Icon from '../Icon.jsx';
-import ThemePicker from './ThemePicker.jsx';
+import AppearanceOptions from './AppearanceOptions.jsx';
 
+// The Appearance button and its options. It stays open while choices are made, and closes with
+// Escape, the button, or a click elsewhere.
 export default function ThemeMenu() {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const containerRef = useRef(null);
   const buttonRef = useRef(null);
-  const { theme, fontId, selectFont } = useTheme();
+  const { theme, mode } = useTheme();
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
     const dismiss = (event) => {
       if (!containerRef.current?.contains(event.target)) setOpen(false);
     };
@@ -20,40 +22,31 @@ export default function ThemeMenu() {
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [open]);
 
-  const closeAndFocus = () => {
-    setOpen(false);
-    buttonRef.current?.focus();
-  };
-
   return (
     <div ref={containerRef} onKeyDown={event => {
       if (open && event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        closeAndFocus();
+        setOpen(false);
+        buttonRef.current?.focus();
       }
     }}>
-      <button ref={buttonRef} type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)} className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-xs transition-colors ${open ? 'border-teal-200 bg-teal-50 text-teal-800' : 'border-slate-200 bg-white/70 text-slate-600 hover:bg-slate-50'}`}>
+      <button ref={buttonRef} type="button" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(value => !value)}
+        className="flex min-h-11 w-full items-center gap-2.5 rounded-control border border-rule px-3 py-2 text-left text-xs text-ink-2 transition-colors hover:bg-surface aria-expanded:bg-surface">
         <Icon name="palette" className="h-4 w-4 shrink-0" />
         <span className="min-w-0 flex-1">
-          <span className="block font-medium">Appearance</span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
-            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: theme.accent[700] }} />
-            {theme.name}
+          <span className="block font-semibold text-ink">Appearance</span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-3">
+            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-signal" />
+            <span className="truncate">{theme.name} · {getMode(mode).name}</span>
           </span>
         </span>
         <Icon name="chevronRight" className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
       {open && (
-        <div id={panelId} role="region" aria-label="Appearance options" className="surface-card mt-2 space-y-4 p-3">
-          <label className="block">
-            <span className="field-label">App font</span>
-            <select className="input-field" value={fontId} onChange={event => selectFont(event.target.value)}>
-              {FONTS.map(font => <option key={font.id} value={font.id}>{font.name}</option>)}
-            </select>
-          </label>
-          <ThemePicker title="Color palettes" onSelect={closeAndFocus} />
-          <p className="text-[10px] leading-relaxed text-slate-500">Saved in this browser.</p>
+        <div id={panelId} role="region" aria-label="Appearance options" className="mt-2 rounded-control border border-rule bg-canvas p-3">
+          <AppearanceOptions />
+          <p className="mt-4 text-[11px] leading-relaxed text-ink-3">Saved in this browser.</p>
         </div>
       )}
     </div>
