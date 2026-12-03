@@ -159,7 +159,7 @@ export function ToastProvider({ children }) {
       {children}
       {createPortal(
         <div data-dialog-keep="" aria-live="polite"
-          className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          className="toast-region pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 px-4">
           {messages.map(item => <MessageToast key={item.id} item={item} onDismiss={dismiss} />)}
           {action && <UndoToast key={action.key} message={action.message} onUndo={queue.undo} onDismiss={() => queue.commit()} onPause={queue.pause} onResume={queue.resume} />}
         </div>,

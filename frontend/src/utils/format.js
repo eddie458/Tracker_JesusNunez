@@ -8,9 +8,10 @@ export function hoursFromMinutes(minutes) {
   return Math.round((minutes / 60) * 100) / 100;
 }
 
-// yyyy-mm-dd for an offset from today.
+// yyyy-mm-dd on the user's own calendar, so late in the evening it is still today.
 export function isoDate(d = new Date()) {
-  return d.toISOString().slice(0, 10);
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function addDays(iso, days) {

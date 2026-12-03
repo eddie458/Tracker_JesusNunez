@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
-import { listTasks, createTask, updateTask } from '../api/tasks.js';
+import { listTasks, updateTask } from '../api/tasks.js';
 import { listProjects, createProject } from '../api/users.js';
+import FilterBar, { useFilters } from '../components/FilterBar.jsx';
 import GroupedTaskList from '../components/tasks/GroupedTaskList.jsx';
 import TaskForm from '../components/tasks/TaskForm.jsx';
 import TaskImportDialog from '../components/tasks/TaskImportDialog.jsx';
+import { useTaskChanges, useTaskLog } from '../components/tasks/TaskLog.jsx';
 import { useTaskDelete } from '../components/tasks/useTaskDelete.js';
 import Alert from '../components/ui/Alert.jsx';
 import { downloadTasks, portableTasks } from '../utils/taskTransfer.js';
 import Icon from '../components/Icon.jsx';
-import { isoDate, addDays } from '../utils/format.js';
 
 export default function TasksPage() {
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -21,9 +21,9 @@ export default function TasksPage() {
   const [showImport, setShowImport] = useState(false);
   const [exportFormat, setExportFormat] = useState('json');
 
-  const [from, setFrom] = useState(addDays(isoDate(), -29));
-  const [to, setTo] = useState(isoDate());
-  const [projectId, setProjectId] = useState('');
+  const filters = useFilters();
+  const { from, to, projectId } = filters;
+  const taskLog = useTaskLog();
 
   async function load({ background = false } = {}) {
     if (!background) setLoading(true);
@@ -42,12 +42,14 @@ export default function TasksPage() {
     }
   }
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [from, to, projectId]);
+  // New tasks come from the shared form, also opened by Log in the phone bar.
+  useTaskChanges(() => load({ background: true }));
 
-  const handleCreate = async (body) => { const saved = await createTask(body); await load(); return saved; };
   // Background reloads keep the list mounted, so edits stay on the current page.
   const handleUpdate = async (body) => { const saved = await updateTask(editing.id, body); await load({ background: true }); return saved; };
   const { remove: handleDelete, withoutPending } = useTaskDelete(() => load({ background: true }));
   const visibleTasks = withoutPending(tasks);
+  const totalMinutes = visibleTasks.reduce((sum, task) => sum + Number(task.duration_minutes || 0), 0);
   const handleCreateProject = async (name) => {
     const project = await createProject({ name });
     setProjects((prev) => [...prev, project]);
@@ -61,7 +63,8 @@ export default function TasksPage() {
           <h1 className="page-heading">Tasks</h1>
           <p className="page-description">Your work, one day at a time. Log and review your time entries.</p>
         </div>
-        <button onClick={() => { setEditing(null); setShowForm(true); }} className="btn-primary self-start sm:self-auto">
+        {/* On phones and tablets, Log in the bottom bar does the same. */}
+        <button type="button" onClick={taskLog.openLog} className="btn-primary hidden lg:inline-flex">
           <Icon name="plus" className="h-4 w-4" />New task
         </button>
       </div>
@@ -81,41 +84,25 @@ export default function TasksPage() {
         </div>
       </div>
 
-      <div className="surface-card flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end">
-        <label className="flex w-full flex-col gap-1 sm:w-auto">
-          <span className="field-label mb-0.5">From</span>
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="input-field" />
-        </label>
-        <label className="flex w-full flex-col gap-1 sm:w-auto">
-          <span className="field-label mb-0.5">To</span>
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="input-field" />
-        </label>
-        <label className="flex w-full flex-col gap-1 sm:w-auto">
-          <span className="field-label mb-0.5">Project</span>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="input-field">
-            <option value="">All</option>
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </label>
-      </div>
+      <FilterBar filters={filters} projects={projects} totalMinutes={loading || error ? null : totalMinutes} />
 
       {loading ? (
         <div className="surface-card py-16 text-center text-sm font-medium text-ink-3">Loading…</div>
       ) : (
         <GroupedTaskList
           tasks={visibleTasks}
-          onEdit={t => { setEditing(t); setShowForm(true); }}
+          onEdit={setEditing}
           onDelete={handleDelete}
           onAttachmentsChanged={() => load({ background: true })}
         />
       )}
 
-      {showForm && (
+      {editing && (
         <TaskForm
           task={editing}
           projects={projects}
-          onSubmit={editing ? handleUpdate : handleCreate}
-          onClose={() => { setShowForm(false); setEditing(null); }}
+          onSubmit={handleUpdate}
+          onClose={() => setEditing(null)}
           onCreateProject={handleCreateProject}
           onAttachmentsChanged={() => load({ background: true })}
         />

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createIntegrationToken, listIntegrationTokens, revokeIntegrationToken } from '../api/integrations.js';
+import AppearanceSettings from '../components/account/AppearanceSettings.jsx';
 import Icon from '../components/Icon.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
@@ -176,8 +177,10 @@ function TokenListItem({ token, onRevoke, revoking }) {
   );
 }
 
-export default function AccountPage() {
-  const { user } = useAuth();
+// Tokens act for their owner, so only roles that own work can make them (the API checks too).
+const TOKEN_ROLES = ['admin', 'employee'];
+
+function IntegrationTokens() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -225,45 +228,54 @@ export default function AccountPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <h1 className="page-heading">Account</h1>
-      <div className="surface-card flex items-center gap-3 p-4 sm:p-5">
-        <span className="icon-tile h-11 w-11 text-sm font-semibold">{initials(user.name)}</span>
-        <div className="min-w-0">
-          <p className="break-words font-semibold text-ink">{user.name}</p>
-          <p className="break-words text-sm text-ink-3">{user.email}</p>
+    <section className="surface-card space-y-4 p-4 sm:p-5" aria-labelledby="integration-heading">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 id="integration-heading" className="text-lg font-semibold text-ink">Integration tokens</h2>
+          <p className="mt-1 text-sm text-ink-3">Give an AI client permission to read notes and tasks, save notes, log time, or list projects under your account.</p>
+        </div>
+        {!creating && !secret && (
+          <button type="button" className="btn-primary" disabled={!data} onClick={() => setCreating(true)}>
+            <Icon name="plus" className="h-4 w-4" />New token
+          </button>
+        )}
+      </header>
+
+      {creating && <CreateTokenForm projects={data.projects} onCreated={onCreated} onCancel={() => setCreating(false)} />}
+      {secret && <TokenSecret secret={secret} onDone={() => setSecret(null)} />}
+      {error && (
+        <Alert action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={load}>Reload tokens</button>}>{error}</Alert>
+      )}
+      {loading && !data && <p role="status" className="py-3 text-sm text-ink-3">Loading tokens…</p>}
+      {!!data?.tokens.length && <ul className="divide-y divide-rule border-y border-rule">
+        {data.tokens.map(token => <TokenListItem key={token.id} token={token} onRevoke={onRevoke} revoking={revoking} />)}
+      </ul>}
+      {data && !data.tokens.length && !creating && !secret && <p className="rounded-control bg-surface p-4 text-sm text-ink-3">You haven’t created any integration tokens.</p>}
+
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-3">
+        <span className="[overflow-wrap:anywhere]">MCP endpoint <code className="ml-1 text-ink-2">{new URL('/api/mcp', window.location.origin).href}</code></span>
+        <a className="font-semibold text-signal-ink hover:underline" href="/api/v1/openapi.json" target="_blank" rel="noreferrer">OpenAPI schema</a>
+      </div>
+    </section>
+  );
+}
+
+export default function AccountPage() {
+  const { user } = useAuth();
+  return (
+    <div className="space-y-8">
+      <div className="space-y-5">
+        <h1 className="page-heading">Account</h1>
+        <div className="surface-card flex items-center gap-3 p-4 sm:p-5">
+          <span className="icon-tile h-11 w-11 text-sm font-semibold">{initials(user.name)}</span>
+          <div className="min-w-0">
+            <p className="break-words font-semibold text-ink">{user.name}</p>
+            <p className="break-words text-sm text-ink-3"><span className="capitalize">{user.role}</span> · {user.email}</p>
+          </div>
         </div>
       </div>
-
-      <section className="surface-card space-y-4 p-4 sm:p-5" aria-labelledby="integration-heading">
-        <header className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 id="integration-heading" className="text-lg font-semibold text-ink">Integration tokens</h2>
-            <p className="mt-1 text-sm text-ink-3">Give an AI client permission to read notes and tasks, save notes, log time, or list projects under your account.</p>
-          </div>
-          {!creating && !secret && (
-            <button type="button" className="btn-primary" disabled={!data} onClick={() => setCreating(true)}>
-              <Icon name="plus" className="h-4 w-4" />New token
-            </button>
-          )}
-        </header>
-
-        {creating && <CreateTokenForm projects={data.projects} onCreated={onCreated} onCancel={() => setCreating(false)} />}
-        {secret && <TokenSecret secret={secret} onDone={() => setSecret(null)} />}
-        {error && (
-          <Alert action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={load}>Reload tokens</button>}>{error}</Alert>
-        )}
-        {loading && !data && <p role="status" className="py-3 text-sm text-ink-3">Loading tokens…</p>}
-        {!!data?.tokens.length && <ul className="divide-y divide-rule border-y border-rule">
-          {data.tokens.map(token => <TokenListItem key={token.id} token={token} onRevoke={onRevoke} revoking={revoking} />)}
-        </ul>}
-        {data && !data.tokens.length && !creating && !secret && <p className="rounded-control bg-surface p-4 text-sm text-ink-3">You haven’t created any integration tokens.</p>}
-
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-3">
-          <span className="[overflow-wrap:anywhere]">MCP endpoint <code className="ml-1 text-ink-2">{new URL('/api/mcp', window.location.origin).href}</code></span>
-          <a className="font-semibold text-signal-ink hover:underline" href="/api/v1/openapi.json" target="_blank" rel="noreferrer">OpenAPI schema</a>
-        </div>
-      </section>
+      <AppearanceSettings />
+      {TOKEN_ROLES.includes(user.role) && <IntegrationTokens />}
     </div>
   );
 }

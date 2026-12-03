@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Icon from '../components/Icon.jsx';
-import ThemeMenu from '../components/layout/ThemeMenu.jsx';
+import { Wordmark } from '../components/layout/Logo.jsx';
 import { homePathForRole } from '../utils/workspaceNavigation.js';
 import Alert from '../components/ui/Alert.jsx';
 
@@ -33,10 +33,7 @@ export default function LoginPage() {
   return (
     <div className="relative flex min-h-[100dvh] items-center justify-center px-4 py-8 sm:py-12">
       <div className="w-full max-w-[420px]">
-        <div className="mb-8 flex items-center justify-center gap-2.5">
-          <span className="grid h-9 w-9 place-items-center rounded-control bg-signal text-on-signal"><Icon name="clock" /></span>
-          <span className="font-heading text-xl font-semibold text-ink">Time Tracker</span>
-        </div>
+        <Wordmark className="mb-8 justify-center text-ink" />
         <div className="surface-card p-6 sm:p-9">
           <div className="mb-7">
             <h1 className="font-heading text-3xl font-semibold leading-tight text-ink">Welcome back</h1>
@@ -80,7 +77,6 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-xs text-ink-3">
           Accounts are created by an administrator.
         </p>
-        <div className="mx-auto mt-6 max-w-[280px]"><ThemeMenu /></div>
       </div>
     </div>
   );

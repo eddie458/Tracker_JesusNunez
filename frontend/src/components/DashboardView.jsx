@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { getSummary } from '../api/stats.js';
 import { listTasks, updateTask } from '../api/tasks.js';
 import { listProjects } from '../api/users.js';
@@ -8,10 +7,12 @@ import StatCard from './charts/StatCard.jsx';
 import { HoursBarChart, StackedByProject, ProjectDonut, WeeklyTrend } from './charts/Charts.jsx';
 import GroupedTaskList from './tasks/GroupedTaskList.jsx';
 import TaskForm from './tasks/TaskForm.jsx';
+import { useTaskChanges } from './tasks/TaskLog.jsx';
 import { useTaskDelete } from './tasks/useTaskDelete.js';
 import Alert from './ui/Alert.jsx';
+import FilterBar, { useFilters } from './FilterBar.jsx';
 import Icon from './Icon.jsx';
-import { fmtHours, mondayOf, startOfMonth, isoDate, addDays } from '../utils/format.js';
+import { fmtHours, mondayOf, isoDate, addDays } from '../utils/format.js';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { buildProjectColors } from '../utils/chartData.js';
 
@@ -40,21 +41,8 @@ function weekStartFromInput(weekInput) {
 // inline task edit/delete (false for viewers).
 export default function DashboardView({ userId = null, canEdit = false, title, subtitle }) {
   const { theme } = useTheme();
-  const [searchParams, setSearchParams] = useSearchParams();
-
-  const from = searchParams.get('from') || addDays(isoDate(), -29);
-  const to = searchParams.get('to') || isoDate();
-  const projectFilter = searchParams.get('project_id') || '';
-  const groupBy = searchParams.get('group_by') || 'day';
-
-  const setFilter = (patch) => {
-    const next = new URLSearchParams(searchParams);
-    Object.entries(patch).forEach(([k, v]) => {
-      if (v === '' || v == null) next.delete(k);
-      else next.set(k, v);
-    });
-    setSearchParams(next);
-  };
+  const filters = useFilters();
+  const { from, to, projectId: projectFilter, groupBy } = filters;
 
   const [cards, setCards] = useState(null);
   const [mainRows, setMainRows] = useState([]);
@@ -73,8 +61,9 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
     [userId, from, to, projectFilter]
   );
 
-  async function load() {
-    setLoading(true);
+  // A background reload, after an edit or a task logged elsewhere, keeps the charts on screen.
+  async function load({ background = false } = {}) {
+    if (!background) setLoading(true);
     setError('');
     try {
       const [main, dist, trend, taskList, daily] = await Promise.all([
@@ -93,11 +82,12 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
     } catch (err) {
       setError(err.message || 'Could not load dashboard');
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }
 
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [baseParams, groupBy]);
+  useTaskChanges(() => load({ background: true }));
   useEffect(() => { listProjects().then(setProjects).catch(() => {}); }, []);
   const projectColors = useMemo(() => buildProjectColors([
     ...projects.map(project => ({ label: project.name, color: project.color })),
@@ -107,9 +97,9 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
 
   const handleUpdate = async (body) => {
     await updateTask(editing.id, body);
-    await load();
+    await load({ background: true });
   };
-  const { remove: handleDelete, withoutPending } = useTaskDelete(() => load());
+  const { remove: handleDelete, withoutPending } = useTaskDelete(() => load({ background: true }));
 
   const report = () =>
     downloadWeeklyReport({ user_id: userId || undefined, week_start: weekStartFromInput(reportWeek) })
@@ -141,32 +131,7 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
 
       {error && <Alert>{error}</Alert>}
 
-      {/* Filters */}
-      <div className="surface-card flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end">
-        <Filter label="From">
-          <input type="date" value={from} onChange={(e) => setFilter({ from: e.target.value })} className="input-field" />
-        </Filter>
-        <Filter label="To">
-          <input type="date" value={to} onChange={(e) => setFilter({ to: e.target.value })} className="input-field" />
-        </Filter>
-        <Filter label="Project">
-          <select value={projectFilter} onChange={(e) => setFilter({ project_id: e.target.value })} className="input-field">
-            <option value="">All</option>
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </Filter>
-        <Filter label="Group by">
-          <select value={groupBy} onChange={(e) => setFilter({ group_by: e.target.value })} className="input-field">
-            <option value="day">Day</option>
-            <option value="week">Week</option>
-          </select>
-        </Filter>
-        <div className="flex flex-wrap gap-2 sm:ml-auto">
-          <Preset onClick={() => setFilter({ from: isoDate(), to: isoDate(), group_by: 'day' })}>Today</Preset>
-          <Preset onClick={() => setFilter({ from: mondayOf(isoDate()), to: isoDate(), group_by: 'day' })}>This week</Preset>
-          <Preset onClick={() => setFilter({ from: startOfMonth(), to: isoDate(), group_by: 'day' })}>This month</Preset>
-        </div>
-      </div>
+      <FilterBar filters={filters} projects={projects} groupBy />
 
       {/* Summary cards */}
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
@@ -220,17 +185,4 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
       )}
     </div>
   );
-}
-
-function Filter({ label, children }) {
-  return (
-    <label className="flex w-full flex-col gap-1 sm:w-auto sm:min-w-32">
-      <span className="field-label mb-0.5">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function Preset({ children, onClick }) {
-  return <button onClick={onClick} className="pill-tab">{children}</button>;
 }

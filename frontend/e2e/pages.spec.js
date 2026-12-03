@@ -22,7 +22,16 @@ const PAGES = [
   { name: 'employee-dashboard', path: '/', role: 'employee' },
   { name: 'viewer-people', path: '/viewer', role: 'viewer' },
   { name: 'viewer-person', path: '/users/2', role: 'viewer' },
+  { name: 'viewer-account', path: '/account', role: 'viewer' },
 ];
+
+// The pages each role reaches from the navigation: the rail on desktop, the bottom bar and More on
+// phones.
+const DESTINATIONS = {
+  admin: [['Tasks', '/tasks'], ['Notes', '/notes'], ['Administration', '/admin'], ['Account', '/account'], ['Dashboard', '/']],
+  employee: [['Tasks', '/tasks'], ['Notes', '/notes'], ['Account', '/account'], ['Dashboard', '/']],
+  viewer: [['Account', '/account'], ['People', '/viewer']],
+};
 
 // Opens a page signed in as `role` (signed out without one) with an optional saved palette and
 // font pairing, and returns the API and script errors seen along the way.
@@ -58,24 +67,74 @@ for (const { name, path, role } of PAGES) {
   });
 }
 
-test('appearance menu', { tag: '@desktop-only' }, async ({ page, baseURL }) => {
-  const problems = await open(page, baseURL, '/', { role: 'admin' });
-  await page.getByRole('button', { name: /Appearance/ }).click();
-  await expect(page.locator('aside')).toHaveScreenshot('appearance-menu.png');
-  expect(problems).toEqual([]);
-});
+for (const [role, destinations] of Object.entries(DESTINATIONS)) {
+  test(`${role} navigation reaches every page`, { tag: '@day-only' }, async ({ page, baseURL }) => {
+    const problems = await open(page, baseURL, role === 'viewer' ? '/viewer' : '/', { role });
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    for (const [label, path] of destinations) {
+      const link = nav.getByRole('link', { name: label, exact: true });
+      if (await link.isVisible()) {
+        await link.click();
+      } else {
+        await nav.getByRole('button', { name: 'More' }).click();
+        await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: label }).click();
+      }
+      await expect(page).toHaveURL(new URL(path, baseURL).href);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    expect(problems).toEqual([]);
+  });
+}
 
-test('navigation menu', { tag: '@phone-only' }, async ({ page, baseURL }) => {
-  const problems = await open(page, baseURL, '/', { role: 'admin' });
-  await page.getByRole('button', { name: 'Open navigation' }).click();
-  await expect(page).toHaveScreenshot('navigation-menu.png');
-  expect(problems).toEqual([]);
-});
-
-// The shared dialog, confirmation and undo toast, which only appear after a click.
-test('task form dialog', async ({ page, baseURL }) => {
+test('rail keyboard focus', { tag: '@desktop-only' }, async ({ page, baseURL }) => {
   const problems = await open(page, baseURL, '/tasks', { role: 'admin' });
-  await page.getByRole('button', { name: 'New task' }).click();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Tasks', exact: true })).toBeFocused();
+  await expect(page.getByRole('banner')).toHaveScreenshot('rail-focus.png');
+  // Skip to content moves focus past the rail.
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main-content')).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
+test('more sheet', { tag: '@phone-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/', { role: 'admin' });
+  await page.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('dialog', { name: 'More' })).toBeVisible();
+  await expect(page).toHaveScreenshot('more-sheet.png');
+  expect(problems).toEqual([]);
+});
+
+test('filters sheet', { tag: '@phone-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/?group_by=week', { role: 'admin' });
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
+  await expect(page).toHaveScreenshot('filters-sheet.png');
+  expect(problems).toEqual([]);
+});
+
+test('custom dates', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/tasks', { role: 'admin' });
+  await page.getByRole('combobox', { name: 'Dates' }).selectOption('custom');
+  await expect(page).toHaveURL(/\?from=2026-11-04&to=2026-12-03$/);
+  await page.getByLabel('From').fill('2026-11-30');
+  await expect(page).toHaveURL(/\?from=2026-11-30&to=2026-12-03$/);
+  await expect(page.getByText('in these dates')).toBeVisible();
+  await expect(page).toHaveScreenshot('custom-dates.png');
+  expect(problems).toEqual([]);
+});
+
+// The shared dialog, confirmation and undo toast, which only appear after a click. On phones the
+// task form opens from Log in the bottom bar.
+test('task form dialog', async ({ page, baseURL, isMobile }) => {
+  const problems = await open(page, baseURL, '/tasks', { role: 'admin' });
+  await page.getByRole('button', { name: isMobile ? 'Log time' : 'New task' }).click();
   await expect(page.getByRole('dialog', { name: 'New task' })).toBeVisible();
   await expect(page).toHaveScreenshot('dialog-task-form.png');
   expect(problems).toEqual([]);

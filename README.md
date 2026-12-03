@@ -134,28 +134,45 @@ npm run dev:mock   # http://localhost:5173, /api answered by frontend/mock/api.j
 
 Screenshot tests open every page against the mock API, on port 5179 in your
 installed Google Chrome, at desktop and phone sizes in day and night. They also
-open a dialog, a confirmation and the undo toast, and compare each screen with
-the saved screenshots in `frontend/e2e/__screenshots__`:
+open a dialog, a confirmation, the undo toast, custom dates and, on phones, the
+More and Filters sheets, and compare each screen with the saved screenshots in
+`frontend/e2e/__screenshots__`:
 
 ```bash
 npm run test:visual          # compare every page with the saved screenshots
 npm run test:visual:update   # save new screenshots after an intended visual change
 ```
 
+## Getting around
+
+On a desktop, the dark rail on the left lists your pages, with your name and
+**Log out** at the bottom. On phones and tablets a bar along the bottom holds
+**Dashboard**, **Tasks**, **Log**, **Notes** and **More**. **Log** opens a new
+task from any page. **More** holds **Administration** (admins only),
+**Account** and **Log out**. Viewers have **People** and **More**.
+
+**Dashboard** and **Tasks** share one filter bar: a date range (**Today**,
+**This week**, **This month**, **Last 30 days** or **Custom dates**), a project
+and, on the dashboard, grouping by day or week. Tasks also shows the total for
+what's listed. The filters live in the page address, so a reload or a shared
+link opens the same view. On phones the project and grouping sit behind
+**Filters**.
+
 ## Appearance
 
-Open **Appearance** in the sidebar or on the sign-in page. On mobile, open the
-navigation drawer first.
+Open **Account** and use its **Appearance** section. On a phone or tablet,
+**Account** is under **More**. Viewers can open it too.
 
 - **Mode:** **System** follows the device's light or dark setting; **Day** and
   **Night** fix it.
-- **Fonts:** **Timetable** (Barlow), **Hyperlegible** (Atkinson Hyperlegible
+- **Palette:** **Sage**, **Ocean**, **Iris**, **Terracotta**, **Rosewood**,
+  **Amber**, **Pine**, or **Graphite**. Each sets the signal colour for actions
+  and selection, and tints the greys around it.
+- **Type:** **Timetable** (Barlow), **Hyperlegible** (Atkinson Hyperlegible
   Next), **Editorial** (Source Serif 4 and Source Sans 3), or **Technical**
   (IBM Plex Sans and Plex Mono). Each pairing sets body text, headings and the
   figures used for times and totals. A font chosen from the old font menu
   carries over to the closest pairing.
-- **Palette:** **Sage**, **Ocean**, **Iris**, **Terracotta**, **Rosewood**,
-  **Amber**, **Pine**, or **Graphite**.
 
 Every choice applies throughout the app as soon as you select it.
 

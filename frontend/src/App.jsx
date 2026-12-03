@@ -34,7 +34,7 @@ export default function App() {
       />
       <Route
         path="/account"
-        element={<Protected roles={['admin', 'employee']}><AccountPage /></Protected>}
+        element={<Protected roles={['admin', 'employee', 'viewer']}><AccountPage /></Protected>}
       />
       <Route
         path="/users/:id"

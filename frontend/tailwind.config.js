@@ -14,6 +14,8 @@ export default {
         text: ['var(--font-text)'],
         heading: ['var(--font-heading)'],
         figures: ['var(--font-figures)'],
+        // The wordmark keeps the Timetable face whatever pairing is chosen.
+        brand: ['Barlow Condensed', 'Barlow', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       colors: {
         // Old names for the palette ramps. Pages use the roles below; stage 5 removes these.

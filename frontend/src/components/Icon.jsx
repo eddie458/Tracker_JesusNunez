@@ -28,6 +28,9 @@ const paths = {
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4" /></>,
   moon: <path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" />,
   monitor: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>,
+  account: <><circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20c.9-3.8 3.8-6 7.5-6s6.6 2.2 7.5 6" /></>,
+  chevronDown: <path d="M7 10l5 5 5-5" />,
+  filter: <path d="M4 6.5h16M7 12h10M10 17.5h4" />,
 };
 export default function Icon({ name = 'clock', className = 'h-5 w-5' }) {
   return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name] || paths.clock}</svg>;

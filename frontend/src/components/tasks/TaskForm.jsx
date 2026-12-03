@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { dateOnly, timeOnly } from '../../utils/format.js';
+import { dateOnly, isoDate, timeOnly } from '../../utils/format.js';
 import Icon from '../Icon.jsx';
 import Alert from '../ui/Alert.jsx';
 import Dialog, { DialogBody, DialogFooter } from '../ui/Dialog.jsx';
@@ -13,7 +13,7 @@ import { uploadEvidenceQueue } from '../../utils/evidence.js';
 export default function TaskForm({ task, projects, onSubmit, onClose, onCreateProject, onAttachmentsChanged }) {
   const editing = !!task;
   const [name, setName] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => isoDate());
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('10:00');
   const [projectId, setProjectId] = useState('');

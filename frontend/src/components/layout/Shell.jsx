@@ -1,25 +1,121 @@
-import { useState } from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
-import Icon from '../Icon.jsx';
 import { initials } from '../../utils/roleStyles.js';
-import ThemeMenu from './ThemeMenu.jsx';
+import { canLogTime, isInSection, phoneNavigation, workspaceNavigation } from '../../utils/workspaceNavigation.js';
+import Icon from '../Icon.jsx';
+import Dialog, { DialogBody } from '../ui/Dialog.jsx';
 import { useToast } from '../ui/Toast.jsx';
-import { workspaceNavigation } from '../../utils/workspaceNavigation.js';
+import { TaskLogProvider, useTaskLog } from '../tasks/TaskLog.jsx';
+import { Wordmark } from './Logo.jsx';
 
-const sections = {
-  '/tasks': 'Time entries',
-  '/notes': 'Notes',
-  '/account': 'Account',
-  '/admin': 'Administration',
-  '/viewer': 'People',
-};
-
-function NavItem({ to, label, icon, onClick }) {
+// A link to a page in the navigation. aria-current marks the page itself; a page in the item's
+// section, such as a person's dashboard under Administration, shows the item as current too.
+function PageLink({ item, pathname, className, children }) {
+  const current = isInSection(item, pathname);
   return (
-    <NavLink to={to} end onClick={onClick} className={({ isActive }) => `flex items-center gap-3 rounded-control px-3 py-3 text-sm font-medium transition-colors ${isActive ? 'bg-signal-soft font-semibold text-signal-ink' : 'text-ink-2 hover:bg-surface hover:text-ink'}`}>
-      <Icon name={icon} className="h-[18px] w-[18px]" />{label}
-    </NavLink>
+    <Link to={item.to} aria-current={pathname === item.to ? 'page' : undefined} className={className(current)}>
+      {children}
+    </Link>
+  );
+}
+
+// The ink rail, on desktop: the pages, then who is signed in and Log out.
+function Rail({ user, pathname, onLogout }) {
+  const quiet = 'font-medium text-rail-ink-2 hover:bg-rail-rule hover:text-rail-ink';
+  // The column is dark the whole way down; the rail itself stays on screen as the page scrolls.
+  return (
+    <div className="hidden bg-rail lg:block">
+      <header className="sticky top-0 flex h-[100dvh] flex-col gap-[26px] overflow-y-auto px-3.5 pb-[18px] pt-[22px] text-rail-ink">
+        <Wordmark tone="rail" className="px-2 py-0.5" />
+        <nav aria-label="Main navigation" className="grid gap-1">
+          {workspaceNavigation(user.role).map(item => (
+            <PageLink key={item.to} item={item} pathname={pathname}
+              className={current => `flex h-[42px] items-center gap-3 rounded-control px-3 text-[15px] transition-colors focus-visible:outline-rail-signal ${current ? 'bg-rail-signal font-semibold text-rail-on-signal' : quiet}`}>
+              <Icon name={item.icon} className="h-[18px] w-[18px] shrink-0" />{item.label}
+            </PageLink>
+          ))}
+        </nav>
+        <div className="mt-auto grid gap-2 border-t border-rail-rule pt-3.5">
+          <div className="flex items-center gap-2.5 px-2">
+            <span aria-hidden="true" className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-rail-ink text-[12.5px] font-bold text-rail">{initials(user.name)}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-bold">{user.name}</span>
+              <span className="block text-[12.5px] capitalize text-rail-ink-2">{user.role}</span>
+            </span>
+          </div>
+          <button type="button" onClick={onLogout} className={`flex h-10 items-center gap-3 rounded-control px-3 text-sm transition-colors focus-visible:outline-rail-signal ${quiet}`}>
+            <Icon name="logout" className="h-[18px] w-[18px] shrink-0" />Log out
+          </button>
+        </div>
+      </header>
+    </div>
+  );
+}
+
+const BAR_ITEM = 'flex min-w-0 flex-col items-center justify-end gap-1 rounded-control pb-2 text-[11.5px] leading-tight transition-colors focus-visible:outline-offset-[-2px]';
+const barTone = current => current ? 'font-bold text-ink' : 'font-medium text-ink-3 hover:text-ink';
+
+// The bottom bar, on phones and tablets: the everyday pages, Log time in the middle, and More.
+function PhoneBar({ user, pathname, moreOpen, onMore }) {
+  const { before, after, more } = phoneNavigation(user.role);
+  const taskLog = useTaskLog();
+  const logs = canLogTime(user.role) && taskLog;
+  const columns = before.length + after.length + (logs ? 2 : 1);
+  const link = item => (
+    <PageLink key={item.to} item={item} pathname={pathname} className={current => `${BAR_ITEM} ${barTone(current)}`}>
+      <Icon name={item.icon} className="h-6 w-6 shrink-0" /><span className="max-w-full truncate">{item.label}</span>
+    </PageLink>
+  );
+  return (
+    <nav aria-label="Main navigation" className="phone-bar fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-canvas lg:hidden">
+      <div className="mx-auto grid h-16 max-w-lg px-1" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+        {before.map(link)}
+        {logs && (
+          <button type="button" onClick={taskLog.openLog} aria-label="Log time" className={`${BAR_ITEM} font-semibold text-ink`}>
+            <span className="grid h-[34px] w-[54px] place-items-center rounded-[10px] bg-signal text-on-signal"><Icon name="plus" className="h-[22px] w-[22px]" /></span>Log
+          </button>
+        )}
+        {after.map(link)}
+        <button type="button" onClick={onMore} aria-haspopup="dialog" aria-expanded={moreOpen}
+          className={`${BAR_ITEM} ${barTone(more.some(item => isInSection(item, pathname)))}`}>
+          <Icon name="menu" className="h-6 w-6 shrink-0" />More
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+// Under More on phones: who is signed in, the pages that don't fit the bar, and Log out.
+function MoreSheet({ user, pathname, onClose, onLogout }) {
+  const { more } = phoneNavigation(user.role);
+  return (
+    <Dialog title="More" onClose={onClose} size="sm" closeOnScrim closeLabel="Close menu">
+      <DialogBody className="space-y-4">
+        <div className="flex items-center gap-3">
+          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-[13px] font-bold text-canvas">{initials(user.name)}</span>
+          <span className="min-w-0">
+            <span className="block truncate font-semibold text-ink">{user.name}</span>
+            <span className="block truncate text-sm text-ink-3"><span className="capitalize">{user.role}</span> · {user.email}</span>
+          </span>
+        </div>
+        <nav aria-label="More pages">
+          <ul className="divide-y divide-rule border-y border-rule">
+            {more.map(item => (
+              <li key={item.to}>
+                <PageLink item={item} pathname={pathname}
+                  className={current => `flex min-h-[52px] items-center gap-3 px-1 text-[15px] text-ink ${current ? 'font-semibold' : 'font-medium'}`}>
+                  <Icon name={item.icon} className="h-5 w-5 shrink-0 text-ink-2" />
+                  <span className="flex-1">{item.label}</span>
+                  <Icon name="chevronRight" className="h-4 w-4 shrink-0 text-ink-3" />
+                </PageLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <button type="button" onClick={onLogout} className="btn-outline w-full"><Icon name="logout" className="h-4 w-4" />Log out</button>
+      </DialogBody>
+    </Dialog>
   );
 }
 
@@ -28,38 +124,25 @@ export default function Shell({ children }) {
   const { flush } = useToast();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const closeMenu = () => setMenuOpen(false);
-  const section = pathname.startsWith('/users/') ? 'People' : sections[pathname] ?? 'Overview';
+  const [moreOpen, setMoreOpen] = useState(false);
   // A delete still waiting for Undo is sent first, while the session can still authorise it.
   const handleLogout = async () => { await flush(); await logout(); navigate('/login'); };
-  const brand = <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-control bg-signal text-on-signal"><Icon name="clock" /></span><div><p className="font-heading text-lg font-semibold leading-none text-ink">Time Tracker</p><p className="mt-0.5 text-[11px] text-ink-3">Your time, well spent.</p></div></div>;
+
+  // Following a link, or going back, closes the sheet.
+  useEffect(() => { setMoreOpen(false); }, [pathname]);
 
   return (
-    <div className="min-h-screen lg:flex">
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-rule bg-canvas px-4 py-3 lg:hidden">
-        {brand}
-        <button type="button" onClick={() => setMenuOpen(true)} aria-label="Open navigation" aria-expanded={menuOpen} className="grid h-10 w-10 place-items-center rounded-control text-ink-2 hover:bg-surface-2"><Icon name="menu" /></button>
-      </header>
-      {menuOpen && <button type="button" aria-label="Dismiss navigation" onClick={closeMenu} className="fixed inset-0 z-30 bg-scrim lg:hidden" />}
-      <aside className={`fixed inset-y-0 left-0 z-40 flex h-[100dvh] w-72 max-w-[85vw] shrink-0 flex-col overflow-y-auto border-r border-rule bg-canvas px-5 py-6 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:w-60 lg:max-w-none lg:translate-x-0 lg:self-start lg:visible ${menuOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'}`}>
-        <div className="mb-10 flex items-center justify-between gap-2">{brand}<button type="button" onClick={closeMenu} aria-label="Close navigation" className="grid h-8 w-8 place-items-center rounded-chip text-ink-3 lg:hidden"><Icon name="close" /></button></div>
-        <p className="mb-3 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3">Workspace</p>
-        <nav className="space-y-1" aria-label="Main navigation">
-          {workspaceNavigation(user?.role).map(item => <NavItem key={item.to} {...item} onClick={closeMenu} />)}
-        </nav>
-        <div className="mt-auto pt-8">
-          <div className="mb-5"><ThemeMenu /></div>
-          <div className="border-t border-rule pt-5">
-          <div className="mb-4 flex items-center gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-semibold text-ink-2">{initials(user?.name)}</span><div className="min-w-0"><p className="truncate text-sm font-medium text-ink">{user?.name}</p><p className="mt-0.5 text-xs capitalize text-ink-3">{user?.role}</p></div></div>
-          <button type="button" onClick={handleLogout} className="flex min-h-11 w-full items-center gap-3 rounded-control px-3 py-2.5 text-xs font-medium text-ink-2 hover:bg-surface hover:text-ink"><Icon name="logout" className="h-4 w-4" />Log out</button>
-          </div>
-        </div>
-      </aside>
-      <div className="min-w-0 flex-1">
-        <div className="hidden h-16 items-center justify-between border-b border-rule bg-canvas px-8 text-xs lg:flex"><span className="text-ink-3">Workspace <span aria-hidden="true" className="mx-3 text-rule-2">/</span><span className="font-medium text-ink-2">{section}</span></span><span className="flex items-center gap-2 text-ink-3"><span className="h-1.5 w-1.5 rounded-full bg-signal" />Time Tracker</span></div>
-        <main id="main-content" tabIndex={-1} className="min-w-0 px-4 py-7 focus:outline-none sm:px-7 sm:py-9 lg:px-10"><div className="mx-auto max-w-6xl">{children}</div></main>
+    <TaskLogProvider>
+      <a href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}
+        className="btn-primary fixed left-3 top-3 z-[70] -translate-y-24 focus:translate-y-0">Skip to content</a>
+      <div className="min-h-screen lg:grid lg:grid-cols-[216px_minmax(0,1fr)]">
+        <Rail user={user} pathname={pathname} onLogout={handleLogout} />
+        <main id="main-content" tabIndex={-1} className="page-padding min-w-0 focus:outline-none">
+          <div className="mx-auto max-w-6xl">{children}</div>
+        </main>
+        <PhoneBar user={user} pathname={pathname} moreOpen={moreOpen} onMore={() => setMoreOpen(true)} />
       </div>
-    </div>
+      {moreOpen && <MoreSheet user={user} pathname={pathname} onClose={() => setMoreOpen(false)} onLogout={handleLogout} />}
+    </TaskLogProvider>
   );
 }
