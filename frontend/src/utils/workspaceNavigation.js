@@ -1,7 +1,8 @@
 // Where each role can go. The desktop rail lists every item; on phones the bottom bar keeps the
 // everyday ones and the items marked `more` move into the More sheet. `section` lists other paths
 // that belong to an item, such as a person's dashboard opened from Administration or People.
-const dashboard = { to: '/', label: 'Dashboard', icon: 'dashboard' };
+// `phoneLabel` names an item differently in the phone bar, where the dashboard is Today.
+const dashboard = { to: '/', label: 'Dashboard', phoneLabel: 'Today', icon: 'dashboard' };
 const tasks = { to: '/tasks', label: 'Tasks', icon: 'tasks' };
 const notes = { to: '/notes', label: 'Notes', icon: 'document' };
 const account = { to: '/account', label: 'Account', icon: 'account', more: true };

@@ -1,10 +1,12 @@
 import { useId } from 'react';
 import { useTheme } from '../../context/ThemeContext.jsx';
-import { MODES, PAIRINGS, THEMES } from '../../utils/themes.js';
+import { DENSITIES, MODES, PAIRINGS, THEMES } from '../../utils/themes.js';
 import Icon from '../Icon.jsx';
 
 const MODE_ICONS = { system: 'monitor', day: 'sun', night: 'moon' };
 const FOCUS = 'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-signal';
+// A segment of a two- or three-way switch, such as Mode or Density.
+const SEGMENT = 'inline-flex h-9 items-center gap-[7px] rounded-[7px] px-3.5 text-sm font-medium text-ink-2 transition-colors hover:text-ink has-[:checked]:bg-canvas has-[:checked]:font-semibold has-[:checked]:text-ink has-[:checked]:ring-1 has-[:checked]:ring-rule-2 max-sm:h-10';
 
 // A radio button drawn as a tile. The input stays in the page, so arrow keys move between the
 // options and screen readers announce the group, and the tile shows the focus ring.
@@ -31,11 +33,11 @@ function Setting({ title, description, children }) {
   );
 }
 
-// Mode, palette and type pairing. Each choice applies at once and is saved in this browser, for the
-// signed-in account.
+// Mode, palette, type pairing and density. Each choice applies at once and is saved in this browser,
+// for the signed-in account.
 export default function AppearanceSettings() {
   const id = useId();
-  const { mode, selectMode, resolvedMode, pairingId, selectPairing, themeId, selectTheme } = useTheme();
+  const { mode, selectMode, resolvedMode, pairingId, selectPairing, themeId, selectTheme, density, selectDensity } = useTheme();
   const signalStep = resolvedMode === 'night' ? 300 : 700;
 
   return (
@@ -46,8 +48,7 @@ export default function AppearanceSettings() {
         <Setting title="Mode" description="Follow your device, or choose one">
           <div className="inline-flex gap-0.5 rounded-[9px] bg-surface-2 p-[3px]">
             {MODES.map(option => (
-              <Choice key={option.id} name={`${id}-mode`} checked={mode === option.id} onSelect={() => selectMode(option.id)}
-                className="inline-flex h-9 items-center gap-[7px] rounded-[7px] px-3.5 text-sm font-medium text-ink-2 transition-colors hover:text-ink has-[:checked]:bg-canvas has-[:checked]:font-semibold has-[:checked]:text-ink has-[:checked]:ring-1 has-[:checked]:ring-rule-2 max-sm:h-10">
+              <Choice key={option.id} name={`${id}-mode`} checked={mode === option.id} onSelect={() => selectMode(option.id)} className={SEGMENT}>
                 <Icon name={MODE_ICONS[option.id]} className="h-4 w-4" />{option.name}
               </Choice>
             ))}
@@ -78,6 +79,16 @@ export default function AppearanceSettings() {
                 <span aria-hidden="true" className={`whitespace-nowrap font-figures font-semibold leading-[1.1] tabular-nums text-ink ${pairing.id === 'technical' ? 'text-[23px]' : 'text-[26px]'}`}>1h 45m</span>
                 <span className="font-text text-sm font-semibold text-ink">{pairing.name}</span>
                 <span className="font-text text-xs leading-snug text-ink-3">{pairing.fonts}</span>
+              </Choice>
+            ))}
+          </div>
+        </Setting>
+
+        <Setting title="Density" description="Row height in lists and tables">
+          <div className="inline-flex gap-0.5 rounded-[9px] bg-surface-2 p-[3px]">
+            {DENSITIES.map(option => (
+              <Choice key={option.id} name={`${id}-density`} checked={density === option.id} onSelect={() => selectDensity(option.id)} className={SEGMENT}>
+                {option.name}
               </Choice>
             ))}
           </div>

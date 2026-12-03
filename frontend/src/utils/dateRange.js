@@ -64,7 +64,7 @@ export function moveRangeEnd({ from, to }, end, value) {
   return { from: value < from ? value : from, to: value };
 }
 
-// How a total over the range reads: "22.25h this week", "3h in these dates".
+// How a total over the range reads: "22h 15m this week", "3h in these dates".
 export function rangePhrase(preset) {
   return presetById(preset)?.phrase ?? 'in these dates';
 }

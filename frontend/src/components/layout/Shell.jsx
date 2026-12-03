@@ -64,7 +64,7 @@ function PhoneBar({ user, pathname, moreOpen, onMore }) {
   const columns = before.length + after.length + (logs ? 2 : 1);
   const link = item => (
     <PageLink key={item.to} item={item} pathname={pathname} className={current => `${BAR_ITEM} ${barTone(current)}`}>
-      <Icon name={item.icon} className="h-6 w-6 shrink-0" /><span className="max-w-full truncate">{item.label}</span>
+      <Icon name={item.icon} className="h-6 w-6 shrink-0" /><span className="max-w-full truncate">{item.phoneLabel ?? item.label}</span>
     </PageLink>
   );
   return (

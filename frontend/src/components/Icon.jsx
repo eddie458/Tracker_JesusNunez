@@ -31,6 +31,11 @@ const paths = {
   account: <><circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20c.9-3.8 3.8-6 7.5-6s6.6 2.2 7.5 6" /></>,
   chevronDown: <path d="M7 10l5 5 5-5" />,
   filter: <path d="M4 6.5h16M7 12h10M10 17.5h4" />,
+  search: <><circle cx="11" cy="11" r="6" /><path d="M15.5 15.5L20 20" /></>,
+  more: <><circle cx="6" cy="12" r="1.3" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" /><circle cx="18" cy="12" r="1.3" fill="currentColor" stroke="none" /></>,
+  trash: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" />,
+  table: <><rect x="3.5" y="4.5" width="17" height="15" rx="1.5" /><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10" /></>,
+  chart: <path d="M4 20h16M7 16v-5M12 16V7M17 16v-8" />,
 };
 export default function Icon({ name = 'clock', className = 'h-5 w-5' }) {
   return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name] || paths.clock}</svg>;

@@ -41,11 +41,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
 /* Inactive chart tooltips should not widen the page after a resize. */
 .recharts-tooltip-wrapper[style*="visibility: hidden"] { display: none; }
 
+/* A chart takes focus for its keyboard tooltips; the ring goes round the whole chart. Recharts
+   names these classes, so they sit outside Tailwind's layers, which keep only classes in our code. */
+.recharts-surface:focus { outline: none; }
+.recharts-wrapper:has(.recharts-surface:focus-visible) {
+  border-radius: 4px;
+  outline: 2px solid var(--signal);
+  outline-offset: 4px;
+}
+
 /* Dialogs and sheets slide in; toasts rise. Both switch off with reduced motion, below. */
 @keyframes sheet-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes panel-in { from { opacity: 0; transform: translateX(24px); } }
 @keyframes fade-in { from { opacity: 0; } }
 .animate-sheet-in { animation: sheet-in 200ms ease-out; }
 .animate-fade-in { animation: fade-in 200ms ease-out; }
+@media (min-width: 640px) { .dialog-panel.animate-sheet-in { animation-name: panel-in; } }
 
 @layer components {
   /*
@@ -101,6 +112,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
     @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-control bg-danger px-4 py-2 text-sm font-semibold text-on-danger transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
+  /* Quiet page actions, such as Import and Export beside a page title. */
+  .btn-quiet {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-control px-3 py-2 text-sm font-medium text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
   /* Quiet actions inside a row or card. */
   .btn-text {
     @apply inline-flex items-center gap-1.5 rounded-control px-2.5 py-2 text-xs font-semibold text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50;
@@ -148,6 +164,245 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
   .empty-icon {
     @apply mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-surface-2 text-ink-2;
   }
+
+  /*
+   * The timetable. A line badge is a project's two-letter code on its own colour. A route line
+   * draws a day's entries as segments in their project colours between stops at each start and
+   * end. A timetable row is one entry: start above end, then the project, title and duration.
+   */
+  .line-badge {
+    --badge: var(--surface-2);
+    --badge-ink: var(--ink-2);
+    --badge-ink-night: var(--ink-2);
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 22px;
+    border-radius: 4px;
+    background: var(--badge);
+    color: var(--badge-ink);
+    font: 700 11.5px/1 var(--font-text);
+    letter-spacing: 0.02em;
+  }
+
+  [data-mode='night'] .line-badge {
+    color: var(--badge-ink-night);
+  }
+
+  /* No project: an outlined dash. */
+  .line-badge-none {
+    --badge: transparent;
+    --badge-ink: var(--ink-3);
+    --badge-ink-night: var(--ink-3);
+    box-shadow: inset 0 0 0 1.5px currentColor;
+  }
+
+  .route {
+    --seg: 8px;
+    --stop: 11px;
+    --stop-border: 2.5px;
+    position: relative;
+    height: 22px;
+    margin: 0 6px;
+  }
+
+  .route-s { --seg: 6px; --stop: 9px; --stop-border: 2px; height: 16px; }
+  .route-l { --seg: 12px; --stop: 15px; height: 30px; }
+  .route-has-ticks { margin-bottom: 22px; }
+  .route-has-now { margin-top: 26px; }
+
+  .route-track {
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 1px;
+    background: var(--rule-2);
+  }
+
+  .route-seg {
+    position: absolute;
+    top: calc(50% - var(--seg) / 2);
+    height: var(--seg);
+    min-width: 3px;
+    border-radius: 999px;
+    background: var(--seg-color);
+  }
+
+  .route-seg-dim { opacity: 0.28; }
+
+  .route-stop {
+    position: absolute;
+    top: 50%;
+    width: var(--stop);
+    height: var(--stop);
+    margin: calc(var(--stop) / -2) 0 0 calc(var(--stop) / -2);
+    border: var(--stop-border) solid var(--ink);
+    border-radius: 50%;
+    background: var(--canvas);
+    box-shadow: 0 0 0 2px var(--canvas);
+  }
+
+  .route-now {
+    position: absolute;
+    top: -7px;
+    bottom: -7px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--signal);
+  }
+
+  .route-now-label {
+    position: absolute;
+    bottom: calc(100% + 3px);
+    left: 50%;
+    padding: 3px 6px;
+    border-radius: 4px;
+    background: var(--signal);
+    color: var(--on-signal);
+    font: 600 11.5px/1.1 var(--font-text);
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+
+  /* Near either end, the label hangs inside the line instead of past it. */
+  .route-now-start .route-now-label { left: -1px; transform: none; }
+  .route-now-end .route-now-label { left: auto; right: -1px; transform: none; }
+
+  .route-ticks {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(100% + 6px);
+    height: 14px;
+  }
+
+  .route-tick {
+    position: absolute;
+    color: var(--ink-3);
+    font: 500 11.5px/1 var(--font-figures);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+
+  .timetable-row {
+    display: grid;
+    grid-template-columns: 44px 28px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    width: 100%;
+    min-height: var(--row);
+    padding: 7px 4px;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+    transition: background-color 150ms;
+  }
+
+  @media (min-width: 640px) {
+    .timetable-row {
+      grid-template-columns: 50px 28px minmax(0, 1fr) minmax(0, 128px) 76px 18px;
+      column-gap: 14px;
+    }
+  }
+
+  .timetable-row:hover { background: var(--surface); }
+
+  .timetable-row:focus-visible {
+    outline-offset: -2px;
+    border-radius: 4px;
+  }
+
+  .timetable-time {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-family: var(--font-figures);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .timetable-time b { font-size: 18px; font-weight: 600; color: var(--ink); }
+  .timetable-time > span { font-size: 14px; font-weight: 500; color: var(--ink-3); }
+
+  /* Punctuation read with a row's name but not shown. Unlike sr-only text it stays inline, so it
+     joins the word before it in the name: "10:30, Sprint planning", not "10:30 , Sprint planning". */
+  .sr-comma { font-size: 0; }
+
+  .timetable-title {
+    display: block;
+    overflow: hidden;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .timetable-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: 13px;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+
+  .timetable-meta > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+
+  .timetable-project {
+    overflow: hidden;
+    color: var(--ink-2);
+    font-size: 13.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .timetable-duration {
+    color: var(--ink);
+    font: 600 18px/1 var(--font-figures);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  [data-density='compact'] .timetable-row { padding-block: 3px; }
+  [data-density='compact'] .timetable-time b,
+  [data-density='compact'] .timetable-duration { font-size: 16px; }
+  [data-density='compact'] .timetable-time > span { font-size: 13px; }
+  [data-density='compact'] .timetable-title { font-size: 14px; }
+  [data-density='compact'] .timetable-meta { margin-top: 1px; font-size: 12px; }
+
+  /* Quick add's times leave out the picker button; typing or the arrow keys set them. */
+  .quick-time::-webkit-calendar-picker-indicator { display: none; }
+
+  /* The hour labels under the dashboard's week: a route line with ticks and no track. */
+  .route-axis .route-track { background: transparent; }
+
+  /* Seven weeks of totals in the metrics strip, this week's in the signal colour. */
+  .spark {
+    display: inline-flex;
+    flex: none;
+    align-items: flex-end;
+    gap: 2px;
+    height: 16px;
+  }
+
+  .spark-bar {
+    width: 5px;
+    border-radius: 1.5px 1.5px 0 0;
+    background: color-mix(in srgb, var(--ink-3) 45%, transparent);
+  }
+
+  .spark-bar-now { background: var(--signal); }
+
 }
 
 @media (prefers-reduced-motion: reduce) {

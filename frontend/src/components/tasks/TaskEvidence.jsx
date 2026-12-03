@@ -7,7 +7,7 @@ import ImageViewer from './ImageViewer.jsx';
 import { useConfirm } from '../ui/ConfirmDialog.jsx';
 import Alert from '../ui/Alert.jsx';
 
-export default function TaskEvidence({ taskId, canManage = false, allowUpload = true, disabled = false, onChanged }) {
+export default function TaskEvidence({ taskId, canManage = false, allowUpload = true, disabled = false, showLabel = true, onChanged }) {
   const [attachments, setAttachments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -47,7 +47,7 @@ export default function TaskEvidence({ taskId, canManage = false, allowUpload = 
     finally { setBusy(''); await onChanged?.(); }
   }
   return <section className="space-y-3" aria-label="Task evidence">
-    <div className="flex items-center gap-2 text-sm font-semibold text-ink-2"><Icon name="paperclip" className="h-4 w-4 text-signal-ink" />Evidence attachments</div>
+    {showLabel && <div className="flex items-center gap-2 text-sm font-semibold text-ink-2"><Icon name="paperclip" className="h-4 w-4 text-signal-ink" />Evidence attachments</div>}
     {loading ? <p className="text-xs text-ink-3">Loading attachments…</p> : <>
       {!attachments.length && <p className="text-xs text-ink-3">No evidence attached yet.</p>}
       <ul className="space-y-2">

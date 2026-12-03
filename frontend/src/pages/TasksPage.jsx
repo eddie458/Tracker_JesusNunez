@@ -2,27 +2,41 @@ import { useEffect, useState } from 'react';
 import { listTasks, updateTask } from '../api/tasks.js';
 import { listProjects, createProject } from '../api/users.js';
 import FilterBar, { useFilters } from '../components/FilterBar.jsx';
-import GroupedTaskList from '../components/tasks/GroupedTaskList.jsx';
+import Icon from '../components/Icon.jsx';
+import ExportDialog from '../components/tasks/ExportDialog.jsx';
+import QuickAdd from '../components/tasks/QuickAdd.jsx';
 import TaskForm from '../components/tasks/TaskForm.jsx';
 import TaskImportDialog from '../components/tasks/TaskImportDialog.jsx';
+import TimetableDays from '../components/tasks/TimetableDays.jsx';
 import { useTaskChanges, useTaskLog } from '../components/tasks/TaskLog.jsx';
 import { useTaskDelete } from '../components/tasks/useTaskDelete.js';
 import Alert from '../components/ui/Alert.jsx';
-import { downloadTasks, portableTasks } from '../utils/taskTransfer.js';
-import Icon from '../components/Icon.jsx';
+import { useToast } from '../components/ui/Toast.jsx';
+import useNow from '../components/ui/useNow.js';
+import { rangePhrase } from '../utils/dateRange.js';
+import { rangeLabel } from '../utils/timetable.js';
+
+// Does an entry match the search? Every word of it has to appear in the title, the notes or the
+// project, in any order.
+function matches(task, search) {
+  const text = [task.name, task.notes, task.project_name || 'No project'].join(' ').toLocaleLowerCase();
+  return search.toLocaleLowerCase().split(/\s+/).filter(Boolean).every(word => text.includes(word));
+}
 
 export default function TasksPage() {
+  const now = useNow();
+  const { show } = useToast();
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [editing, setEditing] = useState(null);
+  const [opened, setOpened] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [showImport, setShowImport] = useState(false);
-  const [exportFormat, setExportFormat] = useState('json');
+  const [showExport, setShowExport] = useState(false);
 
   const filters = useFilters();
-  const { from, to, projectId } = filters;
+  const { from, to, projectId, search } = filters;
   const taskLog = useTaskLog();
 
   async function load({ background = false } = {}) {
@@ -42,70 +56,82 @@ export default function TasksPage() {
     }
   }
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [from, to, projectId]);
-  // New tasks come from the shared form, also opened by Log in the phone bar.
+  // New entries come from the shared panel and quick add.
   useTaskChanges(() => load({ background: true }));
 
-  // Background reloads keep the list mounted, so edits stay on the current page.
-  const handleUpdate = async (body) => { const saved = await updateTask(editing.id, body); await load({ background: true }); return saved; };
+  // The panel reloads through onAttachmentsChanged once it is done, after any uploads.
+  const handleUpdate = (body) => updateTask(opened.id, body);
   const { remove: handleDelete, withoutPending } = useTaskDelete(() => load({ background: true }));
   const visibleTasks = withoutPending(tasks);
-  const totalMinutes = visibleTasks.reduce((sum, task) => sum + Number(task.duration_minutes || 0), 0);
+  const shown = search ? visibleTasks.filter(task => matches(task, search)) : visibleTasks;
+  const totalMinutes = shown.reduce((sum, task) => sum + Number(task.duration_minutes || 0), 0);
   const handleCreateProject = async (name) => {
     const project = await createProject({ name });
     setProjects((prev) => [...prev, project]);
     return project;
   };
 
+  const empty = search ? (
+    <div className="border-y border-rule py-10 text-center">
+      <p className="font-heading text-[21px] font-semibold text-ink">No entries match “{search}”</p>
+      <p className="mt-1 text-sm text-ink-3">Search looks at titles, notes and projects {rangePhrase(filters.preset)}.</p>
+      <button type="button" onClick={() => filters.setSearch('')} className="btn-outline mt-4">Clear search</button>
+    </div>
+  ) : (
+    <div className="border-y border-rule py-10 text-center">
+      <p className="font-heading text-[21px] font-semibold text-ink">Nothing logged {rangePhrase(filters.preset)}</p>
+      <p className="mt-1 text-sm text-ink-3">Entries you log appear here, in time order.</p>
+      <button type="button" onClick={taskLog.openLog} className="btn-primary mt-4"><Icon name="plus" className="h-4 w-4" />Log time</button>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
           <h1 className="page-heading">Tasks</h1>
-          <p className="page-description">Your work, one day at a time. Log and review your time entries.</p>
+          <p className="mt-1 text-sm text-ink-3">{rangeLabel(from, to, { today: now.today })}</p>
         </div>
-        {/* On phones and tablets, Log in the bottom bar does the same. */}
-        <button type="button" onClick={taskLog.openLog} className="btn-primary hidden lg:inline-flex">
-          <Icon name="plus" className="h-4 w-4" />New task
-        </button>
-      </div>
+        <div className="flex items-center gap-1 lg:gap-2">
+          <button type="button" className="btn-quiet" onClick={() => setShowImport(true)}>
+            <Icon name="upload" className="h-[18px] w-[18px]" /><span className="max-sm:sr-only">Import</span>
+          </button>
+          <button type="button" className="btn-quiet" disabled={loading || !!error || !shown.length} onClick={() => setShowExport(true)}>
+            <Icon name="download" className="h-[18px] w-[18px]" /><span className="max-sm:sr-only">Export</span>
+          </button>
+          {/* On phones and tablets, Log in the bottom bar does the same. */}
+          <button type="button" onClick={taskLog.openLog} className="btn-primary hidden lg:inline-flex">
+            <Icon name="plus" className="h-4 w-4" />Log time
+          </button>
+        </div>
+      </header>
 
       {error && <Alert>{error}</Alert>}
       {notice && <Alert tone="ok">{notice}</Alert>}
 
-      <div className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div><h2 className="text-sm font-semibold text-ink">Take your tasks with you</h2><p className="mt-1 text-xs text-ink-3">Export the current filtered list, or import a JSON / CSV file.</p></div>
-        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
-          <button className="btn-outline col-span-2 sm:col-span-1" onClick={() => setShowImport(true)}><Icon name="upload" className="h-4 w-4" />Import</button>
-          <label className="min-w-0"><span className="sr-only">Export format</span><select className="input-field !py-2 sm:!w-auto" value={exportFormat} onChange={e => setExportFormat(e.target.value)}><option value="json">JSON</option><option value="csv">CSV</option></select></label>
-          <button disabled={loading || !!error || !visibleTasks.length} className="btn-outline" onClick={() => {
-            downloadTasks(portableTasks(visibleTasks), exportFormat, `tasks-${from || 'all'}-to-${to || 'all'}.${exportFormat}`);
-            setNotice(`Exported ${visibleTasks.length} task(s) as ${exportFormat.toUpperCase()} using the current filters.`);
-          }}><Icon name="download" className="h-4 w-4" />Export</button>
-        </div>
-      </div>
-
-      <FilterBar filters={filters} projects={projects} totalMinutes={loading || error ? null : totalMinutes} />
+      <FilterBar filters={filters} projects={projects} search totalMinutes={loading || error ? null : totalMinutes} />
+      <QuickAdd projects={projects} />
 
       {loading ? (
-        <div className="surface-card py-16 text-center text-sm font-medium text-ink-3">Loading…</div>
+        <p className="border-y border-rule py-16 text-center text-sm font-medium text-ink-3">Loading entries…</p>
       ) : (
-        <GroupedTaskList
-          tasks={visibleTasks}
-          onEdit={setEditing}
-          onDelete={handleDelete}
-          onAttachmentsChanged={() => load({ background: true })}
-        />
+        <TimetableDays tasks={shown} today={now.today} now={now.minutes} onOpen={setOpened} empty={empty} />
       )}
 
-      {editing && (
+      {opened && (
         <TaskForm
-          task={editing}
+          task={opened}
           projects={projects}
           onSubmit={handleUpdate}
-          onClose={() => setEditing(null)}
+          onClose={() => setOpened(null)}
           onCreateProject={handleCreateProject}
           onAttachmentsChanged={() => load({ background: true })}
+          onDelete={(task) => { setOpened(null); handleDelete(task); }}
         />
+      )}
+      {showExport && (
+        <ExportDialog tasks={shown} from={from} to={to} rangeText={rangeLabel(from, to, { today: now.today })} onClose={() => setShowExport(false)}
+          onExported={(format) => { setShowExport(false); show(`Exported ${shown.length} ${shown.length === 1 ? 'entry' : 'entries'} as ${format.toUpperCase()}.`); }} />
       )}
       {showImport && <TaskImportDialog onClose={() => setShowImport(false)} onImported={async result => {
         await load();

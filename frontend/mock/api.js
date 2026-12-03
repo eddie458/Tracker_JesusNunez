@@ -5,7 +5,7 @@
 // (employee) or sam.chen@example.com (viewer). The role lives in a cookie, so parallel test runs
 // never share a session. Every person, email and entry here is fictional.
 //
-// Entries cover the 45 days up to MOCK_TODAY (YYYY-MM-DD), or up to the real date when it is unset.
+// Entries cover the 100 days up to MOCK_TODAY (YYYY-MM-DD), or up to the real date when it is unset.
 
 export const ROLE_COOKIE = 'tracker_mock_role';
 const CSRF_TOKEN = 'mock-csrf';
@@ -51,11 +51,11 @@ export function createFixtures(today) {
 
   const tasks = [];
   let nextId = 1;
-  for (let offset = -45; offset <= 0; offset++) {
+  const addDay = (offset) => {
     const day = addDays(today, offset);
     const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
     const weekend = weekday === 0 || weekday === 6;
-    if (weekend && rand() > 0.25) continue;
+    if (weekend && rand() > 0.25) return;
     const count = offset === 0 ? 3 : weekend ? 1 : 3 + Math.floor(rand() * 3);
     let minute = (8 * 60 + 30) + (rand() > 0.5 ? 30 : 0);
     for (let i = 0; i < count && minute < 18 * 60; i++) {
@@ -74,7 +74,12 @@ export function createFixtures(today) {
       });
       minute = end + [0, 0, 15, 30][Math.floor(rand() * 4)];
     }
-  }
+  };
+  for (let offset = -45; offset <= 0; offset++) addDay(offset);
+  // Older weeks, for the dashboard's weekly trend, from a seed of their own so the 45 days above
+  // stay exactly as they were.
+  seed = 29;
+  for (let offset = -100; offset < -45; offset++) addDay(offset);
   tasks.sort((a, b) => b.start_datetime.localeCompare(a.start_datetime));
 
   const notes = [

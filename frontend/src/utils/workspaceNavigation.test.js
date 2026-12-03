@@ -32,6 +32,10 @@ test('the phone bar keeps everyday pages, with Log time in the middle and the re
   assert.deepEqual(paths(employee.after), ['/notes']);
   assert.deepEqual(paths(employee.more), ['/account']);
 
+  // In the bar the dashboard is named for what it leads with.
+  assert.equal(admin.before[0].phoneLabel, 'Today');
+  assert.equal(admin.before[0].label, 'Dashboard');
+
   // Viewers don't log time, so nothing sits after a Log button they don't have.
   const viewer = phoneNavigation('viewer');
   assert.deepEqual(paths(viewer.before), ['/viewer']);

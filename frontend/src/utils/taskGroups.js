@@ -2,8 +2,8 @@ import { dateOnly } from './format.js';
 
 export const TASKS_PER_PAGE = 20;
 
-// Match the Tasks page: group by start date, newest day first, retaining the
-// API's ordering within each day. Overnight tasks appear only once.
+// Days newest first, and each day's entries in the order they happened, like a timetable.
+// Overnight entries appear once, on the day they start.
 export function groupTasksByDay(tasks) {
   const groups = new Map();
   for (const task of tasks) {
@@ -13,6 +13,7 @@ export function groupTasksByDay(tasks) {
     group.tasks.push(task);
     group.totalMinutes += Number(task.duration_minutes || 0);
   }
+  for (const group of groups.values()) group.tasks.sort((a, b) => a.start_datetime.localeCompare(b.start_datetime));
   return [...groups.values()].sort((a, b) => b.day.localeCompare(a.day));
 }
 
@@ -50,8 +51,3 @@ export function pagerItems(current, total) {
   return items;
 }
 
-export function taskDayLabel(day, locale) {
-  return new Intl.DateTimeFormat(locale, {
-    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
-  }).format(new Date(`${day}T00:00:00`));
-}

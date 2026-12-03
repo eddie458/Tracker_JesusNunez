@@ -134,29 +134,80 @@ npm run dev:mock   # http://localhost:5173, /api answered by frontend/mock/api.j
 
 Screenshot tests open every page against the mock API, on port 5179 in your
 installed Google Chrome, at desktop and phone sizes in day and night. They also
-open a dialog, a confirmation, the undo toast, custom dates and, on phones, the
-More and Filters sheets, and compare each screen with the saved screenshots in
-`frontend/e2e/__screenshots__`:
+open the entry panel (new, editing and read-only), quick add, search, compact
+density, the weekly report, the charts as tables, a confirmation, the undo
+toast, custom dates and, on phones, the More and Filters sheets, and compare
+each screen with the saved screenshots in `frontend/e2e/__screenshots__`. The
+same run checks the dashboards, Tasks, Appearance and the panels and dialogs
+they open with axe, against the WCAG 2.1 A and AA rules:
 
 ```bash
 npm run test:visual          # compare every page with the saved screenshots
 npm run test:visual:update   # save new screenshots after an intended visual change
+npx playwright test e2e/accessibility.spec.js   # only the accessibility checks
 ```
+
+An update keeps any screenshot whose differences stay within the comparison's
+tolerance. To rewrite every screenshot, run
+`npx playwright test --update-snapshots=all`.
 
 ## Getting around
 
 On a desktop, the dark rail on the left lists your pages, with your name and
 **Log out** at the bottom. On phones and tablets a bar along the bottom holds
-**Dashboard**, **Tasks**, **Log**, **Notes** and **More**. **Log** opens a new
-task from any page. **More** holds **Administration** (admins only),
-**Account** and **Log out**. Viewers have **People** and **More**.
+**Today** (your dashboard), **Tasks**, **Log**, **Notes** and **More**. **Log**
+opens a new entry from any page. **More** holds **Administration** (admins
+only), **Account** and **Log out**. Viewers have **People** and **More**.
 
 **Dashboard** and **Tasks** share one filter bar: a date range (**Today**,
 **This week**, **This month**, **Last 30 days** or **Custom dates**), a project
-and, on the dashboard, grouping by day or week. Tasks also shows the total for
-what's listed. The filters live in the page address, so a reload or a shared
-link opens the same view. On phones the project and grouping sit behind
-**Filters**.
+and, on the dashboard, grouping by day or week. Tasks adds a search: an entry
+matches when every word typed appears in its title, notes or project. Tasks
+also shows the total for what's listed. The filters and the search live in the
+page address, so a reload or a shared link opens the same view. On phones the
+project and grouping sit behind **Filters**, and the search behind its button.
+
+## Dashboard
+
+Along the top, the dashboard shows today's total, this week's (with the last
+seven weeks as small bars), this month's and the total for the chosen dates.
+Today, this week and this month count every project, whatever the filters.
+Below them:
+
+- **Today** draws the day's entries as a route line, with a stop at each start
+  and end, each stretch in its project's colour, and the current time marked.
+- **This week** gives each day so far its own line on a shared clock, with the
+  day's total.
+- **Last 30 days by project** (or **By project**, for other dates) ranks the
+  projects by time, with each one's share.
+- **Hours per day** (or per week) and **Weekly totals** chart the chosen dates
+  and the weeks before them. Hover a bar or point, or focus the chart and use
+  the arrow keys, to read its value. **Table** shows the same figures as a
+  table.
+- **Entries** lists the chosen dates as a timetable, as on Tasks.
+
+**Weekly report** downloads a text file for one of the last 26 weeks, with the
+week's entries day by day and totals by day and by project. A person's
+dashboard, opened from **Administration** or **People**, has the same sections
+for that person.
+
+## Tasks
+
+Tasks lists the chosen dates as a timetable, newest day first. Each day shows
+its total and a route line, then its entries in the order they happened, each
+with its times, project badge, title, notes, attachments and duration. Open an
+entry to edit or delete it in a side panel, a sheet on phones. **Log time**
+opens the same panel for a new entry. As you set the times, the panel shows the
+duration, warns when the entry overlaps another, and draws it on the day's
+route line. Viewers see entries read-only.
+
+From tablet width up, the quick add line on Tasks logs time today without
+opening the panel. Until you change them, its times run from where today's last
+entry ended up to now, and its project is that entry's. On phones, **Log** in
+the bottom bar opens the panel instead.
+
+Durations read as hours and minutes, such as 1h 45m, and screen readers say
+"1 hour 45 minutes". The weekly report keeps decimal hours, such as 1.75h.
 
 ## Appearance
 
@@ -173,6 +224,8 @@ Open **Account** and use its **Appearance** section. On a phone or tablet,
   (IBM Plex Sans and Plex Mono). Each pairing sets body text, headings and the
   figures used for times and totals. A font chosen from the old font menu
   carries over to the closest pairing.
+- **Density:** **Comfortable** or **Compact** sets the row height in lists and
+  tables.
 
 Every choice applies throughout the app as soon as you select it.
 
@@ -214,8 +267,8 @@ protect it, serve over HTTPS, and set `APP_DEBUG=false`.
 
 ## Task import and export
 
-On **Tasks**, use **Import** or choose **JSON / CSV → Export** (JSON is selected
-by default). Export includes all entries in the current date/project filters (and
+On **Tasks**, use **Import**, or **Export** and choose JSON or CSV (JSON is
+selected by default). Export includes all entries in the current date/project filters (and
 the user's permitted scope), not just the visible page. JSON is recommended for
 portable task backups; CSV is recommended for editing in Excel or Google Sheets.
 Weekly TXT reports remain separate.

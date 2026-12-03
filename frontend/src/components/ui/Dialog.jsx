@@ -71,9 +71,14 @@ const SIZES = {
   viewer: 'h-[100dvh] max-w-6xl sm:h-[90dvh]',
 };
 
-// A modal dialog: a sheet from the bottom on phones, centred above. It labels itself with the
-// title, keeps focus inside, makes the page behind inert, locks scrolling, and returns focus to
-// whatever opened it. Escape and the close button call onClose unless busy.
+// A side panel instead: full height on the right from tablet width, so the page stays in view
+// beside it, and the usual bottom sheet on phones.
+const PANEL = 'dialog-panel sm:h-[100dvh] sm:max-h-none sm:max-w-[460px] sm:rounded-none sm:border-y-0 sm:border-r-0';
+
+// A modal dialog: a sheet from the bottom on phones, centred above, or a side panel with
+// size="panel". It labels itself with the title, keeps focus inside, makes the page behind inert,
+// locks scrolling, and returns focus to whatever opened it. Escape and the close button call
+// onClose unless busy.
 //
 // Pass footer for the usual scrolling body and action row; leave it out to lay out the content
 // yourself with DialogBody and DialogFooter, for instance inside a form.
@@ -88,6 +93,7 @@ export default function Dialog({
   latest.current = { busy, onClose };
   const titleId = useId();
   const descriptionId = useId();
+  const panel = size === 'panel';
 
   useEffect(() => {
     const entry = { overlay: overlayRef.current, panel: panelRef.current, latest };
@@ -130,7 +136,7 @@ export default function Dialog({
   }, [busy]);
 
   return createPortal(
-    <div ref={overlayRef} className="fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-scrim sm:items-center sm:p-4"
+    <div ref={overlayRef} className={`fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-scrim ${panel ? 'sm:items-stretch sm:justify-end' : 'sm:items-center sm:p-4'}`}
       onPointerDown={event => { scrimPress.current = event.target === event.currentTarget; }}
       onClick={event => {
         // Only a press that starts and ends on the scrim, not a text selection dragged out of the panel.
@@ -138,10 +144,10 @@ export default function Dialog({
       }}>
       <div ref={panelRef} tabIndex={-1} role={role} aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} onKeyDown={onKeyDown}
         onFocus={event => { lastFocus.current = event.target; }}
-        className={`flex max-h-[95dvh] w-full animate-sheet-in flex-col overflow-hidden rounded-t-sheet border border-rule-2 bg-canvas text-ink focus:outline-none sm:rounded-sheet ${SIZES[size] ?? SIZES.md}`}>
+        className={`flex max-h-[95dvh] w-full animate-sheet-in flex-col overflow-hidden rounded-t-sheet border border-rule-2 bg-canvas text-ink focus:outline-none ${panel ? PANEL : `sm:rounded-sheet ${SIZES[size] ?? SIZES.md}`}`}>
         <header className={`flex shrink-0 items-start justify-between gap-3 px-4 pt-4 sm:px-6 sm:pt-5 ${divided ? 'border-b border-rule pb-4' : 'pb-2'}`}>
           <div className="min-w-0">
-            <h2 id={titleId} className="font-heading text-[22px] font-semibold leading-tight text-ink">{title}</h2>
+            <h2 id={titleId} className={`font-heading font-semibold leading-tight text-ink ${panel ? 'text-[24px] sm:text-[28px]' : 'text-[22px]'}`}>{title}</h2>
             {description && <p id={descriptionId} className="mt-1 break-words text-sm leading-relaxed text-ink-2">{description}</p>}
           </div>
           {!hideClose && <button type="button" disabled={busy} onClick={onClose} aria-label={closeLabel} className="-mr-2 -mt-1 grid h-11 w-11 shrink-0 place-items-center rounded-control text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-40"><Icon name="close" /></button>}
