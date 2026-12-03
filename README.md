@@ -191,6 +191,13 @@ week's entries day by day and totals by day and by project. A person's
 dashboard, opened from **Administration** or **People**, has the same sections
 for that person.
 
+Stats tests check the dashboard's totals, including the project filter, using a
+disposable local HTTP server and SQLite database only:
+
+```bash
+php api/tests/stats.php
+```
+
 ## Tasks
 
 Tasks lists the chosen dates as a timetable, newest day first. Each day shows
@@ -477,5 +484,5 @@ php api/tests/attachments.php
 | GET/POST | `/api/tasks/{id}/attachments` (`file` in multipart form for POST) | task-scoped / owner or admin |
 | GET | `/api/attachments/limits` · `/{id}/download` · `/{id}/preview` | authenticated / task-scoped |
 | DELETE | `/api/attachments/{id}` | owner / admin |
-| GET | `/api/stats/summary?user_id=&from=&to=&group_by=day\|week\|project` | scoped |
+| GET | `/api/stats/summary?user_id=&from=&to=&project_id=&group_by=day\|week\|project` | scoped |
 | GET | `/api/reports/weekly?user_id=&week_start=YYYY-MM-DD` | scoped, streams .txt |

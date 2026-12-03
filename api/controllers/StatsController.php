@@ -2,7 +2,9 @@
 declare(strict_types=1);
 
 class StatsController {
-    // GET /api/stats/summary?user_id=&from=&to=&group_by=day|week|project
+    // GET /api/stats/summary?user_id=&from=&to=&project_id=&group_by=day|week|project
+    // The filters narrow the rows and the stacked data. The cards ignore them: today, this week and
+    // this month always count every project, and the top project counts all time.
     public function summary(Request $req): void {
         $user = Auth::require();
         $allowed = Auth::allowedUserIds($user);
@@ -22,6 +24,8 @@ class StatsController {
         if (!in_array($groupBy, ['day', 'week', 'project'], true)) {
             throw new ApiException('group_by must be day, week or project', 422);
         }
+        $projectId = $req->queryParam('project_id') !== null
+            ? v_int($req->queryParam('project_id'), 'project_id') : null;
 
         $where = []; $params = [];
         if ($targetUser !== null) { $where[] = 'tdh.user_id = ?'; $params[] = $targetUser; }
@@ -31,6 +35,7 @@ class StatsController {
             $where[] = "tdh.user_id IN ($ph)";
             $params = array_merge($params, $allowed);
         }
+        if ($projectId !== null) { $where[] = 'tdh.project_id = ?'; $params[] = $projectId; }
         if ($from) { $where[] = 'tdh.work_date >= ?'; $params[] = $from; }
         if ($to)   { $where[] = 'tdh.work_date <= ?'; $params[] = $to; }
         $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
