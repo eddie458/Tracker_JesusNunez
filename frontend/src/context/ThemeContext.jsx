@@ -1,72 +1,97 @@
-import { createContext, useContext, useLayoutEffect, useEffect, useState, useCallback } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useAuth } from './AuthContext.jsx';
 import {
-  applyFont, applyTheme, DEFAULT_FONT, DEFAULT_THEME, fontStorageKey, getTheme, isFont, isTheme,
-  LAST_FONT_KEY, LAST_THEME_KEY, readFont, readTheme, saveFont, saveTheme, themeStorageKey,
+  applyAppearance, appearanceStorageKeys, DEFAULT_APPEARANCE, getPairing, getTheme, isDensity, isFont, isMode, isPairing,
+  isTheme, readAppearance, resolveMode, saveDensity, saveFont, saveMode, savePairing, saveTheme,
 } from '../utils/themes.js';
 
 const ThemeContext = createContext(null);
+const DARK_QUERY = '(prefers-color-scheme: dark)';
 
-function readAppearance(userId) {
-  const storage = window.localStorage;
-  return { themeId: readTheme(storage, userId), fontId: readFont(storage, userId) };
+// How each Appearance setting is checked and saved.
+const SETTINGS = {
+  themeId: [isTheme, saveTheme],
+  fontId: [isFont, saveFont],
+  mode: [isMode, saveMode],
+  pairingId: [isPairing, savePairing],
+  density: [isDensity, saveDensity],
+};
+
+// The account's saved choices, or the last ones made in this browser before signing in. Null when
+// storage is unavailable, so the current choices stay.
+function storedAppearance(userId) {
+  try { return readAppearance(window.localStorage, userId); } catch { return null; }
 }
 
+const deviceIsDark = () => window.matchMedia?.(DARK_QUERY).matches ?? false;
+
+// Runs before the first render, so the page never shows the default appearance first.
 export function restoreAppearance() {
-  let appearance = { themeId: DEFAULT_THEME, fontId: DEFAULT_FONT };
-  try { appearance = readAppearance(); } catch { /* Storage may be disabled. */ }
-  applyTheme(document.documentElement, appearance.themeId);
-  applyFont(document.documentElement, appearance.fontId);
-  return appearance.themeId;
+  const appearance = storedAppearance() ?? DEFAULT_APPEARANCE;
+  applyAppearance(document.documentElement, appearance, deviceIsDark());
+  return appearance;
 }
 
 export function ThemeProvider({ children }) {
   const { user, loading } = useAuth();
   const userId = user?.id;
-  const [themeId, setThemeId] = useState(() => document.documentElement.dataset.theme || DEFAULT_THEME);
-  const [fontId, setFontId] = useState(() => document.documentElement.dataset.font || DEFAULT_FONT);
+  const [appearance, setAppearance] = useState(() => storedAppearance() ?? DEFAULT_APPEARANCE);
+  const [dark, setDark] = useState(deviceIsDark);
 
   const restoreForUser = useCallback(() => {
-    try {
-      const appearance = readAppearance(userId);
-      setThemeId(appearance.themeId);
-      setFontId(appearance.fontId);
-    } catch { /* Keep the current appearance if storage is disabled. */ }
+    const stored = storedAppearance(userId);
+    if (stored) setAppearance(stored);
   }, [userId]);
 
   useLayoutEffect(() => {
     if (!loading) restoreForUser();
   }, [loading, restoreForUser]);
 
-  useLayoutEffect(() => { applyTheme(document.documentElement, themeId); }, [themeId]);
-  useLayoutEffect(() => { applyFont(document.documentElement, fontId); }, [fontId]);
+  useLayoutEffect(() => { applyAppearance(document.documentElement, appearance, dark); }, [appearance, dark]);
+
+  // The System mode follows the device when it switches between light and dark.
+  useEffect(() => {
+    const query = window.matchMedia?.(DARK_QUERY);
+    if (!query) return undefined;
+    const update = () => setDark(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
-    const appearanceKeys = [themeStorageKey(userId), fontStorageKey(userId), LAST_THEME_KEY, LAST_FONT_KEY];
+    const keys = appearanceStorageKeys(userId);
     const sync = (event) => {
-      if (event.key === null || appearanceKeys.includes(event.key)) restoreForUser();
+      if (event.key === null || keys.includes(event.key)) restoreForUser();
     };
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
   }, [restoreForUser, userId]);
 
-  const selectTheme = useCallback((id) => {
-    if (!isTheme(id)) return;
-    setThemeId(id);
-    try { saveTheme(window.localStorage, userId, id); } catch { /* Selection still works for this session. */ }
-  }, [userId]);
+  const select = useCallback((setting, id) => {
+    const [isValid, save] = SETTINGS[setting];
+    if (!isValid(id)) return;
+    let saved = false;
+    try { saved = save(window.localStorage, userId, id); } catch { /* The choice still applies in this tab. */ }
+    // Reading the saved choices back keeps the pairing following the font until a pairing is chosen.
+    if (saved) restoreForUser();
+    else setAppearance(current => ({ ...current, [setting]: id }));
+  }, [userId, restoreForUser]);
 
-  const selectFont = useCallback((id) => {
-    if (!isFont(id)) return;
-    setFontId(id);
-    try { saveFont(window.localStorage, userId, id); } catch { /* Selection still works for this session. */ }
-  }, [userId]);
+  const actions = useMemo(() => ({
+    selectTheme: id => select('themeId', id),
+    selectFont: id => select('fontId', id),
+    selectMode: id => select('mode', id),
+    selectPairing: id => select('pairingId', id),
+    selectDensity: id => select('density', id),
+  }), [select]);
 
-  return (
-    <ThemeContext.Provider value={{ themeId, theme: getTheme(themeId), selectTheme, fontId, selectFont }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  const { themeId, fontId, mode, pairingId, density } = appearance;
+  const value = {
+    ...actions, themeId, theme: getTheme(themeId), fontId, mode, resolvedMode: resolveMode(mode, dark),
+    pairingId, pairing: getPairing(pairingId), density,
+  };
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

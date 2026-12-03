@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
   THEMES, DEFAULT_THEME, LAST_THEME_KEY, themeStorageKey, getTheme, readTheme, saveTheme, themeVariables, hexRgb, applyTheme,
   FONTS, DEFAULT_FONT, fontStorageKey, readFont, saveFont, applyFont,
+  DEFAULT_APPEARANCE, DEFAULT_DENSITY, DEFAULT_PAIRING, PAIRING_FOR_FONT, appearanceStorageKeys, applyAppearance, isPairing,
+  modeStorageKey, pairingStorageKey, densityStorageKey, readAppearance, readMode, readPairing, readDensity, resolveMode,
+  saveMode, savePairing, saveDensity,
 } from './themes.js';
 
 function memoryStorage() {
@@ -104,4 +107,89 @@ test('each font applies globally and unknown saved fonts fall back to Inter', ()
   applyFont(root, 'invalid');
   assert.equal(root.dataset.font, DEFAULT_FONT);
   assert.equal(root.dataset.theme, 'amber');
+});
+
+test('mode, type pairing and density are saved for each account and invalid choices are never saved', () => {
+  const storage = memoryStorage();
+  assert.deepEqual(readAppearance(storage, 1), DEFAULT_APPEARANCE);
+  assert.equal(saveMode(storage, 1, 'night'), true);
+  assert.equal(savePairing(storage, 1, 'editorial'), true);
+  assert.equal(saveDensity(storage, 1, 'compact'), true);
+  assert.equal(saveMode(storage, 2, 'day'), true);
+  assert.deepEqual(readAppearance(storage, 1), { ...DEFAULT_APPEARANCE, mode: 'night', pairingId: 'editorial', density: 'compact' });
+  assert.equal(readMode(storage, 2), 'day');
+  assert.equal(readMode(storage), 'day');
+  assert.equal(readDensity(storage, 3), 'compact');
+
+  assert.equal(saveMode(storage, 1, 'dusk'), false);
+  assert.equal(savePairing(storage, 1, 'comic'), false);
+  assert.equal(saveDensity(storage, 1, 'roomy'), false);
+  assert.equal(storage.getItem(modeStorageKey(1)), 'night');
+  assert.equal(storage.getItem(pairingStorageKey(1)), 'editorial');
+  assert.equal(storage.getItem(densityStorageKey(1)), 'compact');
+
+  storage.setItem(densityStorageKey(4), 'broken');
+  storage.setItem(densityStorageKey(), 'broken');
+  assert.equal(readDensity(storage, 4), DEFAULT_DENSITY);
+  const blocked = { getItem() { throw new Error('Unavailable'); }, setItem() { throw new Error('Unavailable'); } };
+  assert.deepEqual(readAppearance(blocked, 1), DEFAULT_APPEARANCE);
+  assert.equal(savePairing(blocked, 1, 'technical'), false);
+});
+
+test('fonts saved before the redesign carry over to the closest type pairing until one is chosen', () => {
+  // Choices saved before the redesign keep their keys.
+  assert.equal(themeStorageKey(7), 'tracker:appearance:user:7');
+  assert.equal(fontStorageKey(7), 'tracker:appearance:font:user:7');
+  assert.deepEqual(Object.keys(PAIRING_FOR_FONT).sort(), FONTS.map(font => font.id).sort());
+  for (const pairing of Object.values(PAIRING_FOR_FONT)) assert.ok(isPairing(pairing));
+
+  const storage = memoryStorage();
+  assert.equal(readPairing(storage, 1), DEFAULT_PAIRING);
+  saveFont(storage, 1, 'lora');
+  saveFont(storage, 2, 'plex-mono');
+  assert.equal(readPairing(storage, 1), 'editorial');
+  assert.equal(readPairing(storage, 2), 'technical');
+  assert.equal(readPairing(storage), 'technical');
+  assert.equal(readPairing(storage, 3), 'technical');
+
+  savePairing(storage, 1, 'hyperlegible');
+  assert.equal(readPairing(storage, 1), 'hyperlegible', 'a chosen pairing wins over the font');
+  assert.equal(readPairing(storage, 2), 'technical', "the account's own font wins over the last pairing chosen in this browser");
+  assert.equal(readPairing(storage, 3), 'hyperlegible', 'the last pairing wins over the last font');
+
+  storage.setItem(pairingStorageKey(5), 'broken');
+  saveFont(storage, 5, 'nunito');
+  assert.equal(readPairing(storage, 5), 'hyperlegible');
+});
+
+test('the keys other tabs watch include every key a choice is saved under', () => {
+  const written = new Set();
+  const storage = { getItem: () => null, setItem: key => written.add(key) };
+  for (const [save, id] of [[saveTheme, 'iris'], [saveFont, 'lora'], [saveMode, 'night'], [savePairing, 'editorial'], [saveDensity, 'compact']]) {
+    assert.equal(save(storage, 1, id), true);
+  }
+  assert.deepEqual([...written].sort(), [...appearanceStorageKeys(1)].sort());
+});
+
+test('System mode follows the device, while Day and Night ignore it', () => {
+  assert.equal(resolveMode('system', false), 'day');
+  assert.equal(resolveMode('system', true), 'night');
+  assert.equal(resolveMode('unknown', true), 'night');
+  for (const dark of [false, true]) {
+    assert.equal(resolveMode('day', dark), 'day');
+    assert.equal(resolveMode('night', dark), 'night');
+  }
+});
+
+test('applying the appearance sets the attributes tokens.css reads, and keeps the scheme and font tokens', () => {
+  const values = new Map();
+  const root = { dataset: {}, style: { setProperty: (name, value) => values.set(name, value) } };
+  applyAppearance(root, { themeId: 'iris', fontId: 'lora', mode: 'system', pairingId: 'technical', density: 'compact' }, true);
+  assert.deepEqual({ ...root.dataset }, { theme: 'iris', font: 'lora', mode: 'night', pairing: 'technical', density: 'compact' });
+  assert.equal(values.get('--accent-700'), hexRgb(getTheme('iris').accent[700]).join(' '));
+  assert.equal(values.get('--app-font'), FONTS.find(font => font.id === 'lora').family);
+  assert.equal(values.size, 31);
+
+  applyAppearance(root, { themeId: 'x', fontId: 'x', mode: 'day', pairingId: 'x', density: 'x' }, true);
+  assert.deepEqual({ ...root.dataset }, { theme: DEFAULT_THEME, font: DEFAULT_FONT, mode: 'day', pairing: DEFAULT_PAIRING, density: DEFAULT_DENSITY });
 });

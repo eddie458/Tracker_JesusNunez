@@ -1,0 +1,104 @@
+/*
+ * Roles for the Timetable redesign: colour for day and night, type pairings and row density.
+ *
+ * utils/themes.js writes the chosen palette on <html> as two 11-step ramps, --accent-50 … --accent-950
+ * and --neutral-50 … --neutral-950 ("r g b" values), and sets data-mode, data-pairing and
+ * data-density from the Appearance settings. This file turns those into roles, and
+ * tailwind.config.js exposes the roles as classes such as bg-canvas, text-ink-2, border-rule and
+ * font-figures. Pages use roles rather than ramp steps, so a palette, mode or pairing change restyles
+ * every page at once. The attribute selectors also work on any element, for previews.
+ *
+ * Nothing uses these roles yet: stage 2 of the redesign moves the shared classes onto them.
+ */
+
+:root,
+[data-mode='day'] {
+  --canvas: #fff;
+  --surface: rgb(var(--neutral-50));
+  --surface-2: rgb(var(--neutral-100));
+  --ink: rgb(var(--neutral-950));
+  --ink-2: rgb(var(--neutral-700));
+  --ink-3: rgb(var(--neutral-500));
+  --rule: rgb(var(--neutral-200));
+  --rule-2: rgb(var(--neutral-300));
+  --rail: rgb(var(--neutral-950));
+  --rail-ink: #fff;
+  --rail-ink-2: rgb(var(--neutral-300));
+  --rail-rule: rgb(255 255 255 / 0.12);
+  --rail-signal: rgb(var(--accent-300));
+  --on-rail-signal: rgb(var(--neutral-950));
+  --signal: rgb(var(--accent-700));
+  --on-signal: #fff;
+  --signal-soft: rgb(var(--accent-50));
+  --signal-ink: rgb(var(--accent-700));
+  /* The signal colour on an ink surface, such as Undo in a toast. */
+  --signal-inverse: rgb(var(--accent-300));
+  --danger: #b42318;
+  --on-danger: #fff;
+  --ok: #067647;
+  --scrim: rgb(10 14 13 / 0.42);
+  --no-project: rgb(var(--neutral-400));
+}
+
+[data-mode='night'] {
+  --canvas: rgb(var(--neutral-950));
+  --surface: rgb(var(--neutral-900));
+  --surface-2: rgb(var(--neutral-800));
+  --ink: rgb(var(--neutral-50));
+  --ink-2: rgb(var(--neutral-300));
+  --ink-3: rgb(var(--neutral-400));
+  --rule: rgb(var(--neutral-800));
+  --rule-2: rgb(var(--neutral-700));
+  --rail: color-mix(in srgb, rgb(var(--neutral-950)) 55%, #000);
+  --rail-ink: rgb(var(--neutral-50));
+  --rail-ink-2: rgb(var(--neutral-400));
+  --rail-rule: rgb(255 255 255 / 0.08);
+  --rail-signal: rgb(var(--accent-300));
+  --on-rail-signal: rgb(var(--neutral-950));
+  --signal: rgb(var(--accent-300));
+  --on-signal: rgb(var(--neutral-950));
+  --signal-soft: color-mix(in srgb, rgb(var(--accent-300)) 16%, transparent);
+  --signal-ink: rgb(var(--accent-300));
+  --signal-inverse: rgb(var(--accent-700));
+  --danger: #f97066;
+  --on-danger: rgb(var(--neutral-950));
+  --ok: #47cd89;
+  --scrim: rgb(0 0 0 / 0.55);
+  --no-project: rgb(var(--neutral-600));
+}
+
+/* Text sets body copy and controls; heading sets titles; figures sets times, durations and totals. */
+:root,
+[data-pairing='timetable'] {
+  --font-text: 'Barlow', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Barlow Condensed', 'Barlow', ui-sans-serif, system-ui, sans-serif;
+  --font-figures: 'Barlow Condensed', 'Barlow', ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-pairing='hyperlegible'] {
+  --font-text: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-figures: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-pairing='editorial'] {
+  --font-text: 'Source Sans 3 Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Source Serif 4 Variable', Georgia, ui-serif, serif;
+  --font-figures: 'Source Serif 4 Variable', Georgia, ui-serif, serif;
+}
+
+[data-pairing='technical'] {
+  --font-text: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-figures: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+
+/* Row height in lists and tables. */
+:root,
+[data-density='comfortable'] {
+  --row: 52px;
+}
+
+[data-density='compact'] {
+  --row: 40px;
+}

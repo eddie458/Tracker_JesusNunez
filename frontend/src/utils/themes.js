@@ -52,28 +52,84 @@ export const THEMES = [
   },
 ];
 
+// Family names are the self-hosted ones from src/fonts.js.
 export const FONTS = [
-  { id: 'inter', name: 'Inter', family: "'Inter', ui-sans-serif, system-ui, sans-serif" },
-  { id: 'source-sans', name: 'Source Sans 3', family: "'Source Sans 3', 'Trebuchet MS', ui-sans-serif, sans-serif" },
-  { id: 'lora', name: 'Lora', family: "'Lora', Georgia, ui-serif, serif" },
+  { id: 'inter', name: 'Inter', family: "'Inter Variable', ui-sans-serif, system-ui, sans-serif" },
+  { id: 'source-sans', name: 'Source Sans 3', family: "'Source Sans 3 Variable', 'Trebuchet MS', ui-sans-serif, sans-serif" },
+  { id: 'lora', name: 'Lora', family: "'Lora Variable', Georgia, ui-serif, serif" },
   { id: 'plex-mono', name: 'IBM Plex Mono', family: "'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace" },
-  { id: 'bricolage', name: 'Bricolage Grotesque', family: "'Bricolage Grotesque', 'Trebuchet MS', ui-sans-serif, sans-serif" },
-  { id: 'dm-sans', name: 'DM Sans', family: "'DM Sans', ui-sans-serif, system-ui, sans-serif" },
-  { id: 'fraunces', name: 'Fraunces', family: "'Fraunces', Georgia, ui-serif, serif" },
-  { id: 'nunito', name: 'Nunito', family: "'Nunito', ui-rounded, 'Trebuchet MS', ui-sans-serif, sans-serif" },
-  { id: 'playfair', name: 'Playfair Display', family: "'Playfair Display', Georgia, ui-serif, serif" },
+  { id: 'bricolage', name: 'Bricolage Grotesque', family: "'Bricolage Grotesque Variable', 'Trebuchet MS', ui-sans-serif, sans-serif" },
+  { id: 'dm-sans', name: 'DM Sans', family: "'DM Sans Variable', ui-sans-serif, system-ui, sans-serif" },
+  { id: 'fraunces', name: 'Fraunces', family: "'Fraunces Variable', Georgia, ui-serif, serif" },
+  { id: 'nunito', name: 'Nunito', family: "'Nunito Variable', ui-rounded, 'Trebuchet MS', ui-sans-serif, sans-serif" },
+  { id: 'playfair', name: 'Playfair Display', family: "'Playfair Display Variable', Georgia, ui-serif, serif" },
 ];
+
+// Appearance settings of the redesign. Their roles are in src/tokens.css; until stage 2 moves the
+// shared styles onto those roles, these settings are stored and applied but change nothing visible.
+export const MODES = [
+  { id: 'system', name: 'System' },
+  { id: 'day', name: 'Day' },
+  { id: 'night', name: 'Night' },
+];
+
+export const PAIRINGS = [
+  { id: 'timetable', name: 'Timetable', fonts: 'Barlow' },
+  { id: 'hyperlegible', name: 'Hyperlegible', fonts: 'Atkinson Hyperlegible Next' },
+  { id: 'editorial', name: 'Editorial', fonts: 'Source Serif 4 and Source Sans 3' },
+  { id: 'technical', name: 'Technical', fonts: 'IBM Plex Sans and Plex Mono' },
+];
+
+export const DENSITIES = [
+  { id: 'comfortable', name: 'Comfortable' },
+  { id: 'compact', name: 'Compact' },
+];
+
+// The pairing closest to each font in the current menu, so a saved font carries over when the
+// pairings replace that menu.
+export const PAIRING_FOR_FONT = {
+  inter: 'timetable', 'dm-sans': 'timetable', bricolage: 'timetable',
+  nunito: 'hyperlegible',
+  'source-sans': 'editorial', lora: 'editorial', fraunces: 'editorial', playfair: 'editorial',
+  'plex-mono': 'technical',
+};
 
 export const DEFAULT_THEME = 'sage';
 export const DEFAULT_FONT = 'inter';
+export const DEFAULT_MODE = 'system';
+export const DEFAULT_PAIRING = 'timetable';
+export const DEFAULT_DENSITY = 'comfortable';
+export const DEFAULT_APPEARANCE = {
+  themeId: DEFAULT_THEME, fontId: DEFAULT_FONT, mode: DEFAULT_MODE, pairingId: DEFAULT_PAIRING, density: DEFAULT_DENSITY,
+};
+
+// Each setting is saved per account and as the last choice made in this browser, which applies
+// before anyone signs in.
 export const LAST_THEME_KEY = 'tracker:appearance:last';
-export const LAST_FONT_KEY = 'tracker:appearance:font:last';
 export const themeStorageKey = (userId) => userId == null ? LAST_THEME_KEY : `tracker:appearance:user:${userId}`;
-export const fontStorageKey = (userId) => userId == null ? LAST_FONT_KEY : `tracker:appearance:font:user:${userId}`;
+const storageKeys = (setting) => {
+  const last = `tracker:appearance:${setting}:last`;
+  return [last, (userId) => userId == null ? last : `tracker:appearance:${setting}:user:${userId}`];
+};
+export const [LAST_FONT_KEY, fontStorageKey] = storageKeys('font');
+export const [LAST_MODE_KEY, modeStorageKey] = storageKeys('mode');
+export const [LAST_PAIRING_KEY, pairingStorageKey] = storageKeys('pairing');
+export const [LAST_DENSITY_KEY, densityStorageKey] = storageKeys('density');
+
+// Every key that holds an Appearance choice for this account, for syncing between tabs.
+export const appearanceStorageKeys = (userId) => [
+  themeStorageKey(userId), LAST_THEME_KEY, fontStorageKey(userId), LAST_FONT_KEY, modeStorageKey(userId), LAST_MODE_KEY,
+  pairingStorageKey(userId), LAST_PAIRING_KEY, densityStorageKey(userId), LAST_DENSITY_KEY,
+];
+
 export const getTheme = (id) => THEMES.find(theme => theme.id === id) || THEMES[0];
 export const isTheme = (id) => THEMES.some(theme => theme.id === id);
 export const getFont = (id) => FONTS.find(font => font.id === id) || FONTS[0];
 export const isFont = (id) => FONTS.some(font => font.id === id);
+export const isMode = (id) => MODES.some(mode => mode.id === id);
+export const getPairing = (id) => PAIRINGS.find(pairing => pairing.id === id) || PAIRINGS[0];
+export const isPairing = (id) => PAIRINGS.some(pairing => pairing.id === id);
+export const isDensity = (id) => DENSITIES.some(density => density.id === id);
 
 function readSelection(storage, key, lastKey, isValid, fallback) {
   try {
@@ -109,6 +165,56 @@ export function saveFont(storage, userId, id) {
   return saveSelection(storage, fontStorageKey(userId), LAST_FONT_KEY, isFont, id);
 }
 
+export function readMode(storage, userId) {
+  return readSelection(storage, modeStorageKey(userId), LAST_MODE_KEY, isMode, DEFAULT_MODE);
+}
+
+export function saveMode(storage, userId, id) {
+  return saveSelection(storage, modeStorageKey(userId), LAST_MODE_KEY, isMode, id);
+}
+
+// Until a pairing is chosen, it follows the font chosen from the current menu: the account's own
+// choices first, then the last ones made in this browser.
+export function readPairing(storage, userId) {
+  try {
+    for (const [pairingKey, fontKey] of [[pairingStorageKey(userId), fontStorageKey(userId)], [LAST_PAIRING_KEY, LAST_FONT_KEY]]) {
+      const pairing = storage.getItem(pairingKey);
+      if (isPairing(pairing)) return pairing;
+      const font = storage.getItem(fontKey);
+      if (isFont(font)) return PAIRING_FOR_FONT[font];
+    }
+  } catch { /* Storage may be unavailable. */ }
+  return DEFAULT_PAIRING;
+}
+
+export function savePairing(storage, userId, id) {
+  return saveSelection(storage, pairingStorageKey(userId), LAST_PAIRING_KEY, isPairing, id);
+}
+
+export function readDensity(storage, userId) {
+  return readSelection(storage, densityStorageKey(userId), LAST_DENSITY_KEY, isDensity, DEFAULT_DENSITY);
+}
+
+export function saveDensity(storage, userId, id) {
+  return saveSelection(storage, densityStorageKey(userId), LAST_DENSITY_KEY, isDensity, id);
+}
+
+export function readAppearance(storage, userId) {
+  return {
+    themeId: readTheme(storage, userId),
+    fontId: readFont(storage, userId),
+    mode: readMode(storage, userId),
+    pairingId: readPairing(storage, userId),
+    density: readDensity(storage, userId),
+  };
+}
+
+// The mode to draw. System, the default, follows the device between day and night.
+export function resolveMode(mode, prefersDark) {
+  if (mode === 'day' || mode === 'night') return mode;
+  return prefersDark ? 'night' : 'day';
+}
+
 export function hexRgb(hex) {
   return [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16));
 }
@@ -136,4 +242,13 @@ export function applyFont(element, id) {
   const font = getFont(id);
   element.dataset.font = font.id;
   element.style.setProperty('--app-font', font.family);
+}
+
+// tokens.css picks the colour, type and row roles from these attributes.
+export function applyAppearance(element, appearance, prefersDark) {
+  applyTheme(element, appearance.themeId);
+  applyFont(element, appearance.fontId);
+  element.dataset.mode = resolveMode(appearance.mode, prefersDark);
+  element.dataset.pairing = getPairing(appearance.pairingId).id;
+  element.dataset.density = isDensity(appearance.density) ? appearance.density : DEFAULT_DENSITY;
 }

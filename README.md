@@ -123,6 +123,24 @@ Build for production:
 npm run build      # outputs frontend/dist
 ```
 
+To work on the interface without PHP or a database, run it against the mock API
+in `frontend/mock/api.js`. It serves fictional sample data and saves no changes.
+Sign in with any password as `alex.rivera@example.com` (admin),
+`marta.okafor@example.com` (employee) or `sam.chen@example.com` (viewer).
+
+```bash
+npm run dev:mock   # http://localhost:5173, /api answered by frontend/mock/api.js
+```
+
+Screenshot tests open every page against the mock API, on port 5179 in your
+installed Google Chrome, and compare each one with the saved screenshots in
+`frontend/e2e/__screenshots__`:
+
+```bash
+npm run test:visual          # compare every page with the saved screenshots
+npm run test:visual:update   # save new screenshots after an intended visual change
+```
+
 ## Appearance
 
 Open **Appearance** in the sidebar or on the sign-in page. On mobile, open the
@@ -217,6 +235,7 @@ Verification (backend tests use an isolated in-memory SQLite database):
 ```bash
 cd frontend
 npm test
+npm run test:visual
 npm run build
 cd ..
 php api/tests/task_import.php
