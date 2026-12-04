@@ -25,6 +25,12 @@ class AgentController {
         Response::json($result, $result['replayed'] ? 200 : 201);
     }
 
+    public function updateTask(Request $req): void {
+        $result = IntegrationToken::using($req->header('Authorization'),
+            fn($token) => AgentOperations::updateTask($token, $req->params['task_id'], get_object_vars($req->jsonObject())));
+        Response::json($result);
+    }
+
     public function createNote(Request $req): void {
         $result = IntegrationToken::using($req->header('Authorization'),
             fn($token) => AgentOperations::createNote($token, get_object_vars($req->jsonObject())));

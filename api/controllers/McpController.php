@@ -5,13 +5,14 @@ declare(strict_types=1);
 class McpController {
     private const CURRENT = '2026-07-28';
     private const VERSIONS = [self::CURRENT, '2025-11-25', '2025-06-18', '2025-03-26'];
-    private const SERVER = ['name' => 'time-tracker', 'title' => 'Time Tracker', 'version' => '1.0.0'];
+    private const SERVER = ['name' => 'time-tracker', 'title' => 'Time Tracker', 'version' => '1.1.0'];
     private const TOOLS = [
         'list_projects' => ['projects:read', '/api/v1/projects', 'get', null, 'listProjects'],
         'list_notes' => ['notes:read', '/api/v1/notes', 'get', 'ListNotes', 'listNotes'],
         'list_tasks' => ['tasks:read', '/api/v1/tasks', 'get', 'ListTasks', 'listTasks'],
         'create_note' => ['notes:create', '/api/v1/notes', 'post', 'NewNote', 'createNote'],
         'create_task' => ['tasks:create', '/api/v1/tasks', 'post', 'NewTask', 'createTask'],
+        'update_task' => ['tasks:update', '/api/v1/tasks/{task_id}', 'patch', 'TaskChanges', 'updateTask'],
     ];
 
     public function unsupported(Request $req): void {
@@ -96,11 +97,21 @@ class McpController {
         $tools = [];
         foreach (self::TOOLS as $name => [$scope, $path, $method, $schema]) {
             if (!in_array($scope, $token['scopes'], true)) continue;
+            $operation = $spec->paths->{$path}->{$method};
+            $input = $schema === null ? (object) ['type' => 'object', 'additionalProperties' => false] : clone $spec->components->schemas->{$schema};
+            // A REST path parameter, such as the task to edit, is one more argument for MCP.
+            foreach ($operation->parameters ?? [] as $parameter) {
+                if ($parameter->in !== 'path') continue;
+                $argument = get_object_vars($parameter->schema) + ['description' => $parameter->description];
+                $input->properties = (object) ([$parameter->name => $argument] + get_object_vars($input->properties));
+                $input->required = [$parameter->name, ...($input->required ?? [])];
+            }
             $tools[] = [
                 'name' => $name,
-                'description' => $spec->paths->{$path}->{$method}->description,
-                'inputSchema' => $schema === null ? ['type' => 'object', 'additionalProperties' => false] : $spec->components->schemas->{$schema},
-                'annotations' => ['readOnlyHint' => $method === 'get', 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+                'description' => $operation->description,
+                'inputSchema' => $input,
+                // An edit overwrites saved values; every write replays safely with its request_id.
+                'annotations' => ['readOnlyHint' => $method === 'get', 'destructiveHint' => $method === 'patch', 'idempotentHint' => true, 'openWorldHint' => false],
             ];
         }
         return $tools;
@@ -110,6 +121,11 @@ class McpController {
         if ($name === 'list_projects') {
             v_allowed_fields($arguments, []);
             return AgentOperations::listProjects($token);
+        }
+        if ($name === 'update_task') {
+            $taskId = $arguments['task_id'] ?? null;
+            unset($arguments['task_id']);
+            return AgentOperations::updateTask($token, $taskId, $arguments);
         }
         return call_user_func([AgentOperations::class, self::TOOLS[$name][4]], $token, $arguments);
     }

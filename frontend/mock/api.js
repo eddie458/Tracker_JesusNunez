@@ -121,7 +121,7 @@ export function createFixtures(today) {
 
   const tokens = [
     { id: 3, label: 'Claude Code', scopes: ['notes:create', 'notes:read', 'tasks:read'], projects_restricted: false, projects: [], created_at: timestamp(addDays(today, -20), '10:00:00'), expires_at: timestamp(addDays(today, 70), '10:00:00'), last_used_at: timestamp(today, '09:12:00'), revoked_at: null, status: 'active' },
-    { id: 2, label: 'Codex CLI', scopes: ['tasks:create', 'projects:read'], projects_restricted: true, projects: [{ id: 1, name: 'Client portal', is_archived: false }, { id: 3, name: 'Data pipeline', is_archived: false }], created_at: timestamp(addDays(today, -40), '10:00:00'), expires_at: timestamp(addDays(today, 50), '10:00:00'), last_used_at: timestamp(addDays(today, -1), '16:45:00'), revoked_at: null, status: 'active' },
+    { id: 2, label: 'Codex CLI', scopes: ['tasks:create', 'tasks:update', 'projects:read'], projects_restricted: true, projects: [{ id: 1, name: 'Client portal', is_archived: false }, { id: 3, name: 'Data pipeline', is_archived: false }], created_at: timestamp(addDays(today, -40), '10:00:00'), expires_at: timestamp(addDays(today, 50), '10:00:00'), last_used_at: timestamp(addDays(today, -1), '16:45:00'), revoked_at: null, status: 'active' },
     { id: 1, label: 'Old GPT action', scopes: ['notes:create'], projects_restricted: false, projects: [], created_at: timestamp(addDays(today, -90), '10:00:00'), expires_at: timestamp(addDays(today, -60), '10:00:00'), last_used_at: null, revoked_at: timestamp(addDays(today, -61), '10:00:00'), status: 'revoked' },
   ];
 

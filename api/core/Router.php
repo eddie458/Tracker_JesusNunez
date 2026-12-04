@@ -9,6 +9,7 @@ class Router {
     public function get(string $p, array $h): void    { $this->add('GET', $p, $h); }
     public function post(string $p, array $h): void   { $this->add('POST', $p, $h); }
     public function put(string $p, array $h): void     { $this->add('PUT', $p, $h); }
+    public function patch(string $p, array $h): void   { $this->add('PATCH', $p, $h); }
     public function del(string $p, array $h): void     { $this->add('DELETE', $p, $h); }
 
     private function add(string $method, string $pattern, array $handler): void {

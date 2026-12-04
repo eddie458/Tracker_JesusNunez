@@ -374,8 +374,8 @@ php api/tests/task_import.php
 ## AI integrations and Notes
 
 Open **Account → Integrations**, choose **New token** and name the client. Choose
-**Read notes**, **Save notes**, **Read tasks**, **Log tasks**, or **List projects**
-as needed. Set the token’s lifetime and project access, then copy the secret
+**Read notes**, **Save notes**, **Read tasks**, **Log tasks**, **Edit tasks**, or
+**List projects** as needed. Set the token’s lifetime and project access, then copy the secret
 from the panel into the client’s credential settings; it is shown only once.
 Each token shows its status, permissions and projects, when it expires and when
 it was last used, and **Revoke** ends its access. Tokens act on behalf of the
@@ -389,7 +389,8 @@ sits beside the note you're reading, or before it on phones; search it, or
 show only the notes from one source, such as **Manual** or a client. **Copy**
 puts a note's text on the clipboard. For
 confirmed hours, the client can log a time entry on **Tasks**, including its
-own notes. Tasks count toward dashboard and report totals.
+own notes, and correct an entry later. Tasks count toward dashboard and report
+totals.
 
 For an existing database, apply [migration 003](api/migrations/003_agent_integrations.sql)
 to add integrations, then [migration 004](api/migrations/004_manual_work_notes.sql)
@@ -409,6 +410,7 @@ Send `Authorization: Bearer <token>` with agent requests over HTTPS in productio
 | `POST /api/v1/notes` | Save a dated note |
 | `GET /api/v1/tasks` | Read existing time entries and their notes |
 | `POST /api/v1/tasks` | Log a timed task |
+| `PATCH /api/v1/tasks/{task_id}` | Change an existing task |
 | `POST /api/mcp` | Discover and call authorized tools through Streamable HTTP |
 
 A token with **Read notes** (`notes:read`) can use `GET /api/v1/notes` or the
@@ -443,10 +445,32 @@ curl --fail-with-body https://tracker.jesusnunez.top/api/v1/notes \
   --data '{"request_id":"summary-2026-11-24-01","date":"2026-11-24","title":"Import review","body":"Checked the import and documented the results."}'
 ```
 
-Use the same `request_id` and payload when retrying. A new write returns HTTP
-201 with the saved `id`. A replay returns HTTP 200 with the same `id` and
-`replayed: true`. Reusing the ID with different content returns HTTP 409.
-Tokens can complete up to 60 requests per minute.
+A token with **Edit tasks** (`tasks:update`) can change a task with
+`PATCH /api/v1/tasks/{task_id}` or the MCP `update_task` tool, which takes
+`task_id` as an argument. Send a new `request_id` and only the fields to
+change: `name`, `date`, `start_time`, `end_time`, `project_id`, or `notes`. The
+others keep their saved values. A new date keeps the task's times and new times
+keep its date; an end time at or before the start still means the next day.
+`"project_id": null` removes the project and `"notes": null` clears the notes.
+A token can edit the tasks **Read tasks** would list for it, and can move a task
+only to an active project it could log time on. A token limited to selected
+projects keeps the task in one of them. The reply contains the task as saved.
+Editing is a separate permission, so tokens without **Edit tasks**, including
+those made before it existed, can't change tasks.
+
+```sh
+curl --fail-with-body -X PATCH https://tracker.jesusnunez.top/api/v1/tasks/42 \
+  -H "Authorization: Bearer $TRACKER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"request_id":"edit-2026-12-04-01","end_time":"17:30","notes":"Finished the import review."}'
+```
+
+Use the same `request_id` and payload when retrying any write. A new note or
+task returns HTTP 201 with the saved `id`, and an edit returns HTTP 200. A
+replay returns HTTP 200 with the same `id` and `replayed: true` and saves
+nothing again, so a retried edit never overwrites later changes. Reusing the ID
+with different content returns HTTP 409. Tokens can complete up to 60 requests
+per minute.
 
 - **Codex** can call REST directly or add the MCP URL with a token environment
   variable. `codex mcp add tracker --url https://tracker.jesusnunez.top/api/mcp --bearer-token-env-var TRACKER_TOKEN`
@@ -462,8 +486,8 @@ Tokens can complete up to 60 requests per minute.
   [GPT Actions setup](https://developers.openai.com/api/docs/actions/getting-started)
 
 Run `php api/tests/integrations.php` to verify token ownership, note and task
-reads, project access, revocation, and write retries using a disposable SQLite
-database.
+reads, task edits, project access, revocation, and write retries using a
+disposable SQLite database.
 
 ## Task evidence attachments
 

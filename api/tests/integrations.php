@@ -204,3 +204,133 @@ check($readTasks($projectTaskReader) === ['tasks' => [], 'next_cursor' => null],
     'deleting a token’s final selected project keeps its task reads restricted');
 IntegrationToken::revoke(1, $taskReader['id']);
 expectStatus(401, fn() => $readTasks($taskReader), 'revoked tokens cannot read tasks');
+
+// Task edits change only the fields sent, on tasks the token could list.
+$pdo->exec('INSERT INTO projects (id, name, created_by, is_archived) VALUES
+    (6, "Edit target", 1, 0), (7, "Second target", 1, 0), (8, "Archived target", 1, 1), (9, "Soon deleted", 1, 0)');
+$editor = IntegrationToken::issue(1, 'Task Editor', ['tasks:update'], null, 30);
+$projectEditor = IntegrationToken::issue(1, 'Project Task Editor', ['tasks:update'], [6, 7], 30);
+$editTask = fn(array $credential, $id, array $body) => IntegrationToken::using('Bearer ' . $credential['secret'],
+    fn($token) => AgentOperations::updateTask($token, $id, $body));
+$saved = fn(int $id) => Database::one('SELECT name, project_id, start_datetime, end_datetime, duration_minutes, notes FROM tasks WHERE id = ?', [$id]);
+$days = fn(int $id) => Database::all('SELECT work_date, minutes, project_id FROM task_day_hours WHERE task_id = ? ORDER BY work_date', [$id]);
+
+check(strlen(implode(',', IntegrationToken::SCOPES)) <= 80, 'a token with every permission fits the scopes column');
+$spec = json_decode(file_get_contents(__DIR__ . '/../config/agent-openapi.json'), false, 32, JSON_THROW_ON_ERROR);
+$accepted = AgentOperations::TASK_FIELDS;
+sort($accepted);
+foreach (['NewTask', 'TaskChanges'] as $schema) {
+    $published = array_keys(get_object_vars($spec->components->schemas->{$schema}->properties));
+    sort($published);
+    check($published === $accepted, "the published $schema schema lists exactly the fields the API accepts");
+}
+
+$editId = Task::create(1, 6, 'Draft name', '2026-11-26 09:00:00', '2026-11-26 10:00:00', 60, 'Keep these notes');
+expectStatus(403, fn() => $editTask($taskWriter, $editId, ['request_id' => 'no-scope-001', 'name' => 'Renamed']),
+    'logging tasks does not grant editing them');
+expectStatus(403, fn() => IntegrationToken::using('Bearer ' . $editor['secret'],
+    fn($token) => AgentOperations::createTask($token, $task)), 'editing tasks does not grant logging new ones');
+
+$renamed = $editTask($editor, (string) $editId, ['request_id' => 'edit-name-001', 'name' => '  Final name  ']);
+check($renamed === ['id' => $editId, 'replayed' => false, 'task' => [
+        'id' => $editId, 'name' => 'Final name', 'project_id' => 6, 'project_name' => 'Edit target',
+        'start_datetime' => '2026-11-26 09:00:00', 'end_datetime' => '2026-11-26 10:00:00',
+        'duration_minutes' => 60, 'notes' => 'Keep these notes']],
+    'a rename keeps the other fields and returns the task as saved');
+
+$overnight = $editTask($editor, $editId, ['request_id' => 'edit-time-001', 'start_time' => '23:00', 'end_time' => '01:30']);
+check([$overnight['task']['start_datetime'], $overnight['task']['end_datetime'], $overnight['task']['duration_minutes']]
+        === ['2026-11-26 23:00:00', '2026-11-27 01:30:00', 150]
+    && $days($editId) === [['work_date' => '2026-11-26', 'minutes' => 60, 'project_id' => 6],
+        ['work_date' => '2026-11-27', 'minutes' => 90, 'project_id' => 6]],
+    'new times keep the date, an earlier end means the next day, and daily hours follow');
+$moved = $editTask($editor, $editId, ['request_id' => 'edit-date-001', 'date' => '2026-11-28']);
+check([$moved['task']['start_datetime'], $moved['task']['end_datetime']] === ['2026-11-28 23:00:00', '2026-11-29 01:30:00']
+    && array_column($days($editId), 'work_date') === ['2026-11-28', '2026-11-29'], 'a new date keeps the task’s times');
+
+$reassigned = $editTask($editor, $editId, ['request_id' => 'edit-project-001', 'project_id' => 7, 'notes' => null]);
+check($reassigned['task']['project_name'] === 'Second target' && $reassigned['task']['notes'] === null
+    && array_unique(array_column($days($editId), 'project_id')) === [7],
+    'an edit can move a task with its daily hours and clear its notes');
+check($editTask($editor, $editId, ['request_id' => 'edit-unassign-001', 'project_id' => null])['task']['project_id'] === null,
+    'a token for any project can remove a task’s project');
+expectStatus(404, fn() => $editTask($projectEditor, $editId, ['request_id' => 'hidden-edit-001', 'name' => 'Hidden']),
+    'a project-limited token cannot edit tasks outside its projects');
+
+$editTask($editor, $editId, ['request_id' => 'edit-assign-001', 'project_id' => 6]);
+expectStatus(403, fn() => $editTask($projectEditor, $editId, ['request_id' => 'limited-none-001', 'project_id' => null]),
+    'a project-limited token keeps the task in one of its projects');
+expectStatus(403, fn() => $editTask($projectEditor, $editId, ['request_id' => 'limited-other-001', 'project_id' => 5]),
+    'a project-limited token cannot move a task to a project outside its list');
+check($editTask($projectEditor, $editId, ['request_id' => 'limited-move-001', 'project_id' => 7])['task']['project_id'] === 7,
+    'a project-limited token can move a task between its projects');
+expectStatus(403, fn() => $editTask($editor, $editId, ['request_id' => 'to-archived-001', 'project_id' => 8]),
+    'a task cannot be moved into an archived project');
+expectStatus(403, fn() => $editTask($editor, $editId, ['request_id' => 'to-foreign-001', 'project_id' => 3]),
+    'a task cannot be moved into another account’s project');
+$archivedTaskId = Task::create(1, 8, 'Archived work', '2026-11-20 08:00:00', '2026-11-20 09:00:00', 60, null);
+check($editTask($editor, $archivedTaskId, ['request_id' => 'archived-edit-001', 'name' => 'Archived work, renamed', 'project_id' => 8])['task']['project_id'] === 8,
+    'a task already in an archived project can still be edited there');
+
+$foreignTaskId = Task::create(2, 3, 'Another account’s task', '2026-11-20 08:00:00', '2026-11-20 09:00:00', 60, null);
+$assignedTaskId = Task::create(1, 3, 'Task in another account’s project', '2026-11-20 08:00:00', '2026-11-20 09:00:00', 60, null);
+foreach ([[$foreignTaskId, 'another account’s task'], [$assignedTaskId, 'a task in another account’s project'], [999999, 'a missing task']] as [$id, $what]) {
+    expectStatus(404, fn() => $editTask($editor, $id, ['request_id' => "hidden-$id-01", 'name' => 'Taken']), "$what cannot be edited");
+}
+check($saved($foreignTaskId)['name'] === 'Another account’s task' && $saved($assignedTaskId)['name'] === 'Task in another account’s project',
+    'tasks a token cannot list stay unchanged');
+
+$retryBody = ['request_id' => 'edit-retry-001', 'name' => 'Retried name', 'end_time' => '02:00'];
+$first = $editTask($editor, $editId, $retryBody);
+Task::update($editId, 1, 7, 'Changed in the app', $first['task']['start_datetime'], $first['task']['end_datetime'],
+    $first['task']['duration_minutes'], null);
+$retried = $editTask($editor, $editId, array_reverse($retryBody, true));
+check(!$first['replayed'] && $first['task']['duration_minutes'] === 180 && $retried['replayed']
+    && $retried['task']['name'] === 'Changed in the app', 'a retry reports the earlier edit without applying it over later changes');
+expectStatus(409, fn() => $editTask($editor, $editId, array_replace($retryBody, ['name' => 'Different'])),
+    'an edit’s request ID cannot be reused for other changes');
+expectStatus(409, fn() => $editTask($editor, $archivedTaskId, $retryBody), 'an edit’s request ID cannot be reused for another task');
+$logger = IntegrationToken::issue(1, 'Log And Edit', ['tasks:create', 'tasks:update'], null, 30);
+$logged = IntegrationToken::using('Bearer ' . $logger['secret'],
+    fn($token) => AgentOperations::createTask($token, array_replace($task, ['request_id' => 'shared-id-001'])));
+expectStatus(409, fn() => $editTask($logger, $logged['id'], ['request_id' => 'shared-id-001', 'name' => 'Overnight work']),
+    'a request ID used to log a task cannot be reused to edit it');
+
+foreach ([
+    [['request_id' => 'empty-edit-001'], 'an edit changes at least one field'],
+    [['name' => 'No request ID'], 'an edit needs a request ID'],
+    [['request_id' => 'bad-name-001', 'name' => ' '], 'a task name cannot be emptied'],
+    [['request_id' => 'bad-time-001', 'end_time' => '24:00'], 'edited times are checked'],
+    [['request_id' => 'bad-date-001', 'date' => '2026-02-30'], 'edited dates are checked'],
+    [['request_id' => 'bad-owner-001', 'user_id' => 2, 'name' => 'Moved'], 'an edit cannot choose another account'],
+] as [$body, $description]) {
+    expectStatus(422, fn() => $editTask($editor, $editId, $body), $description);
+}
+$rejected = 0;
+foreach ([0, -3, '12abc', '007', 1.5, null] as $badId) {
+    try {
+        $editTask($editor, $badId, ['request_id' => 'bad-id-0001', 'name' => 'Never saved']);
+    } catch (ApiException $e) {
+        $rejected += (int) ($e->status === 422);
+    }
+}
+check($rejected === 6, 'task IDs must be positive whole numbers');
+
+$pdo->exec("CREATE TRIGGER fail_edit_audit BEFORE INSERT ON integration_writes
+    WHEN NEW.request_id = 'rollback-edit-001' BEGIN SELECT RAISE(ABORT, 'Fixture audit failure'); END;");
+$before = [$saved($editId), $days($editId)];
+$failed = false;
+try {
+    $editTask($editor, $editId, ['request_id' => 'rollback-edit-001', 'date' => '2026-12-01', 'name' => 'Never saved']);
+} catch (PDOException $e) {
+    $failed = true;
+}
+check($failed && [$saved($editId), $days($editId)] === $before, 'an audit failure rolls back the edit and its daily hours');
+
+$singleProject = IntegrationToken::issue(1, 'Single Project Editor', ['tasks:update'], [9], 30);
+$unassignedTaskId = Task::create(1, 9, 'Soon unassigned', '2026-11-20 08:00:00', '2026-11-20 09:00:00', 60, null);
+$pdo->exec('DELETE FROM projects WHERE id = 9');
+expectStatus(404, fn() => $editTask($singleProject, $unassignedTaskId, ['request_id' => 'gone-edit-001', 'name' => 'Edited']),
+    'a token with no remaining projects cannot edit unassigned tasks');
+IntegrationToken::revoke(1, $editor['id']);
+expectStatus(401, fn() => $editTask($editor, $editId, $retryBody), 'revoked tokens cannot edit tasks');

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Time Tracker Agent API",
-    "version": "1.0.0",
-    "description": "Read or save work notes and confirmed time entries for the account that issued your integration token."
+    "version": "1.1.0",
+    "description": "Read or save work notes, and read, log or edit confirmed time entries, for the account that issued your integration token."
   },
   "servers": [{ "url": "https://tracker.jesusnunez.top" }],
   "security": [{ "integrationToken": [] }],
@@ -123,20 +123,7 @@
                     "tasks": {
                       "type": "array",
                       "maxItems": 25,
-                      "items": {
-                        "type": "object",
-                        "required": ["id", "name", "project_id", "project_name", "start_datetime", "end_datetime", "duration_minutes", "notes"],
-                        "properties": {
-                          "id": { "type": "integer" },
-                          "name": { "type": "string" },
-                          "project_id": { "type": ["integer", "null"] },
-                          "project_name": { "type": ["string", "null"] },
-                          "start_datetime": { "type": "string", "description": "Start in local wall time, YYYY-MM-DD HH:MM:SS." },
-                          "end_datetime": { "type": "string", "description": "End in local wall time, YYYY-MM-DD HH:MM:SS." },
-                          "duration_minutes": { "type": "integer" },
-                          "notes": { "type": ["string", "null"] }
-                        }
-                      }
+                      "items": { "$ref": "#/components/schemas/Task" }
                     },
                     "next_cursor": { "type": ["integer", "null"], "description": "Pass this as before for older tasks. A null value marks the last page." }
                   }
@@ -158,6 +145,30 @@
         "responses": {
           "201": { "$ref": "#/components/responses/Saved" },
           "200": { "$ref": "#/components/responses/Saved" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}": {
+      "patch": {
+        "operationId": "update_task",
+        "description": "Change a recorded task's name, date, start or end time, project, or notes. Send only the fields to change; the others keep their saved values. Changing the date or times changes tracked hours, so use times confirmed by the user. Find task IDs with list_tasks. Requires tasks:update.",
+        "x-openai-isConsequential": true,
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "description": "ID of the task to change, from list_tasks or create_task.",
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskChanges" } } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Updated" },
           "default": { "$ref": "#/components/responses/Error" }
         }
       }
@@ -205,6 +216,35 @@
           "project_id": { "type": "integer", "minimum": 1, "description": "Project ID. Required for a project-restricted token." },
           "notes": { "type": "string", "maxLength": 5000 }
         }
+      },
+      "TaskChanges": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["request_id"],
+        "description": "Send request_id and at least one field to change.",
+        "properties": {
+          "request_id": { "type": "string", "pattern": "^[a-zA-Z0-9._-]{8,100}$", "description": "Generate a new ID (for example a UUID) for each write and reuse it with the same payload on retries." },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "date": { "type": "string", "format": "date", "description": "New start date in YYYY-MM-DD format. The task keeps its start and end times unless you send them too." },
+          "start_time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "New start time in the user's local wall time, in 24-hour HH:MM format." },
+          "end_time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "New end time in 24-hour HH:MM. An end time at or before the start is interpreted as the following day." },
+          "project_id": { "type": ["integer", "null"], "minimum": 1, "description": "Move the task to this project, or pass null to remove its project. A project-restricted token must keep the task in one of its projects." },
+          "notes": { "type": ["string", "null"], "maxLength": 5000, "description": "Replaces the task's notes. Pass null or an empty string to clear them." }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "required": ["id", "name", "project_id", "project_name", "start_datetime", "end_datetime", "duration_minutes", "notes"],
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "project_id": { "type": ["integer", "null"] },
+          "project_name": { "type": ["string", "null"] },
+          "start_datetime": { "type": "string", "description": "Start in local wall time, YYYY-MM-DD HH:MM:SS." },
+          "end_datetime": { "type": "string", "description": "End in local wall time, YYYY-MM-DD HH:MM:SS." },
+          "duration_minutes": { "type": "integer" },
+          "notes": { "type": ["string", "null"] }
+        }
       }
     },
     "responses": {
@@ -216,6 +256,22 @@
               "type": "object",
               "required": ["id", "replayed"],
               "properties": { "id": { "type": "integer" }, "replayed": { "type": "boolean" } }
+            }
+          }
+        }
+      },
+      "Updated": {
+        "description": "The task as it is now. replayed is true when an earlier successful request with this ID made the change.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": ["id", "replayed", "task"],
+              "properties": {
+                "id": { "type": "integer" },
+                "replayed": { "type": "boolean" },
+                "task": { "$ref": "#/components/schemas/Task" }
+              }
             }
           }
         }

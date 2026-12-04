@@ -66,17 +66,46 @@ function v_color($value): string {
     return $v;
 }
 
+function v_task_notes($value): ?string {
+    return ($value === null || $value === '') ? null : v_string($value, 'notes', 1, 5000);
+}
+
 function v_task_entry(array $body): array {
     $name = v_string($body['name'] ?? null, 'name', 1, 200);
     $date = v_date($body['date'] ?? null, 'date');
     $start = v_time($body['start_time'] ?? null, 'start_time');
     $end = v_time($body['end_time'] ?? null, 'end_time');
-    $notes = $body['notes'] ?? null;
-    $notes = ($notes === null || $notes === '') ? null : v_string($notes, 'notes', 1, 5000);
+    $notes = v_task_notes($body['notes'] ?? null);
 
     $times = Task::buildDatetimes($date, $start, $end);
     if ($times['minutes'] <= 0) throw new ApiException('Task duration must be greater than zero', 422);
     return $times + ['name' => $name, 'notes' => $notes];
+}
+
+// The fields a task edit sends, checked as for a new task, in a fixed order. Fields left out
+// keep their saved values; a null project_id removes the project and null notes clear them.
+function v_task_changes(array $body): array {
+    $checks = [
+        'name' => fn($value) => v_string($value, 'name', 1, 200),
+        'date' => fn($value) => v_date($value, 'date'),
+        'start_time' => fn($value) => v_time($value, 'start_time'),
+        'end_time' => fn($value) => v_time($value, 'end_time'),
+        'project_id' => 'v_optional_project_id',
+        'notes' => 'v_task_notes',
+    ];
+    $changes = [];
+    foreach ($checks as $field => $check) {
+        if (array_key_exists($field, $body)) $changes[$field] = $check($body[$field]);
+    }
+    if (!$changes) throw new ApiException('Send at least one field to change', 422);
+    return $changes;
+}
+
+// A record ID from a JSON number or, for a URL path, its digits.
+function v_record_id($value, string $field): int {
+    if (is_string($value) && preg_match('/^[1-9]\d{0,17}$/D', $value)) $value = (int) $value;
+    if (!is_int($value) || $value < 1) throw new ApiException("$field must be a positive integer", 422);
+    return $value;
 }
 
 function v_work_note(array $body): array {

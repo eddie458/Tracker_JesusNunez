@@ -273,12 +273,13 @@ test('new token panel', async ({ page, baseURL }) => {
   const panel = page.getByRole('dialog', { name: 'New token' });
   await panel.getByRole('textbox', { name: 'Name' }).fill('Claude Work');
   await panel.getByRole('checkbox', { name: 'Read tasks' }).check();
+  await panel.getByRole('checkbox', { name: 'Edit tasks' }).check();
   await expect(page).toHaveScreenshot('panel-token.png');
   const [request] = await Promise.all([
     page.waitForRequest(request => request.url().endsWith('/api/integrations/tokens') && request.method() === 'POST'),
     panel.getByRole('button', { name: 'Create token' }).click(),
   ]);
-  expect(request.postDataJSON()).toEqual({ label: 'Claude Work', scopes: ['notes:create', 'tasks:read'], expires_in_days: 30, project_ids: null });
+  expect(request.postDataJSON()).toEqual({ label: 'Claude Work', scopes: ['notes:create', 'tasks:read', 'tasks:update'], expires_in_days: 30, project_ids: null });
   const created = page.getByRole('dialog', { name: 'Token created' });
   await expect(created.getByRole('textbox', { name: 'Secret' })).toBeFocused();
   await expect(created.getByRole('textbox', { name: 'Secret' })).toHaveValue('ttk_sample_0f3a9c2e7b5d41e8a6c0');

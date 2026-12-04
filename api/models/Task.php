@@ -4,6 +4,10 @@ declare(strict_types=1);
 class Task {
     private const PAGE_SIZE = 25;
 
+    // What integrations see of a task.
+    private const OWNER_FIELDS = 't.id, t.name, t.project_id, p.name AS project_name,
+        t.start_datetime, t.end_datetime, t.duration_minutes, t.notes';
+
     // Build start/end DATETIME from a date + start time + end time.
     // If end <= start, the task is treated as ending the next day.
     public static function buildDatetimes(string $date, string $startTime, string $endTime): array {
@@ -73,30 +77,45 @@ class Task {
     public static function pageForOwner(int $userId, ?int $before, ?array $projectIds): array {
         if ($projectIds === []) return ['tasks' => [], 'next_cursor' => null];
 
-        // Administrators can assign tasks to projects owned by another account.
-        $where = ['t.user_id = ?', '(t.project_id IS NULL OR p.created_by = t.user_id)'];
-        $params = [$userId];
+        [$where, $params] = self::ownerScope($userId, $projectIds);
         if ($before !== null) {
             $where[] = 't.id < ?';
             $params[] = $before;
-        }
-        if ($projectIds !== null) {
-            $placeholders = implode(', ', array_fill(0, count($projectIds), '?'));
-            $where[] = "t.project_id IN ($placeholders)";
-            $params = array_merge($params, $projectIds);
         }
 
         $conditions = implode(' AND ', $where);
         $limit = self::PAGE_SIZE + 1;
         $tasks = Database::all(
-            "SELECT t.id, t.name, t.project_id, p.name AS project_name,
-                    t.start_datetime, t.end_datetime, t.duration_minutes, t.notes
-               FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
+            'SELECT ' . self::OWNER_FIELDS . " FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
               WHERE $conditions ORDER BY t.id DESC LIMIT $limit", $params
         );
         $hasMore = count($tasks) > self::PAGE_SIZE;
         $tasks = array_slice($tasks, 0, self::PAGE_SIZE);
         return ['tasks' => $tasks, 'next_cursor' => $hasMore ? (int) end($tasks)['id'] : null];
+    }
+
+    // One task, if pageForOwner could list it. Lock it to edit it: the row stays as read until commit.
+    public static function findForOwner(int $id, int $userId, ?array $projectIds, bool $lock = false): ?array {
+        if ($projectIds === []) return null;
+        [$where, $params] = self::ownerScope($userId, $projectIds);
+        $suffix = $lock && db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        return Database::one(
+            'SELECT ' . self::OWNER_FIELDS . ' FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
+              WHERE t.id = ? AND ' . implode(' AND ', $where) . $suffix, array_merge([$id], $params)
+        );
+    }
+
+    // An account's own tasks, in its own projects or none, and in $projectIds when given (not empty).
+    // Administrators can assign tasks to projects owned by another account; those stay out.
+    private static function ownerScope(int $userId, ?array $projectIds): array {
+        $where = ['t.user_id = ?', '(t.project_id IS NULL OR p.created_by = t.user_id)'];
+        $params = [$userId];
+        if ($projectIds !== null) {
+            $placeholders = implode(', ', array_fill(0, count($projectIds), '?'));
+            $where[] = "t.project_id IN ($placeholders)";
+            $params = array_merge($params, $projectIds);
+        }
+        return [$where, $params];
     }
 
     // Create task + regenerate its per-day rows, atomically.

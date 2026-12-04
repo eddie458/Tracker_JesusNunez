@@ -94,6 +94,7 @@ $router->get('/api/v1/projects', [AgentController::class, 'projects']);
 $router->get('/api/v1/notes', [AgentController::class, 'notes']);
 $router->get('/api/v1/tasks', [AgentController::class, 'tasks']);
 $router->post('/api/v1/tasks', [AgentController::class, 'createTask']);
+$router->patch('/api/v1/tasks/{task_id}', [AgentController::class, 'updateTask']);
 $router->post('/api/v1/notes', [AgentController::class, 'createNote']);
 $router->post('/api/mcp', [McpController::class, 'post']);
 $router->get('/api/mcp', [McpController::class, 'unsupported']);

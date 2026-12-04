@@ -15,6 +15,7 @@ const PERMISSIONS = {
   'notes:read': 'Read notes',
   'tasks:create': 'Log tasks',
   'tasks:read': 'Read tasks',
+  'tasks:update': 'Edit tasks',
   'projects:read': 'List projects',
 };
 const STATUSES = {
@@ -248,7 +249,7 @@ export default function IntegrationTokens({ creating, onCreatingChange }) {
   const active = data?.tokens.filter(token => token.status === 'active').length ?? 0;
   return (
     <div className="space-y-6">
-      <p className="max-w-2xl text-sm text-ink-2">A token lets an AI client read your notes and tasks, save notes, log time or list projects, as you. Each one has only the permissions you give it.</p>
+      <p className="max-w-2xl text-sm text-ink-2">A token lets an AI client read your notes and tasks, save notes, log and edit tasks, or list projects, as you. Each one has only the permissions you give it.</p>
       {error && <Alert action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={load}>Try again</button>}>{error}</Alert>}
       <section aria-labelledby="tokens-heading">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
