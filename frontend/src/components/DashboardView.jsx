@@ -19,6 +19,7 @@ import Duration from './ui/Duration.jsx';
 import useNow from './ui/useNow.js';
 import FilterBar, { useFilters } from './FilterBar.jsx';
 import Icon from './Icon.jsx';
+import { PageBand, PageBody } from './layout/Page.jsx';
 import { chartHours } from '../utils/chartData.js';
 import { daysLogged, projectShares, weeklyTotals } from '../utils/dashboard.js';
 import { RANGE_PRESETS, rangePhrase } from '../utils/dateRange.js';
@@ -75,8 +76,10 @@ function leaderNote({ rows }) {
 }
 
 // A dashboard: your own (no userId), or a person's, opened from Administration or People.
-// canEdit lets the entry panel edit and delete; without it entries open read-only.
-export default function DashboardView({ userId = null, canEdit = false, title, subtitle }) {
+// canEdit lets the entry panel edit and delete; without it entries open read-only. The band holds
+// the title, actions, filters and figures, with `back` above them when the page has a way back.
+// Below it, today and the week span the width, then the projects and charts, then the entries.
+export default function DashboardView({ userId = null, canEdit = false, title, subtitle, back }) {
   const id = useId();
   const own = userId == null;
   const now = useNow();
@@ -122,9 +125,11 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
   const preset = RANGE_PRESETS.find(item => item.id === filters.preset);
   const dates = rangeLabel(from, to, { today });
   const week = isoWeek(today);
-  const filterBar = <FilterBar filters={filters} projects={projects} groupBy />;
+  // The filters sit on the band, except on phones, where they come between the panels.
+  const filterBar = tone => <FilterBar filters={filters} projects={projects} groupBy tone={tone} />;
 
   let content = null;
+  let metrics = null;
   if (data) {
     const tasks = withoutPending(data.tasks);
     const weekTasks = withoutPending(data.weekTasks);
@@ -134,39 +139,35 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
     const monthMinutes = data.recent.filter(row => row.label >= monthStart && row.label <= today)
       .reduce((sum, row) => sum + Math.round(chartHours(row) * 60), 0);
     const shares = projectShares(data.projects);
+    metrics = (
+      <MetricsStrip
+        own={own}
+        today={{ minutes: sumMinutes(todayTasks), note: todayNote(todayTasks, now.minutes) }}
+        week={{ minutes: sumMinutes(weekTasks), weeks: weeklyTotals(data.recent, today) }}
+        month={{ minutes: monthMinutes, days: daysLogged(data.recent, monthStart, today) }}
+        range={{ label: preset?.name ?? dates, minutes: shares.total, note: leaderNote(shares) }}
+      />
+    );
 
     content = (
       <>
-        {/* On phones the strip opens up around today's route: see MetricsStrip. */}
-        <div className="flex flex-col gap-4 sm:gap-7">
-          <MetricsStrip
-            own={own}
-            today={{ minutes: sumMinutes(todayTasks), note: todayNote(todayTasks, now.minutes) }}
-            week={{ minutes: sumMinutes(weekTasks), weeks: weeklyTotals(data.recent, today) }}
-            month={{ minutes: monthMinutes, days: daysLogged(data.recent, monthStart, today) }}
-            range={{ label: preset?.name ?? dates, minutes: shares.total, note: leaderNote(shares) }}
-          />
-          <TodayRoute tasks={todayTasks} now={now.minutes} onOpen={setOpened} className="max-sm:order-2" />
-        </div>
-
-        <div className="grid gap-x-11 gap-y-10 lg:grid-cols-2">
-          <WeekRoutes tasks={weekTasks} today={today} />
-          {/* On phones the filters come here, above what they change. */}
-          <div className="sm:hidden">{filterBar}</div>
+        <TodayRoute tasks={todayTasks} now={now.minutes} onOpen={setOpened} className="panel" />
+        <WeekRoutes tasks={weekTasks} today={today} className="panel" />
+        {/* On phones the filters come here, above what they change. */}
+        <div className="sm:hidden">{filterBar('page')}</div>
+        <div className="panel-row">
           <ProjectRanking
             shares={shares}
             title={preset ? `${preset.name} by project` : 'By project'}
             note={<><Duration minutes={shares.total} /> in all{preset ? '' : `, ${dates}`}</>}
             empty={`Nothing logged ${rangePhrase(filters.preset)}`}
+            className="panel"
           />
+          <WeeklyTrend rows={data.trend} from={trendStart(from)} to={to} today={today} className="panel" />
         </div>
+        <HoursChart rows={data.rows} from={from} to={to} period={groupBy} className="panel" />
 
-        <div className="grid gap-x-11 gap-y-10 lg:grid-cols-2">
-          <HoursChart rows={data.rows} from={from} to={to} period={groupBy} />
-          <WeeklyTrend rows={data.trend} from={trendStart(from)} to={to} today={today} />
-        </div>
-
-        <section aria-labelledby={`${id}-entries`}>
+        <section aria-labelledby={`${id}-entries`} className="panel">
           <SectionHead id={`${id}-entries`} title="Entries" note={`${tasks.length} ${tasks.length === 1 ? 'entry' : 'entries'}, ${dates}`} />
           <TimetableDays
             key={[userId, from, to, projectId].join('|')}
@@ -181,45 +182,51 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
       </>
     );
   } else if (loading) {
-    content = <p className="border-y border-rule py-16 text-center text-sm font-medium text-ink-3">Loading the dashboard…</p>;
+    content = <p className="panel py-16 text-center text-sm font-medium text-ink-3">Loading the dashboard…</p>;
   }
 
   return (
-    <div className="space-y-8 sm:space-y-10" aria-busy={loading}>
-      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          {own ? (
-            <>
-              {/* The phone bar calls this page Today, so below lg the heading does too. */}
-              <h1 className="page-heading"><span className="lg:hidden">Today</span><span className="hidden lg:inline">{dayLabel(today, { today })}</span></h1>
-              <p className="mt-1 text-sm text-ink-3">
-                <span className="lg:hidden">{dayLabel(today, { today })}</span>
-                <span className="hidden lg:inline">Week {week.week}, {week.year}</span>
-              </p>
-            </>
-          ) : (
-            <>
-              <h1 className="page-heading break-words">{title}</h1>
-              {subtitle && <p className="mt-1 break-words text-sm text-ink-3">{subtitle}</p>}
-            </>
-          )}
-        </div>
-        <div className="flex items-center gap-1 lg:gap-2">
-          <button type="button" className="btn-quiet" onClick={() => setShowReport(true)} aria-haspopup="dialog">
-            <Icon name="download" className="h-[18px] w-[18px]" /><span className="max-sm:sr-only">Weekly report</span>
-          </button>
-          {/* On phones and tablets, Log in the bottom bar does the same. */}
-          {own && canEdit && taskLog && (
-            <button type="button" onClick={taskLog.openLog} className="btn-primary hidden lg:inline-flex">
-              <Icon name="plus" className="h-4 w-4" />Log time
+    <div aria-busy={loading}>
+      <PageBand className="space-y-5 sm:space-y-6">
+        <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0">
+            {back}
+            {own ? (
+              <>
+                {/* The phone bar calls this page Today, so below lg the heading does too. */}
+                <h1 className="page-heading"><span className="lg:hidden">Today</span><span className="hidden lg:inline">{dayLabel(today, { today })}</span></h1>
+                <p className="mt-1 text-sm text-band-ink-2">
+                  <span className="lg:hidden">{dayLabel(today, { today })}</span>
+                  <span className="hidden lg:inline">Week {week.week}, {week.year}</span>
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 className="page-heading break-words">{title}</h1>
+                {subtitle && <p className="mt-1 break-words text-sm text-band-ink-2">{subtitle}</p>}
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" className="btn-band" onClick={() => setShowReport(true)} aria-haspopup="dialog">
+              <Icon name="download" className="h-[18px] w-[18px]" /><span className="max-sm:sr-only">Weekly report</span>
             </button>
-          )}
-        </div>
-      </header>
+            {/* On phones and tablets, Log in the bottom bar does the same. */}
+            {own && canEdit && taskLog && (
+              <button type="button" onClick={taskLog.openLog} className="btn-band-primary hidden lg:inline-flex">
+                <Icon name="plus" className="h-4 w-4" />Log time
+              </button>
+            )}
+          </div>
+        </header>
+        <div className="max-sm:hidden">{filterBar('band')}</div>
+        {metrics}
+      </PageBand>
 
-      {error && <Alert>{error}</Alert>}
-      <div className="max-sm:hidden">{filterBar}</div>
-      {content}
+      <PageBody>
+        {error && <Alert>{error}</Alert>}
+        {content}
+      </PageBody>
 
       {opened && (
         <TaskForm

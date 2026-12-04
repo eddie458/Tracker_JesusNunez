@@ -3,9 +3,11 @@
 @tailwind utilities;
 
 /*
- * The Timetable look: a flat canvas, hairline rules, and the signal colour kept for actions and
- * selection. Colours, type and row heights come from the roles in tokens.css, so these rules hold
- * in day and night and for every palette and type pairing. No shadows, no gradients.
+ * The Timetable look, in colour: each page opens with a band in the palette's colour holding its
+ * title, actions, filters and headline figures, and its sections sit on panels over a pale tint of
+ * the palette. Inside a panel, hairline rules divide things and the signal colour is kept for
+ * actions and selection. Colours, type and row heights come from the roles in tokens.css, so these
+ * rules hold in day and night and for every palette and type pairing.
  */
 
 html, body, #root {
@@ -14,7 +16,8 @@ html, body, #root {
 }
 
 body {
-  @apply bg-canvas text-ink antialiased;
+  @apply text-ink antialiased;
+  background: var(--page);
   font-family: var(--font-text);
   overflow-x: hidden;
 }
@@ -60,23 +63,90 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
 
 @layer components {
   /*
-   * The page around the content. The sides stay clear of a phone's notch in landscape, and below
-   * the desktop width the bottom leaves room for the phone bar, which sits above the home indicator.
+   * A page: its band, then its body of panels, the first panel overlapping the band. Both are as
+   * wide as the content allows. The sides stay clear of a phone's notch in landscape, the band runs
+   * up under the status bar, and below the desktop width the body leaves room for the phone bar,
+   * which sits above the home indicator.
    */
-  .page-padding {
-    padding: 1.75rem max(1rem, env(safe-area-inset-right)) calc(4rem + env(safe-area-inset-bottom) + 2rem) max(1rem, env(safe-area-inset-left));
+  .page-width {
+    box-sizing: content-box;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+
+  .page-band,
+  .page-body {
+    --band-overlap: 40px;
+  }
+
+  .page-band {
+    padding: calc(1.5rem + env(safe-area-inset-top)) 0 calc(var(--band-overlap) + 18px);
+    background: var(--band);
+    color: var(--band-ink);
+  }
+
+  .page-body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: calc(var(--band-overlap) * -1);
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom) + 2rem);
   }
 
   @media (min-width: 640px) {
-    .page-padding {
-      padding: 2.25rem max(1.75rem, env(safe-area-inset-right)) calc(4rem + env(safe-area-inset-bottom) + 2.5rem) max(1.75rem, env(safe-area-inset-left));
+    .page-width {
+      padding-left: max(1.75rem, env(safe-area-inset-left));
+      padding-right: max(1.75rem, env(safe-area-inset-right));
     }
+
+    .page-band,
+    .page-body {
+      --band-overlap: 46px;
+    }
+
+    .page-band { padding: calc(2rem + env(safe-area-inset-top)) 0 calc(var(--band-overlap) + 20px); }
+    .page-body { gap: 20px; padding-bottom: calc(4rem + env(safe-area-inset-bottom) + 2.5rem); }
   }
 
   @media (min-width: 1024px) {
-    .page-padding {
-      padding: 1.75rem 2rem 2.5rem;
-    }
+    .page-width { padding-left: 2rem; padding-right: 2rem; }
+    .page-band { padding-top: 1.75rem; }
+    .page-body { padding-bottom: 2.5rem; }
+  }
+
+  /* A section of a page: the canvas, with a soft shadow by day and a hairline edge at night. */
+  .panel {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--panel-edge);
+    border-radius: 14px;
+    background: var(--canvas);
+    box-shadow: var(--panel-shadow);
+  }
+
+  @media (min-width: 640px) {
+    .panel { padding: 18px 20px 20px; }
+  }
+
+  /* Panels side by side from desktop widths. */
+  .panel-row {
+    display: grid;
+    gap: 16px;
+  }
+
+  @media (min-width: 640px) { .panel-row { gap: 20px; } }
+  @media (min-width: 1024px) { .panel-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+  /* Actions on a band: quiet ones outlined in the band's rule, the main one solid. */
+  .btn-band {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-control px-3.5 py-2 text-sm font-medium text-band-ink ring-1 ring-inset ring-band-rule transition-colors hover:bg-band-hover disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-band-primary {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-control bg-band-action px-4 py-2 text-sm font-semibold text-on-band-action transition-colors hover:bg-band-action-hover disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .phone-bar {
@@ -166,14 +236,16 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
     font-variant-numeric: tabular-nums;
   }
 
+  /* A page's title takes the colour of what it sits on: band ink on a band. */
   .page-heading {
-    @apply font-heading text-3xl font-semibold leading-tight text-ink sm:text-4xl;
+    @apply font-heading text-3xl font-semibold leading-tight sm:text-4xl;
   }
 
   /*
    * The timetable. A line badge is a project's two-letter code on its own colour. A route line
-   * draws a day's entries as segments in their project colours between stops at each start and
-   * end. A timetable row is one entry: start above end, then the project, title and duration.
+   * draws a day's entries as blocks in their project colours, cut apart where the project changes,
+   * with stops where the day starts and ends. A timetable row is one entry: start above end, then
+   * the project, title and duration.
    */
   .line-badge {
     --badge: var(--surface-2);
@@ -204,18 +276,19 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
   }
 
   .route {
-    --seg: 8px;
-    --stop: 11px;
+    --block: 14px;
+    --stop: 15px;
     --stop-border: 2.5px;
     position: relative;
     height: 22px;
     margin: 0 6px;
   }
 
-  .route-s { --seg: 6px; --stop: 9px; --stop-border: 2px; height: 16px; }
-  .route-l { --seg: 12px; --stop: 15px; height: 30px; }
+  .route-s { --block: 12px; --stop: 14px; }
+  .route-l { --block: 22px; --stop: 20px; --stop-border: 3px; height: 34px; }
   .route-has-ticks { margin-bottom: 22px; }
-  .route-has-now { margin-top: 26px; }
+  /* Room for the Now label (about 29px above the line) clear of a legend above it. */
+  .route-has-now { margin-top: 32px; }
 
   .route-track {
     position: absolute;
@@ -227,16 +300,44 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
     background: var(--rule-2);
   }
 
-  .route-seg {
+  /* The hour grid behind a week's lines, tall enough to meet the next day's. */
+  .route-grid {
     position: absolute;
-    top: calc(50% - var(--seg) / 2);
-    height: var(--seg);
-    min-width: 3px;
-    border-radius: 999px;
-    background: var(--seg-color);
+    top: -13px;
+    bottom: -13px;
+    width: 1px;
+    background: var(--rule);
   }
 
-  .route-seg-dim { opacity: 0.28; }
+  /* A stretch of one project's work. Its ends are square where it meets the next block, and
+     rounded where a break separates them. A wide block on today's line shows the project's code. */
+  .route-block {
+    position: absolute;
+    top: calc(50% - var(--block) / 2);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    min-width: 3px;
+    height: var(--block);
+    border-radius: 2px;
+    background: var(--block-color);
+    color: var(--block-ink);
+    font: 700 11.5px/1 var(--font-text);
+    letter-spacing: 0.02em;
+    transition: filter 120ms;
+  }
+
+  [data-mode='night'] .route-block { color: var(--block-ink-night); }
+  .route-block-start { border-top-left-radius: 999px; border-bottom-left-radius: 999px; }
+  .route-block-end { border-top-right-radius: 999px; border-bottom-right-radius: 999px; }
+  .route-block-dim { opacity: 0.28; }
+  .route-block[tabindex]:hover, .route-block:focus-visible { filter: brightness(1.15); }
+
+  .route-block:focus-visible {
+    z-index: 1;
+    outline: 2px solid var(--signal);
+    outline-offset: 2px;
+  }
 
   .route-stop {
     position: absolute;
@@ -248,6 +349,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
     border-radius: 50%;
     background: var(--canvas);
     box-shadow: 0 0 0 2px var(--canvas);
+    pointer-events: none;
   }
 
   .route-now {
@@ -258,6 +360,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
     margin-left: -1px;
     border-radius: 1px;
     background: var(--signal);
+    pointer-events: none;
   }
 
   .route-now-label {
@@ -292,6 +395,27 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
     white-space: nowrap;
     transform: translateX(-50%);
   }
+
+  /* A block's card, over the line: ink with canvas text, like a toast. */
+  .route-card {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    z-index: 20;
+    width: max-content;
+    max-width: min(300px, 80vw);
+    padding: 8px 11px;
+    border-radius: 8px;
+    background: var(--ink);
+    color: var(--canvas);
+    font: 400 13.5px/1.35 var(--font-text);
+    text-align: left;
+    white-space: normal;
+    box-shadow: 0 10px 24px -10px rgb(0 0 0 / 0.55);
+    transform: translateX(-50%);
+  }
+
+  .route-card > * { display: block; }
+  .route-card b { font-weight: 600; }
 
   .timetable-row {
     display: grid;
@@ -391,7 +515,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
   /* The hour labels under the dashboard's week: a route line with ticks and no track. */
   .route-axis .route-track { background: transparent; }
 
-  /* Seven weeks of totals in the metrics strip, this week's in the signal colour. */
+  /* Seven weeks of totals in the band's figures, this week's the brightest. */
   .spark {
     display: inline-flex;
     flex: none;
@@ -403,11 +527,89 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
   .spark-bar {
     width: 5px;
     border-radius: 1.5px 1.5px 0 0;
-    background: color-mix(in srgb, var(--ink-3) 45%, transparent);
+    background: var(--band-mark);
   }
 
-  .spark-bar-now { background: var(--signal); }
+  .spark-bar-now { background: var(--band-now); }
 
+  /* Sign in's picture: a working day drawn as a transit map on the band's colour, deeper. Its
+     times keep the Timetable face, like the wordmark, and show from desktop widths. */
+  .sign-in-picture {
+    position: relative;
+    overflow: hidden;
+    background: var(--art);
+    container-type: size;
+  }
+
+  /* Where the picture is cropped hard, as a wide band on tablets or a tall strip on a narrow desktop,
+     the end stations and their times would be cut in half, so they go. */
+  @container (aspect-ratio > 2.15) or (aspect-ratio < 0.74) {
+    .sign-in-end { display: none; }
+  }
+
+  .sign-in-grid { stroke: #fff; stroke-opacity: 0.08; }
+
+  .sign-in-line {
+    fill: none;
+    stroke-width: 12;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1 1;
+    animation: sign-in-draw 1.1s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  }
+
+  .sign-in-station {
+    fill: #fff;
+    stroke: var(--art-stop);
+    stroke-width: 3.5;
+  }
+
+  .sign-in-time {
+    fill: #fff;
+    font: 600 17px 'Barlow Condensed', 'Barlow', sans-serif;
+    text-anchor: middle;
+  }
+
+  .sign-in-station,
+  .sign-in-time {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: sign-in-pop 0.35s ease-out 0.8s both;
+  }
+
+  @media (max-width: 1023.98px) {
+    .sign-in-time { display: none; }
+  }
+
+  .sign-in-card {
+    position: absolute;
+    bottom: 40px;
+    left: 40px;
+    width: 316px;
+    padding: 16px 18px 14px;
+    border-radius: 14px;
+    background: var(--canvas);
+    box-shadow: 0 22px 48px -22px rgb(0 0 0 / 0.6);
+    pointer-events: none;
+    animation: sign-in-rise 0.45s ease-out 0.9s both;
+  }
+
+  [data-mode='night'] .sign-in-card {
+    box-shadow: 0 0 0 1px var(--rule), 0 22px 48px -22px rgb(0 0 0 / 0.8);
+  }
+
+}
+
+/* The picture draws in once: each line in turn, then its stations and times, then the card. */
+@keyframes sign-in-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes sign-in-pop { from { opacity: 0; transform: scale(0.5); } }
+@keyframes sign-in-rise { from { opacity: 0; transform: translateY(14px); } }
+
+/* Focus on a band shows in the band's ink, as the signal colour would vanish into it. This sits
+   outside the layers so it wins over a control's own focus utilities. */
+.page-band :is(a, button, select, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--band-ink);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -417,6 +619,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+
+  /* Still from the start, rather than waiting out each delay. */
+  .sign-in-picture * { animation: none !important; }
 }
 
 @media (max-width: 639px) {

@@ -69,7 +69,7 @@ export default function TaskForm({ task, projects = [], onSubmit, onClose, onCre
   // The day's other entries, dimmed, with this one in its current project and times.
   const route = [
     ...routeEntries(dayEntries.filter(entry => dateOnly(entry.start_datetime) === date && entry.id !== task?.id)),
-    ...(valid ? [{ key: 'this', start, end: nextDay ? 1440 : end, color: projectColor(selected?.color ?? null) }] : []),
+    ...(valid ? [{ key: 'this', start, end: nextDay ? 1440 : end, project: projectName, color: projectColor(selected?.color ?? null) }] : []),
   ];
 
   const changeTime = (setter) => (event) => { setTimesTouched(true); setter(event.target.value); };
@@ -132,7 +132,7 @@ export default function TaskForm({ task, projects = [], onSubmit, onClose, onCre
           {/* Wrapped, so the spacing between sections leaves the line its own margin, here deep enough
               to keep its hour labels clear of the next heading. */}
           <div>
-            <RouteLine entries={[...routeEntries(dayEntries.filter(entry => dateOnly(entry.start_datetime) === date && entry.id !== task.id)), { key: 'this', start: span.start, end: span.end, color: projectColor(task.project_name ? task.project_color : null) }]} focus="this" ticks className="mb-9" />
+            <RouteLine entries={routeEntries([...dayEntries.filter(entry => dateOnly(entry.start_datetime) === date && entry.id !== task.id), task])} focus={task.id} ticks className="mb-9" />
           </div>
           {task.notes && (
             <section>

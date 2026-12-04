@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracker colour refresh</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE   a design proposal to the app's owner: the ask first, then the evidence, calm and exact
+   IDEA    the app's own timetable look, with the proposed colour band applied to this page too
+   PICTURE live mock-ups of the dashboard, a phone and Sign in, switchable by direction, palette and mode
+   COLOUR  Sage band over a Sage-tinted page with white panels; the mock-ups take any of the 8 palettes
+   TYPE    Barlow Condensed 600 for titles and figures, Barlow for text: the app's Timetable pairing
+   LAYOUT  band with the ask, sticky controls, desktop and phone side by side; phone first under 760px */
+:root{color-scheme:light dark;--bg:light-dark(#e9f3ef,#080e0b);--card:light-dark(#fff,#0e1a14);--ink:light-dark(#0e1a14,#f8faf9);--ink2:light-dark(#374b40,#c0ccc6);--ink3:light-dark(#4e6057,#87978f);--rule:light-dark(#d6e0da,#24372d);--link:light-dark(#0f6b5c,#8dceba);--b1:light-dark(#0f6b5c,#0f3a31);--b2:light-dark(#10463d,#0b221c);--bi2:#bee5d6;--tip:#0e1a14;
+--a50:#f0faf7;--a100:#dff3eb;--a200:#bee5d6;--a300:#8dceba;--a400:#56b397;--a500:#29947d;--a600:#167d6b;--a700:#0f6b5c;--a800:#105549;--a900:#10463d;--a950:#072a24;
+--n50:#f8faf9;--n100:#eff3f1;--n200:#dfe6e2;--n300:#c0ccc6;--n400:#87978f;--n500:#64766c;--n600:#4e6057;--n700:#374b40;--n800:#24372d;--n900:#182a21;--n950:#0e1a14}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:150px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Barlow,ui-sans-serif,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.w{width:min(1240px,calc(100% - 2*max(5vw,16px)));margin-inline:auto}
+h1,h2,h3{font-family:'Barlow Condensed',Barlow,ui-sans-serif,sans-serif;font-weight:600;letter-spacing:-.01em;line-height:1.05;text-wrap:balance}
+a{color:var(--link)}
+.top{background:linear-gradient(125deg,var(--b1),var(--b2));color:#fff;padding:clamp(32px,5vw,64px) 0 78px}
+.top .w{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px 56px;align-items:start}
+.top h1{font-size:clamp(38px,5.2vw,56px);margin:0}
+.top .lead{margin-top:4px}
+.lead{font-size:clamp(17px,1.5vw,19px);line-height:1.5;max-width:72ch;margin:16px 0 0}
+.meta{margin:14px 0 0;color:var(--bi2);font-size:15px;max-width:72ch}
+.cw{position:relative;z-index:6;margin-top:-48px}
+@media(min-width:900px){.cw{position:sticky;top:10px}}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:var(--card);border-radius:14px;padding:10px 14px;box-shadow:0 1px 2px rgb(7 42 36/.08),0 14px 34px -18px rgb(7 42 36/.45)}
+.cg{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cl{font-size:14px;color:var(--ink3);white-space:nowrap}
+.pal{font-size:14px;font-weight:600;min-width:5.4em}
+.seg{display:flex;flex-wrap:wrap;gap:3px;background:var(--bg);border-radius:10px;padding:3px}
+.seg button{font:600 15px/1 Barlow,sans-serif;min-height:40px;padding:0 13px;border:0;border-radius:8px;background:transparent;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.16)}
+.sw{display:flex;flex-wrap:wrap}
+.sw button{width:40px;height:40px;border:0;border-radius:50%;background:transparent;display:grid;place-items:center;cursor:pointer;padding:0}
+@media(min-width:900px){.sw button{width:36px;height:36px}}
+.sw i{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,var(--c1) 50%,var(--c2) 50%)}
+.sw button[aria-pressed=true] i{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.hero,.duo{display:grid;grid-template-columns:minmax(0,1100fr) minmax(0,360fr);gap:24px;margin-top:22px;align-items:start}
+.fit{position:relative;overflow:hidden;border-radius:12px;background:var(--card);box-shadow:0 0 0 1px var(--rule),0 16px 36px -22px rgb(7 42 36/.5)}
+.fit.ph{border-radius:30px}
+.fit>.mk{position:absolute;left:0;top:0;transform-origin:0 0}
+.cap{font-size:15px;color:var(--ink3);margin-top:12px}
+.notes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 48px;margin-top:22px;align-items:start}
+.notes h2{font-size:32px;margin:0 0 8px}
+.notes p{margin:0}
+.tag{display:inline-block;font:600 14px/1 Barlow,sans-serif;background:var(--link);color:var(--card);padding:5px 8px;border-radius:6px;vertical-align:4px;margin-left:10px;letter-spacing:0}
+dl.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 20px;margin:6px 0 0;font-size:16px}
+dl.kv dt{color:var(--ink3)}
+dl.kv dd{margin:0}
+.links{display:flex;flex-wrap:wrap;gap:2px 24px;margin-top:34px;padding-top:12px;border-top:1px solid var(--rule)}
+.links a{font-weight:600;text-decoration:none;padding:9px 0;font-size:16px}
+.sec{padding-top:clamp(44px,6vw,80px)}
+.sec>h2{font-size:clamp(30px,3.4vw,40px);margin:0 0 14px;max-width:28ch}
+.sec p,.sec li{max-width:70ch}
+.big{list-style:none;margin:24px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 48px}
+.big li{display:grid;grid-template-columns:4.4ch minmax(0,1fr);gap:16px;align-items:baseline;border-top:2px solid var(--ink);padding-top:12px;max-width:none}
+.big b{font:600 40px/1 'Barlow Condensed',sans-serif;white-space:nowrap}
+.tw{overflow-x:auto;margin-top:20px;border-radius:12px}
+table.t{width:100%;border-collapse:collapse;background:var(--card);font-size:16px}
+.t th,.t td{text-align:left;vertical-align:top;padding:11px 14px;border-bottom:1px solid var(--rule)}
+.t thead th{font-size:14px;font-weight:600;color:var(--ink3)}
+.t tbody th{font-weight:600}
+.t tr:last-child>*{border-bottom:0}
+.t .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.t .b{background:color-mix(in srgb,var(--link) 9%,var(--card))}
+.verdict{margin-top:20px;font-size:18px}
+.btn2{font:600 16px/1 Barlow,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--rule);background:var(--card);color:var(--ink);cursor:pointer;margin-top:16px}
+.points{margin:18px 0 0;padding:0;list-style:none;display:grid;gap:12px}
+.points li{padding-left:20px;position:relative}
+.points li::before{content:'';position:absolute;left:0;top:.62em;width:8px;height:8px;border-radius:50%;background:var(--link)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 48px;align-items:start}
+.busy{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:16px;margin-top:22px}
+.bz{border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px var(--rule)}
+.bz>.mk{padding:18px 18px 14px;height:100%}
+.bz>.mk[data-dir=b]{padding:0}
+.bz .pn{border:0;box-shadow:none;border-radius:0;padding:18px 18px 14px;height:100%}
+.rules{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px 40px}
+.rules li{border-top:1px solid var(--rule);padding-top:12px;max-width:none}
+.rules b{display:block;font-size:18px}
+.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 40px;margin:22px 0 0;padding:0}
+.roles>div{border-top:1px solid var(--rule);padding:12px 0}
+.roles dt{font-weight:600;font-size:18px}
+.roles dd{margin:2px 0 0;color:var(--ink2)}
+.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin-top:22px}
+.stage{background:var(--card);border-radius:14px;padding:22px 24px}
+.stage h3{font-size:26px;margin:0 0 10px}
+.stage ul{margin:0;padding-left:20px}
+.stage li{margin:7px 0}
+.done{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--rule);font-size:16px}
+.foot{margin:clamp(48px,6vw,80px) auto 40px;color:var(--ink3);font-size:15px;border-top:1px solid var(--rule);padding-top:16px}
+#tip{position:fixed;z-index:50;pointer-events:none;background:var(--tip);color:#fff;border-radius:8px;padding:8px 11px;font:14px/1.35 Barlow,sans-serif;max-width:290px;box-shadow:0 10px 24px -10px rgb(0 0 0/.6)}
+#tip b,#tip span{display:block}
+@media(max-width:900px){.top .w,.notes,.cols{grid-template-columns:minmax(0,1fr)}.top .lead{margin-top:16px}.big{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.hero,.duo{grid-template-columns:minmax(0,1fr)}.phc{order:-1;width:min(100%,340px);justify-self:center}}
+@media(max-width:600px){table.t{font-size:14px}.t th,.t td{padding:8px 6px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td,.stack tbody th{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 10px;text-align:right}.stack td::before{content:attr(data-l);color:var(--ink3);text-align:left;flex:none;max-width:45%}.big b{font-size:34px}}
+
+/* Mock-ups: the app's colour roles from tokens.css, plus the proposed ones, per direction and mode. */
+.mk{--page:var(--canvas);--panel:var(--canvas);--solid:var(--canvas);--edge:transparent;--shadow:none;--radius:0px;--pad:0px;--page-ink-3:var(--ink-3);--band:transparent;--band-ink:var(--ink);--band-ink-2:var(--page-ink-3);--band-mark:color-mix(in srgb,var(--ink-3) 45%,transparent);--band-now:var(--signal);--band-rule:var(--rule);--no-project:var(--n500);background:var(--page);color:var(--ink);font:15px/1.4 Barlow,ui-sans-serif,sans-serif}
+.mk[data-mode=day]{color-scheme:light;--canvas:#fff;--ink:var(--n950);--ink-2:var(--n700);--ink-3:var(--n500);--rule:var(--n200);--rule-2:var(--n300);--signal:var(--a700);--on-signal:#fff;--chart:var(--a700);--lift:0%;--rail:var(--n950);--rail-solid:var(--n950);--rail-ink:#fff;--rail-ink-2:var(--n300);--rail-rule:rgb(255 255 255/.12);--pill:var(--a300);--on-pill:var(--n950);--art:linear-gradient(140deg,var(--a700),var(--a800) 45%,var(--a950))}
+.mk[data-mode=night]{color-scheme:dark;--canvas:var(--n950);--ink:var(--n50);--ink-2:var(--n300);--ink-3:var(--n400);--rule:var(--n800);--rule-2:var(--n700);--signal:var(--a300);--on-signal:var(--n950);--chart:var(--a300);--lift:32%;--rail:color-mix(in srgb,var(--n950) 55%,#000);--rail-solid:color-mix(in srgb,var(--n950) 55%,#000);--rail-ink:var(--n50);--rail-ink-2:var(--n400);--rail-rule:rgb(255 255 255/.08);--pill:var(--a300);--on-pill:var(--n950);--art:linear-gradient(140deg,color-mix(in srgb,var(--a800) 60%,var(--n950)),color-mix(in srgb,var(--a950) 55%,#000))}
+.mk[data-dir=a],.mk[data-dir=b]{--radius:14px;--pad:18px 20px}
+.mk[data-dir=c]{--radius:16px;--pad:18px 20px}
+.mk[data-dir=a][data-mode=day],.mk[data-dir=b][data-mode=day]{--page:color-mix(in srgb,var(--n100) 60%,var(--a100));--panel:#fff;--solid:#fff;--page-ink-3:var(--n600);--shadow:0 1px 2px color-mix(in srgb,var(--n950) 7%,transparent),0 10px 26px -16px color-mix(in srgb,var(--a900) 40%,transparent)}
+.mk[data-dir=a][data-mode=night],.mk[data-dir=b][data-mode=night]{--page:color-mix(in srgb,var(--n950) 55%,#000);--panel:var(--n950);--solid:var(--n950);--edge:var(--n800)}
+.mk[data-dir=b][data-mode=day]{--band:linear-gradient(125deg,var(--a700),var(--a800) 60%,var(--a900));--band-ink:#fff;--band-ink-2:var(--a200);--band-mark:var(--a300);--band-now:#fff;--band-rule:rgb(255 255 255/.22);--rail:var(--a950);--rail-solid:var(--a950);--rail-ink-2:var(--a200)}
+.mk[data-dir=b][data-mode=night]{--band:linear-gradient(125deg,color-mix(in srgb,var(--a800) 55%,var(--n950)),color-mix(in srgb,var(--a900) 35%,var(--n950)));--band-ink:var(--n50);--band-ink-2:var(--a200);--band-mark:var(--a300);--band-now:var(--n50);--band-rule:rgb(255 255 255/.14);--rail:color-mix(in srgb,var(--a950) 55%,#000);--rail-solid:color-mix(in srgb,var(--a950) 55%,#000);--rail-ink-2:var(--a200)}
+.mk[data-dir=c][data-mode=day]{--page:radial-gradient(95% 65% at 0 0,var(--a300),transparent 75%),radial-gradient(85% 75% at 100% 0,var(--a200),transparent 72%),linear-gradient(180deg,var(--a100),var(--a50));--panel:rgb(255 255 255/.9);--solid:#fff;--edge:rgb(255 255 255/.8);--page-ink-3:var(--n700);--shadow:0 1px 2px color-mix(in srgb,var(--a900) 9%,transparent),0 14px 34px -18px color-mix(in srgb,var(--a900) 50%,transparent);--rail:linear-gradient(180deg,var(--a800),var(--a950));--rail-solid:var(--a900);--rail-ink-2:var(--a200)}
+.mk[data-dir=c][data-mode=night]{--page:radial-gradient(95% 65% at 0 0,color-mix(in srgb,var(--a700) 60%,transparent),transparent 75%),radial-gradient(85% 75% at 100% 0,color-mix(in srgb,var(--a800) 65%,transparent),transparent 72%),color-mix(in srgb,var(--n950) 55%,#000);--page-ink-3:var(--n200);--panel:color-mix(in srgb,var(--n950) 82%,transparent);--solid:var(--n950);--edge:rgb(255 255 255/.09);--rail:linear-gradient(180deg,color-mix(in srgb,var(--a900) 75%,#000),color-mix(in srgb,var(--a950) 55%,#000));--rail-solid:color-mix(in srgb,var(--a950) 70%,#000);--rail-ink-2:var(--a200)}
+.mk h1,.mk h2,.mk h3{margin:0;letter-spacing:0}
+.mk .ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.logo{width:34px;height:22px;flex:none}
+.logo .lb{fill:var(--lbar)}.logo .ls{fill:var(--lfill);stroke:var(--lring)}
+.mk-d{width:1100px;height:760px;display:grid;grid-template-columns:208px minmax(0,1fr);overflow:hidden}
+.rl{background:var(--rail);color:var(--rail-ink);padding:22px 12px 18px;display:flex;flex-direction:column;gap:26px;--lbar:var(--pill);--lfill:var(--rail-solid);--lring:var(--rail-ink)}
+.brand{display:flex;align-items:center;gap:10px;font:600 22px/1 'Barlow Condensed',sans-serif;padding:0 8px}
+.nav{display:grid;gap:3px}
+.nav span{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:8px;color:var(--rail-ink-2)}
+.nav .on{background:var(--pill);color:var(--on-pill);font-weight:600}
+.me{margin-top:auto;border-top:1px solid var(--rail-rule);padding:16px 6px 0;display:flex;gap:10px;align-items:center;font-size:14px}
+.me b{display:block;color:var(--rail-ink)}.me small{color:var(--rail-ink-2);font-size:12.5px}
+.av{width:34px;height:34px;border-radius:50%;background:var(--rail-ink);color:var(--rail-solid);display:grid;place-items:center;font-weight:700;font-size:12.5px;flex:none}
+.mn{overflow:hidden}
+.bd{background:var(--band);color:var(--band-ink);padding:26px 28px 0}
+.mk-d[data-dir=b] .bd{padding-bottom:66px}
+.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+.hd h1{font:600 34px/1.05 'Barlow Condensed',sans-serif;color:var(--band-ink)}
+.hd p{margin:4px 0 0;color:var(--band-ink-2);font-size:14px}
+.acts{display:flex;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:8px;font-weight:600;font-size:14px;white-space:nowrap}
+.btn.gh{color:var(--band-ink)}
+.mk[data-dir=b] .btn.gh{box-shadow:inset 0 0 0 1px var(--band-rule)}
+.btn.cta{background:var(--signal);color:var(--on-signal)}
+.mk[data-dir=b][data-mode=day] .btn.cta{background:#fff;color:var(--a800)}
+.flt{display:flex;gap:10px;margin-top:20px}
+.sel{height:38px;display:inline-flex;align-items:center;gap:8px;padding:0 10px 0 12px;border:1px solid var(--rule-2);border-radius:8px;background:var(--solid);color:var(--ink);font-size:14px;min-width:160px}
+.sel .ic:last-child{margin-left:auto;width:16px;height:16px;color:var(--ink-3)}
+.mk[data-dir=b] .sel{border-color:transparent}
+.mk[data-dir=c] .sel{border-color:var(--edge);background:var(--panel)}
+.mets{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;margin-top:22px}
+.met{padding:14px 18px 16px;border-left:1px solid var(--band-rule)}
+.met:first-child{border-left:0;padding-left:0}
+.met>span{font-size:13px;color:var(--band-ink-2)}
+.met b{display:block;font:600 30px/1.1 'Barlow Condensed',sans-serif;color:var(--band-ink);margin-top:2px}
+.met:first-child b{font-size:54px;line-height:1}
+.met small{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--band-ink-2);margin-top:4px}
+.mk[data-dir=now] .mets{border-top:2px solid var(--ink);border-bottom:1px solid var(--rule)}
+.mk[data-dir=a] .mets{background:var(--panel);border-radius:var(--radius);box-shadow:var(--shadow);border:1px solid var(--edge);padding:2px 20px}
+.mk[data-dir=b] .mets{border-top:1px solid var(--band-rule)}
+.mk[data-dir=c] .mets{gap:12px}
+.mk[data-dir=c] .met{background:var(--panel);border:1px solid var(--edge);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 18px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.spk{display:inline-flex;align-items:flex-end;gap:2px;height:16px}
+.spk i{width:5px;border-radius:1.5px 1.5px 0 0;background:var(--band-mark)}
+.spk i:last-child{background:var(--band-now)}
+.pn{background:var(--panel);border-radius:var(--radius);box-shadow:var(--shadow);border:1px solid var(--edge);padding:var(--pad)}
+.mk[data-dir=c] .pn{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.mk-d .pn.first{margin:22px 28px 0}
+.mk-d[data-dir=b] .pn.first{margin-top:-46px;position:relative}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 28px;margin:16px 28px 0}
+.mk[data-dir=now] .g2{gap:30px 40px;margin-top:30px}
+.mk:not([data-dir=now]) .g2 .wkp{grid-column:1/-1}
+.sh{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:12px}
+.sh h2{font:600 21px/1.1 'Barlow Condensed',sans-serif}
+.sh small{color:var(--ink-3);font-size:13px}
+.lg{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 16px;list-style:none;margin:0;padding:0;font-size:13.5px;color:var(--ink-2)}
+.lg li{display:inline-flex;align-items:center;gap:7px}
+.lg b{font:600 15px 'Barlow Condensed',sans-serif;color:var(--ink)}
+.bdg{display:inline-grid;place-items:center;width:28px;height:22px;border-radius:4px;background:var(--c);color:var(--bi);font:700 11.5px/1 Barlow,sans-serif;letter-spacing:.02em;flex:none}
+.mk[data-mode=night] .bdg{color:var(--bin)}
+.bdg.no{background:transparent;color:var(--ink-3);box-shadow:inset 0 0 0 1.5px currentColor}
+.rk{display:grid;grid-template-columns:28px 112px minmax(0,1fr) 72px 34px;gap:10px;align-items:center;height:38px;border-bottom:1px solid var(--rule);font-size:14px}
+.rk i{display:block;height:10px;border-radius:2px 5px 5px 2px;background:var(--c)}
+.rk b{font:600 16px 'Barlow Condensed',sans-serif;text-align:right;white-space:nowrap}
+.rk small{color:var(--ink-3);text-align:right;font-size:12.5px}
+.hc{display:flex;align-items:flex-end;gap:3px;height:120px;border-bottom:1px solid var(--rule-2)}
+.hc i{flex:1;background:var(--chart);border-radius:2px 2px 0 0}
+.wk{width:100%;border-collapse:collapse;table-layout:fixed}
+.wk th{width:62px;text-align:left;font:500 16px/1 'Barlow Condensed',sans-serif;color:var(--ink-2);padding:0}
+.wk .td th{font-weight:600;color:var(--ink)}
+.wk td{padding:0}
+.wk td.rc{padding:0 14px}
+.wk td.tt{width:84px;text-align:right;font:600 17px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wk td.tt small{display:block;font:500 12px/1.2 Barlow,sans-serif;color:var(--ink-3);margin-top:4px}
+.mk[data-dir=now] .wk td.tt small{display:none}
+.wk tbody tr{height:42px;border-bottom:1px solid var(--rule)}
+.mk:not([data-dir=now]) .wk tbody tr{height:48px}
+.wk tr.ax{height:auto;border:0}
+.wk tr.ax td{padding-top:6px}
+.rt{position:relative;height:var(--h,22px);margin:0 6px}
+.wk .rt{margin:0}
+.rt.has-ticks{margin-bottom:22px}
+.rt.has-now{margin-top:26px}
+.rt.axis.has-ticks{margin-bottom:16px}
+.rt-old.s{--seg:6px;--stop:9px;--sb:2px;--h:16px}
+.rt-old.l{--seg:12px;--stop:15px;--sb:2.5px;--h:30px}
+.rt-new.s{--seg:12px;--stop:14px;--sb:2.5px;--h:22px}
+.rt-new.m{--seg:14px;--stop:15px;--sb:2.5px;--h:22px}
+.rt-new.l{--seg:22px;--stop:20px;--sb:3px;--h:34px}
+.rt .tr{position:absolute;inset-inline:0;top:50%;height:2px;margin-top:-1px;border-radius:1px;background:var(--rule-2)}
+.rt.axis .tr{background:transparent}
+.rt .gl{position:absolute;top:-13px;bottom:-13px;width:1px;background:var(--rule)}
+.rt .sg,.rt .bk{position:absolute;top:50%;height:var(--seg);margin-top:calc(var(--seg)/-2);min-width:3px;background:var(--c)}
+.rt .sg{border-radius:999px}
+.rt .bk{border-radius:2px;display:grid;place-items:center;overflow:hidden;color:var(--bi);font:700 11.5px/1 Barlow,sans-serif;letter-spacing:.02em}
+.mk[data-mode=night] .rt .bk{color:var(--bin)}
+.rt .bk.l{border-top-left-radius:999px;border-bottom-left-radius:999px}
+.rt .bk.r{border-top-right-radius:999px;border-bottom-right-radius:999px}
+.rt .bk:hover,.rt .sg:hover{filter:brightness(1.15)}
+.rt .st{position:absolute;top:50%;width:var(--stop);height:var(--stop);margin:calc(var(--stop)/-2) 0 0 calc(var(--stop)/-2);border:var(--sb) solid var(--ink);border-radius:50%;background:var(--solid);box-shadow:0 0 0 2px var(--solid)}
+.rt .nw{position:absolute;top:-7px;bottom:-7px;width:2px;margin-left:-1px;border-radius:1px;background:var(--signal)}
+.rt .nw span{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);padding:3px 6px;border-radius:4px;background:var(--signal);color:var(--on-signal);font:600 11.5px/1.1 Barlow,sans-serif;white-space:nowrap}
+.rt .nw.e span{left:auto;right:-1px;transform:none}
+.rt .nw.s span{left:-1px;transform:none}
+.rt .tks{position:absolute;inset-inline:0;top:calc(100% + 6px);height:14px}
+.rt .tk{position:absolute;transform:translateX(-50%);color:var(--ink-3);font:500 11.5px/1 'Barlow Condensed',sans-serif;white-space:nowrap}
+.mk-p{width:360px;height:760px;display:flex;flex-direction:column;overflow:hidden}
+.pst{height:46px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font:600 15px Barlow,sans-serif;color:var(--band-ink)}
+.pst svg{width:44px;height:12px;fill:currentColor}
+.mk-p .bd{padding:0 20px 22px}
+.mk-p[data-dir=b] .bd{padding-bottom:62px}
+.pdt{font:600 26px/1.05 'Barlow Condensed',sans-serif;color:var(--band-ink)}
+.pm{margin-top:14px}
+.pm>span{font-size:13px;color:var(--band-ink-2)}
+.pm b{display:block;font:600 48px/1 'Barlow Condensed',sans-serif;color:var(--band-ink);margin:2px 0 3px}
+.pm small{font-size:12.5px;color:var(--band-ink-2)}
+.p2{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;border-top:1px solid var(--band-rule);padding-top:10px;font-size:12.5px;color:var(--band-ink-2)}
+.p2 b{display:block;font:600 22px/1.1 'Barlow Condensed',sans-serif;color:var(--band-ink)}
+.mk-p .pn{margin:4px 12px 0}
+.mk-p[data-dir=b] .pn.first{margin-top:-44px;position:relative}
+.mk-p[data-dir=now] .pn{margin:4px 20px 0}
+.rows{list-style:none;margin:6px 0 0;padding:0}
+.row{display:grid;grid-template-columns:42px 28px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:56px;border-bottom:1px solid var(--rule)}
+.row:last-child{border-bottom:0}
+.tm b{display:block;font:600 17px/1 'Barlow Condensed',sans-serif}
+.tm small{display:block;font:500 13px/1.2 'Barlow Condensed',sans-serif;color:var(--ink-3)}
+.ti b{display:block;font-weight:500;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ti small{display:block;color:var(--ink-3);font-size:12.5px}
+.du{font:600 16px 'Barlow Condensed',sans-serif;white-space:nowrap}
+.pbar{margin-top:auto;flex:none;height:68px;background:var(--rail);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;justify-items:center;color:var(--rail-ink-2);font-size:11px}
+.pbar span{display:grid;justify-items:center;gap:3px}
+.pbar .on{color:var(--rail-ink);font-weight:600}
+.pbar .log{width:46px;height:46px;border-radius:50%;background:var(--pill);color:var(--on-pill);place-items:center}
+.mk-s{width:1100px;height:760px;display:grid;grid-template-columns:440px minmax(0,1fr);background:var(--solid);overflow:hidden}
+.sf{display:flex;flex-direction:column;justify-content:center;padding:0 56px;background:var(--solid);--lbar:var(--signal);--lfill:var(--solid);--lring:var(--ink)}
+.slogo{display:flex;align-items:center;gap:10px;font:600 24px/1 'Barlow Condensed',sans-serif}
+.sf h2{font:600 40px/1.05 'Barlow Condensed',sans-serif;margin-top:46px}
+.sf>p{margin:4px 0 0;color:var(--ink-3);font-size:14px}
+.sfl{margin-top:26px;border-top:2px solid var(--ink);padding-top:22px;display:grid;gap:16px}
+.fl span{display:block;font-weight:600;font-size:13px;margin-bottom:6px}
+.fl i{display:flex;align-items:center;height:42px;border:1px solid var(--rule-2);border-radius:8px;padding:0 12px;color:var(--ink-3);font-size:14px;font-style:normal;background:var(--solid)}
+.sb{height:42px;border-radius:8px;background:var(--signal);color:var(--on-signal);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:14px}
+.sf .sn2{margin-top:22px;border-top:1px solid var(--rule);padding-top:14px;font-size:13px;color:var(--ink-3)}
+.sa{position:relative;background:var(--art);overflow:hidden}
+.sa .art{position:absolute;inset:0;width:100%;height:100%}
+.mk-s[data-dir=now]{grid-template-columns:minmax(0,1fr)}
+.mk-s[data-dir=now] .sa,.mk-sp[data-dir=now] .sa{display:none}
+.mk-s[data-dir=now] .sf{width:380px;padding:0;justify-self:center}
+.mk-sp{width:360px;height:760px;display:flex;flex-direction:column;background:var(--solid);overflow:hidden;position:relative}
+.mk-sp .sa{order:-1;height:240px;flex:none}
+.mk-sp .sf{justify-content:flex-start;padding:26px 24px 0}
+.mk-sp .sf h2{margin-top:26px;font-size:34px}
+.mk-sp[data-dir=now] .sf{padding-top:76px}
+.mk-sp .art text{display:none}
+.mk-sp .pst{position:absolute;top:0;inset-inline:0;z-index:2;color:#fff}
+.mk-sp[data-dir=now] .pst{color:var(--ink)}
+.scard{position:absolute;left:40px;bottom:40px;width:316px;background:var(--solid);color:var(--ink);border-radius:14px;padding:16px 18px 14px;box-shadow:0 22px 48px -22px rgb(0 0 0/.6)}
+.mk[data-mode=night] .scard{box-shadow:0 0 0 1px var(--rule),0 22px 48px -22px rgb(0 0 0/.8)}
+.scard>span{font-size:13px;color:var(--ink-3)}
+.scard>b{display:block;font:600 40px/1 'Barlow Condensed',sans-serif;margin:2px 0 14px}
+.scard small{display:block;margin-top:12px;font-size:12.5px;color:var(--ink-3)}
+.art .ag{stroke:#fff;stroke-opacity:.08}
+.art .ln{fill:none;stroke-width:12;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1}
+.art .sn{fill:#fff;stroke:var(--a950);stroke-width:3.5}
+.art text{fill:#fff;font:600 17px 'Barlow Condensed',sans-serif;text-anchor:middle}
+.art .sn,.art text{transform-box:fill-box;transform-origin:center}
+.pre .art .ln{stroke-dashoffset:1}
+.pre .art .sn,.pre .art text,.pre .scard{opacity:0}
+.play .art .ln{animation:draw 1.1s cubic-bezier(.3,.7,.2,1) forwards}
+.play .art .ln:nth-child(2){animation-delay:.1s}.play .art .ln:nth-child(3){animation-delay:.2s}.play .art .ln:nth-child(4){animation-delay:.3s}
+.play .art .sn,.play .art text{animation:pop .35s ease-out .8s forwards}
+.play .scard{animation:rise .45s ease-out .9s forwards}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes pop{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.pre .art .ln{stroke-dashoffset:0}.pre .art .sn,.pre .art text,.pre .scard{opacity:1}.play .art *,.play .scard{animation:none!important}#replay{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.5M4.5 12h.5M4.5 18h.5"/></symbol>
+<symbol id="i-note" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="w">
+    <h1>A colour refresh for Tracker</h1>
+    <div><p class="lead">I recommend direction B, the colour band. Each page gets a band in your palette's colour carrying its title, filters and headline figures in white. Sections sit on white panels over a pale tint of the palette, and the menu rail takes the palette's deepest shade instead of near-black. Sign in gains a picture of a working day drawn as a route map, and busy days draw as solid blocks of project colour instead of rows of circles.</p>
+    <p class="meta">All front-end work, in three stages, with no change to the API or the database. Every new colour passes contrast in all 8 palettes, by day and at night.</p></div>
+  </div>
+</header>
+
+<div class="cw"><div class="w ctl" role="group" aria-label="Mock-up settings">
+  <div class="cg"><span class="cl">Direction</span><div class="seg">
+    <button type="button" data-set="dir:now">Today</button><button type="button" data-set="dir:a">A Soft panels</button><button type="button" data-set="dir:b">B Colour band</button><button type="button" data-set="dir:c">C Colour wash</button>
+  </div></div>
+  <div class="cg"><span class="cl">Palette</span><div class="sw" id="sw"></div><b class="pal" id="pal-name">Sage</b></div>
+  <div class="cg"><span class="cl">Mode</span><div class="seg"><button type="button" data-set="mode:day">Day</button><button type="button" data-set="mode:night">Night</button></div></div>
+</div></div>
+
+<main>
+<div class="w hero">
+  <div class="fit" data-w="1100" style="aspect-ratio:1100/760" role="img" aria-label="The dashboard in the chosen direction, palette and mode"><div class="mk mk-d" id="m-desk" data-follow data-dir="b" data-mode="day" aria-hidden="true"></div></div>
+  <div class="phc"><div class="fit ph" data-w="360" style="aspect-ratio:360/760" role="img" aria-label="The same dashboard on a phone"><div class="mk mk-p" id="m-phone" data-follow data-dir="b" data-mode="day" aria-hidden="true"></div></div></div>
+</div>
+<p class="w cap">Sample data: the people, projects and entries in every mock-up are fictional. Hover a block in a route line to see its entries.</p>
+<div class="w notes" aria-live="polite">
+  <div><h2 id="n-title">Colour band</h2><p id="n-text"></p></div>
+  <dl class="kv" id="n-dl"></dl>
+</div>
+
+<nav class="w links" aria-label="Sections">
+  <a href="#plain">What looks plain</a><a href="#directions">Three directions</a><a href="#signin">Sign in</a><a href="#busy">Busy days</a><a href="#roles">Colour roles</a><a href="#build">Stages</a><a href="#decide">Decisions</a>
+</nav>
+
+<section class="w sec" id="plain" aria-labelledby="plain-h">
+  <h2 id="plain-h">Today the colour lives in badges, not on the page</h2>
+  <p>The redesign took out the cards, gradients and shadows that made every block look equally important. That fixed the hierarchy, but it left almost nothing for the palette to colour. Measured on the screenshots the visual tests record, in Sage by day:</p>
+  <ul class="big">
+    <li><b>77%</b><span>of the dashboard is white. Most of the rest is the menu rail, which is the palette's darkest neutral, close to black in all 8 palettes, so changing the palette barely changes the screen.</span></li>
+    <li><b>2%</b><span>of the dashboard's pixels carry any colour: the Log time button, the selected menu item, the charts and the small project marks.</span></li>
+    <li><b>98%</b><span>of the Sign in screen is white: a 380px form alone in the middle of the page.</span></li>
+    <li><b id="s-stops">32</b><span>stops on one busy day in the example below. Every start and end gets a 9px circle, wider than the 6px line between them, so a day of short entries reads as a string of beads.</span></li>
+  </ul>
+</section>
+
+<section class="w sec" id="directions" aria-labelledby="dir-h">
+  <h2 id="dir-h">Three ways to add colour, and B adds the most for the least risk</h2>
+  <p>All three keep the timetable layout, the type, your 8 palettes and Night, and all three include the new route lines for busy days. They differ in where the colour goes. Switch between them with Direction at the top.</p>
+  <div class="tw"><table class="t stack">
+    <thead><tr><th scope="col"></th><th scope="col">A Soft panels</th><th scope="col" class="b">B Colour band</th><th scope="col">C Colour wash</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Page</th><td>Pale tint of your palette</td><td class="b">Pale tint of your palette</td><td>Soft gradient of your palette</td></tr>
+      <tr><th scope="row">Sections</th><td>White panels with a soft edge</td><td class="b">White panels, the first overlapping the band</td><td>Frosted, see-through panels</td></tr>
+      <tr><th scope="row">Top of each page</th><td>Title on the tint, figures in a panel</td><td class="b">A band in your palette's colour with the title, filters and figures in white</td><td>Title on the gradient, each figure on its own tile</td></tr>
+      <tr><th scope="row">Menu rail</th><td>Near-black, as now</td><td class="b">Your palette's deepest shade</td><td>A gradient of your palette's colour</td></tr>
+      <tr><th scope="row">How much colour</th><td>A little more</td><td class="b">Much more, in one place per page</td><td>The most, everywhere</td></tr>
+      <tr><th scope="row">Readability</th><td>Passes in every palette</td><td class="b">Passes in every palette (checks below)</td><td>Depends on what shows through each panel</td></tr>
+      <tr><th scope="row">Phones</th><td>Same panels</td><td class="b">The band holds today's total above the first panel</td><td>Frosted panels are the slowest to draw on older phones</td></tr>
+    </tbody>
+  </table></div>
+  <p class="verdict">B puts strong colour in one predictable place on each page, where the headline figures already sit, and keeps your project colours on white panels where they are easiest to tell apart. A is the fallback if B feels too strong. C looks best in a screenshot but is the hardest to keep readable, because text contrast changes with whatever shows through each panel.</p>
+</section>
+
+<section class="w sec" id="signin" aria-labelledby="si-h">
+  <h2 id="si-h">Sign in shows a working day as a route map</h2>
+  <div class="cols">
+    <p>The form keeps its fields and wording. Beside it, a picture in your palette's colour draws a day as a transit map: four lines in the project presets meet, run together and part again, with stations where work started and stopped, and a card showing what Tracker gives back. On phones the picture becomes a band above the form.</p>
+    <ul class="points">
+      <li>It follows Appearance: Sign in already uses the palette and mode last chosen in that browser, and the picture does too.</li>
+      <li>It moves once: the lines draw in over about a second as the page opens, and stay still for people who turn motion off.</li>
+      <li>It is decoration only: hidden from screen readers, and the card shows made-up figures, never an account's.</li>
+      <li>It adds no files: one inline drawing built from the palette, so Sign in still loads nothing extra.</li>
+    </ul>
+  </div>
+  <div class="duo">
+    <div class="fit" data-w="1100" style="aspect-ratio:1100/760" role="img" aria-label="Sign in on a laptop, with the route-map picture"><div class="mk mk-s si" id="m-si" data-follow data-dir="b" data-mode="day" aria-hidden="true"></div></div>
+    <div class="phc"><div class="fit ph" data-w="360" style="aspect-ratio:360/760" role="img" aria-label="Sign in on a phone, with the picture as a band above the form"><div class="mk mk-sp si" id="m-sip" data-follow data-dir="b" data-mode="day" aria-hidden="true"></div></div></div>
+  </div>
+  <button type="button" class="btn2" id="replay">Replay the drawing</button>
+</section>
+
+<section class="w sec" id="busy" aria-labelledby="busy-h">
+  <h2 id="busy-h">Busy days draw as blocks of colour, not rows of circles</h2>
+  <p>The same fictional week twice, with a few early and late entries that stretch the clock from 04:00 to 24:00, as busy weeks do. Monday has <span id="s-n">21</span> entries: the current rules draw them as <span id="s-segs">21</span> segments, <span id="s-thin">8</span> of them under 5px wide, between <span id="s-stops2">32</span> stops. The proposed rules draw <span id="s-blocks">20</span> blocks and 2 stops.</p>
+  <div class="busy">
+    <div class="bz"><div class="mk" data-dir="now" data-mode="day"><div class="sh"><h2>As the app draws it now</h2></div><div id="b-old"></div></div></div>
+    <div class="bz"><div class="mk" data-dir="b" data-mode="day"><div class="pn"><div class="sh"><h2>Proposed</h2><small>Hover a block</small></div><div id="b-new"></div></div></div></div>
+  </div>
+  <ul class="rules">
+    <li><b>Blocks instead of segments.</b>Each entry is a block in its project's colour, 12px tall in the week and 22px today, where the line is 6px and 12px now.</li>
+    <li><b>A clean cut where the project changes.</b>Neighbouring blocks are split by a 2px gap instead of a stop, and back-to-back entries of one project join into one block.</li>
+    <li><b>Two stops a day.</b>One where the day's first entry starts and one where the last ends. A break shows as bare track between blocks, with rounded ends either side.</li>
+    <li><b>Nothing too thin to see.</b>Every block is at least 3px wide, and today's line prints the project's code inside blocks wide enough to hold it.</li>
+    <li><b>Details on demand.</b>Hovering or focusing a block shows its times, project, duration and entries, and the arrow keys move from block to block.</li>
+    <li><b>More room for the week.</b>The dashboard gives the week the full width, with a faint hour grid across the days, so each hour gets more than twice the space.</li>
+  </ul>
+</section>
+
+<section class="w sec" id="roles" aria-labelledby="roles-h">
+  <h2 id="roles-h">Six new colour roles, checked in all 16 palette and mode combinations</h2>
+  <p>Each role is built from the palette's own ramps, like today's roles in <code>tokens.css</code>, so Appearance keeps restyling every page at once. These describe direction B; A uses the same page, panel and shadow without the band.</p>
+  <dl class="roles">
+    <div><dt>Page</dt><dd>By day, neutral 100 mixed with 40% accent 100. At night, neutral 950 darkened by 45%.</dd></div>
+    <div><dt>Panel</dt><dd>White by day. At night, neutral 950, today's night page, with a 1px rule as its edge, since panel and page differ by only 1.1:1.</dd></div>
+    <div><dt>Panel shadow</dt><dd>By day, a hairline shadow and a soft one tinted with accent 900. None at night.</dd></div>
+    <div><dt>Band</dt><dd>By day, accent 700 to accent 900 on a diagonal. At night, accent 800 and 900, each mixed into neutral 950.</dd></div>
+    <div><dt>Band text</dt><dd>White for titles and figures, accent 200 for labels and notes, accent 300 for chart marks. The Log time button turns white with accent 800 text.</dd></div>
+    <div><dt>Rail</dt><dd>Accent 950 by day, darkened by 45% at night, with labels in accent 200. The selected item stays accent 300.</dd></div>
+  </dl>
+  <p>The lowest contrast across the 8 palettes, worked out on this page from the same ramps as <code>themes.js</code>. All checks pass in <b id="sys-pass">16 of 16</b> palette and mode combinations. One change comes out of them: on the tinted page, quiet text moves from neutral 500 to neutral 600, because neutral 500 drops to <span id="n500">4.26</span>:1 there. Text on panels keeps today's colours.</p>
+  <div class="tw"><table class="t">
+    <thead><tr><th scope="col">Where</th><th scope="col">What</th><th scope="col" class="n">Day, lowest</th><th scope="col" class="n">Night, lowest</th><th scope="col" class="n">Needs</th></tr></thead>
+    <tbody id="sys"></tbody>
+  </table></div>
+</section>
+
+<section class="w sec" id="build" aria-labelledby="build-h">
+  <h2 id="build-h">Three stages, all front end, each one shippable</h2>
+  <p>Nothing changes in the API or the database. Each stage ships as a front-end upload only, and the PHP files on the server stay as they are.</p>
+  <div class="stages">
+    <article class="stage"><h3>Stage 1: Band and panels</h3><ul>
+      <li><code>tokens.css</code> gains the page, panel, shadow, band and rail roles, built from the palette ramps.</li>
+      <li>A shared page band, grown from <code>PageHeader</code>, on Dashboard, Tasks, Notes, Administration, Account and People. Sections move onto panels.</li>
+      <li>On the dashboard the figures move into the band and the week takes the full width.</li>
+      <li><code>tokens.test.js</code> checks the new pairs in all 16 combinations, and the screenshot baselines are recorded again.</li>
+    </ul><p class="done">Done when every page matches the mock-ups in 8 palettes, by day and at night, on desktop and phone, and all tests pass.</p></article>
+    <article class="stage"><h3>Stage 2: Busy-day route lines</h3><ul>
+      <li><code>timetable.js</code> joins back-to-back entries of one project, keeps blocks at least 3px wide and places the day's two stops.</li>
+      <li><code>RouteLine</code> draws blocks with 2px cuts, codes inside wide blocks, a card on hover and focus, and arrow keys between blocks.</li>
+      <li>The mock API gains a busy fictional week, so the screenshot tests cover it.</li>
+    </ul><p class="done">Done when a 20-entry day reads as blocks with two stops, unit tests cover joining and minimum widths, and axe passes.</p></article>
+    <article class="stage"><h3>Stage 3: Sign in picture</h3><ul>
+      <li><code>LoginPage</code> splits into the form and the route-map picture in the band colours; on phones the picture sits above the form.</li>
+      <li>The lines draw in once and stay still with reduced motion. The picture is hidden from screen readers.</li>
+    </ul><p class="done">Done when Sign in screenshots pass in 8 palettes, by day and at night, on desktop and phone, and axe passes.</p></article>
+  </div>
+</section>
+
+<section class="w sec" id="decide" aria-labelledby="decide-h">
+  <h2 id="decide-h">Five decisions before stage 1</h2>
+  <div class="tw"><table class="t stack">
+    <thead><tr><th scope="col">Decision</th><th scope="col">Recommended</th><th scope="col">Alternative</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Direction</th><td>B Colour band</td><td>A Soft panels, or C Colour wash</td></tr>
+      <tr><th scope="row">Menu rail</th><td>Your palette's deepest shade</td><td>Near-black, as now</td></tr>
+      <tr><th scope="row">Band at night</th><td>A deep shade of the palette</td><td>A neutral band, like the rest of Night</td></tr>
+      <tr><th scope="row">Sign in picture</th><td>Draws in once as the page opens</td><td>Still</td></tr>
+      <tr><th scope="row">Stops on busy days</th><td>Two a day: first start and last end</td><td>Also either side of breaks of an hour or more</td></tr>
+    </tbody>
+  </table></div>
+  <p class="verdict">Reply with a direction, or with changes to any of these, and I'll start on stage 1.</p>
+</section>
+</main>
+
+<p class="w foot">Sample data: the people, projects and entries in the mock-ups are fictional. Today's measurements come from the screenshot baselines in <code>frontend/e2e/__screenshots__/darwin</code>, in Sage by day.</p>
+<div id="tip" role="tooltip" hidden></div>
+
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const SH = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+const PAL = [
+  ['sage', 'Sage', ['#f0faf7','#dff3eb','#bee5d6','#8dceba','#56b397','#29947d','#167d6b','#0f6b5c','#105549','#10463d','#072a24'], ['#f8faf9','#eff3f1','#dfe6e2','#c0ccc6','#87978f','#64766c','#4e6057','#374b40','#24372d','#182a21','#0e1a14']],
+  ['ocean', 'Ocean', ['#eff7ff','#deedfd','#bddafb','#8ac0f5','#519ee8','#2c7bcb','#2164ad','#1e528f','#1e4576','#1d3b62','#12263f'], ['#f8fafc','#eef3f8','#dce5ef','#becddb','#8498ae','#5e7289','#495e75','#35495f','#25364a','#18283a','#0e1926']],
+  ['iris', 'Iris', ['#f7f4ff','#eee7fb','#ded1f5','#c5afeb','#a68bdc','#8968c6','#7351ac','#60418f','#503775','#432f61','#291b3e'], ['#faf9fc','#f2eff7','#e5e0ee','#cdc4db','#9b8fab','#766887','#5f526f','#493d58','#352b42','#251d31','#17121f']],
+  ['terracotta', 'Terracotta', ['#fff6f1','#fbe9df','#f3d0be','#e8ae92','#d98665','#c26645','#a84e32','#8e3e29','#733526','#602e23','#35180f'], ['#fcfaf8','#f5f0eb','#e9e0d7','#d3c5b8','#a89788','#7d6c5e','#655548','#4e4035','#392e25','#281f19','#19130f']],
+  ['rosewood', 'Rosewood', ['#fff4f7','#fce7ef','#f7ccdc','#eda5c0','#dc739b','#c34f7d','#a93b64','#8e2e52','#742744','#5c2037','#3a1222'], ['#fcf9fa','#f5eff2','#eadfe4','#d3c3cb','#a28d98','#74616d','#63515c','#503e49','#3c2c36','#2a1e26','#1b1318']],
+  ['amber', 'Amber', ['#fffaed','#fff1d0','#f9df9f','#efc76d','#dfa840','#c58925','#a86d17','#86530d','#704511','#5b3711','#352009'], ['#fcfaf5','#f5f1e8','#e8e0d0','#cfc3ac','#9f927a','#726855','#5e5544','#494031','#373023','#282218','#17140e']],
+  ['pine', 'Pine', ['#f0f8ef','#e1efdf','#c5dec0','#9cc698','#76ab73','#57924f','#42783c','#356135','#2d502d','#244024','#142a14'], ['#f8faf7','#f0f3ed','#e0e7dc','#c2ccbd','#8d9b88','#63725e','#51614d','#3b4c38','#293927','#1d2b1b','#101c0f']],
+  ['graphite', 'Graphite', ['#f5f6f8','#e8ebef','#d5dbe2','#b1bbc8','#8d99aa','#6e7b8d','#526074','#414d60','#343e4e','#28313f','#171e29'], ['#f9fafb','#f0f2f4','#e1e4e8','#c4c9d0','#919aa5','#626d79','#505b66','#3d4751','#29333d','#1c252e','#111920']],
+];
+
+// Colour maths, as in frontend/src/utils/projectColours.js.
+const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const unlin = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+const rgbOf = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+const toLab = ([r, g, b]) => {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s];
+};
+const fromLab = ([L, a, b]) => {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
+};
+const hexOf = (c) => '#' + c.map(v => Math.round(Math.min(1, Math.max(0, unlin(v))) * 255).toString(16).padStart(2, '0')).join('');
+const lift = (h, t) => { const c = toLab(rgbOf(h).map(lin)); const w = toLab([1, 1, 1]); return hexOf(fromLab(c.map((v, i) => v + (w[i] - v) * t))); };
+const lum = (h) => rgbOf(h).map(lin).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const inkOn = (h) => (cr(h, '#ffffff') >= cr(h, '#000000') ? '#fff' : '#000');
+const mix = (a, b, p) => '#' + rgbOf(a).map((v, i) => Math.round((v * p + rgbOf(b)[i] * (1 - p)) * 255).toString(16).padStart(2, '0')).join('');
+
+const P = {
+  CP: { name: 'Client portal', hex: '#0f766e' }, BR: { name: 'Brand refresh', hex: '#c2410c' },
+  DP: { name: 'Data pipeline', hex: '#4338ca' }, OA: { name: 'Ops & admin', hex: '#a16207' },
+  RE: { name: 'Research', hex: '#be185d' }, NP: { name: 'No project', hex: null },
+};
+for (const p of Object.values(P)) if (p.hex) p.ink = [inkOn(p.hex), inkOn(lift(p.hex, 0.32))];
+const col = (code) => (P[code].hex ? `color-mix(in oklab, ${P[code].hex}, #fff var(--lift))` : 'var(--no-project)');
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const mins = (t) => { const [h, m] = t.split(':'); return Number(h) * 60 + Number(m); };
+const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const fmt = (m) => { const h = Math.floor(m / 60); const r = m % 60; return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`; };
+const ic = (n) => `<svg class="ic"><use href="#i-${n}"/></svg>`;
+const logo = '<svg class="logo" viewBox="0 0 34 22"><rect class="lb" x="4" y="8" width="26" height="6" rx="3"/><circle class="ls" cx="8" cy="11" r="5" stroke-width="2.6"/><circle class="ls" cx="26" cy="11" r="5" stroke-width="2.6"/></svg>';
+const badge = (code) => (P[code].hex ? `<span class="bdg" style="--c:${col(code)};--bi:${P[code].ink[0]};--bin:${P[code].ink[1]}">${code}</span>` : '<span class="bdg no">–</span>');
+
+// A fictional busy week. Each entry: start, end, project code, title.
+const RAW = [
+  ['Mon 30', '04:40 05:15 RE Interview notes|05:15 05:30 OA Inbox|06:45 07:05 OA Standup prep|07:05 07:50 CP Checkout flow QA|07:50 08:05 RE Survey replies|08:05 08:50 CP Checkout flow QA|08:50 09:00 OA Inbox|09:00 09:40 DP ETL job monitoring|09:40 10:25 CP Sprint planning|10:25 10:40 BR Logo review|10:40 11:30 CP API pagination review|11:30 11:45 NP Email triage|12:30 13:15 DP Query tuning|13:15 13:30 OA Expenses|13:30 14:25 CP Accessibility pass|14:25 14:40 RE Interview synthesis|14:40 15:10 BR Landing page copy|15:10 15:55 CP Accessibility pass|16:40 17:05 DP Backfill check|17:05 17:20 OA Weekly report|19:30 20:05 RE Interview synthesis'],
+  ['Tue 1', '06:10 06:40 OA Inbox|06:40 07:30 DP ETL job monitoring|07:30 07:45 RE Survey replies|07:45 08:35 CP Sprint planning|08:35 08:50 BR Logo review|08:50 09:30 CP Checkout flow QA|09:30 09:45 OA Standup|09:45 10:40 DP Query tuning|10:40 10:55 NP Email triage|10:55 11:50 CP API pagination review|12:40 13:10 BR Landing page copy|13:10 13:30 RE Interview synthesis|13:30 14:20 CP Accessibility pass|14:20 14:35 OA Expenses|14:35 15:20 DP Backfill check|15:20 15:35 CP Code review|15:35 16:10 BR Brand guide|16:10 16:25 OA Weekly report|21:40 22:20 DP Nightly load check|22:20 23:10 DP Load fix'],
+  ['Wed 2', '07:00 07:20 OA Inbox|07:20 08:10 CP Checkout flow QA|08:10 08:25 RE Survey replies|08:25 09:05 CP Checkout flow QA|09:05 09:15 OA Standup|09:15 10:20 DP ETL job monitoring|10:20 10:35 BR Logo review|10:35 11:25 CP Sprint planning|11:25 11:40 NP Email triage|11:40 12:10 RE Interview synthesis|13:00 13:40 CP API pagination review|13:40 13:55 OA Expenses|13:55 14:45 DP Query tuning|14:45 15:00 CP Code review|15:00 15:40 BR Landing page copy|15:40 15:55 RE Survey replies|15:55 16:40 CP Accessibility pass|16:40 16:55 OA Weekly report|18:30 19:00 DP Backfill check'],
+  ['Thu 3', '07:10 07:40 OA Inbox|07:40 09:10 CP Checkout flow QA|09:10 09:25 RE Survey replies|09:25 10:40 DP Query tuning|10:40 10:55 OA Standup|10:55 12:05 CP API pagination review|12:45 13:20 BR Landing page copy|13:20 13:45 CP Accessibility pass'],
+];
+const WEEK = RAW.map(([d, s]) => {
+  const e = s.split('|').map(x => { const [a, b, code, ...t] = x.split(' '); return { s: mins(a), e: mins(b), code, title: t.join(' ') }; });
+  return { d, e, total: e.reduce((n, x) => n + x.e - x.s, 0) };
+});
+const TODAY = WEEK[3];
+const NOW = mins('14:10');
+const span = (list, now) => {
+  let a = 8 * 60; let b = 18 * 60;
+  for (const x of list) { a = Math.min(a, x.s); b = Math.max(b, x.e); }
+  if (now != null) { a = Math.min(a, now); b = Math.max(b, now); }
+  return { from: Math.floor(a / 60), to: Math.min(24, Math.ceil(b / 60)) };
+};
+const WSPAN = span(WEEK.flatMap(d => d.e));
+const TSPAN = span(TODAY.e, NOW);
+const WEEK_TOTAL = WEEK.reduce((n, d) => n + d.total, 0);
+const MONTH_TOTAL = WEEK.slice(1).reduce((n, d) => n + d.total, 0);
+const RANK = [['CP', 3850], ['DP', 2300], ['BR', 1145], ['RE', 1050], ['OA', 765], ['NP', 410]];
+const RANK_TOTAL = RANK.reduce((n, [, m]) => n + m, 0);
+
+// Thirty days of totals ending today: the four days above, and earlier weekdays filling the rest of the 30-day total.
+const DAYS = (() => {
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const w = Array.from({ length: 26 }, (_, i) => ([0, 6].includes((3 + i) % 7) ? (i === 10 ? 0.12 : 0) : 0.75 + rnd() * 0.5));
+  const rest = RANK_TOTAL - WEEK.reduce((n, d) => n + d.total, 0);
+  const sum = w.reduce((a, b) => a + b, 0);
+  const v = w.map(x => Math.round(x / sum * rest / 5) * 5);
+  const fix = rest - v.reduce((a, b) => a + b, 0);
+  v[v.indexOf(Math.max(...v))] += fix;
+  return [...v, ...WEEK.map(d => d.total)];
+})();
+
+// Route lines. The current rules follow RouteLine.jsx and index.css; the proposed ones are new.
+const ticks = ({ from, to }, W, gap) => {
+  const n = Math.max(1, to - from); const step = [1, 2, 3, 4, 6].find(c => W / (n / c) >= gap) ?? 6;
+  const out = []; for (let h = Math.ceil(from / step) * step; h <= to; h += step) out.push(h); return out;
+};
+const thin = (stops, gap) => {
+  const s = [...new Set(stops)].sort((a, b) => a - b); const k = [];
+  for (const x of s) if (!k.length || x - k.at(-1) >= gap) k.push(x);
+  const last = s.at(-1);
+  if (last != null && k.at(-1) !== last) { if (k.length > 1) k[k.length - 1] = last; else k.push(last); }
+  return k;
+};
+const blocksOf = (list) => {
+  const out = [];
+  for (const x of [...list].sort((a, b) => a.s - b.s)) {
+    const last = out.at(-1);
+    if (last && last.code === x.code && x.s - last.e <= 5) { last.e = x.e; last.items.push(x); } else out.push({ s: x.s, e: x.e, code: x.code, items: [x] });
+  }
+  return out;
+};
+const tipOf = (items) => {
+  const dur = items.reduce((n, x) => n + x.e - x.s, 0);
+  const what = items.length > 1 ? `${items.length} entries: ${items.map(x => x.title).join(', ')}` : items[0].title;
+  return [P[items[0].code].name, `${clock(items[0].s)}–${clock(items.at(-1).e)}, ${fmt(dur)}`, what].join('|');
+};
+const scale = (sp) => { const o = sp.span.from * 60; const len = Math.max(60, (sp.span.to - sp.span.from) * 60); return { len, x: (m) => (m - o) / len * 100 }; };
+const nowHTML = (sp, x) => {
+  if (sp.now == null) return '';
+  const at = x(sp.now); const edge = at < 8 ? ' s' : at > 92 ? ' e' : '';
+  return `<span class="nw${edge}" style="left:${at.toFixed(3)}%"><span>Now ${clock(sp.now)}</span></span>`;
+};
+const ticksHTML = (sp, W, x, gap) => (sp.ticks ? `<span class="tks">${ticks(sp.span, W, gap).map(t => `<span class="tk" style="left:${x(t * 60).toFixed(3)}%">${t === 24 ? '24:00' : clock(t * 60)}</span>`).join('')}</span>` : '');
+function oldRoute(sp, W) {
+  const { len, x } = scale(sp); const stop = sp.size === 'l' ? 15 : 9;
+  let h = '<span class="tr"></span>';
+  for (const e of sp.e) h += `<span class="sg" data-tip="${esc(tipOf([e]))}" style="left:calc(${x(e.s).toFixed(3)}% + 1px);width:calc(${(x(e.e) - x(e.s)).toFixed(3)}% - 2px);--c:${col(e.code)}"></span>`;
+  for (const m of thin(sp.e.flatMap(e => [e.s, e.e]), (stop + 3) / W * len)) h += `<span class="st" style="left:${x(m).toFixed(3)}%"></span>`;
+  return h + nowHTML(sp, x) + ticksHTML(sp, W, x, 52);
+}
+function newRoute(sp, W) {
+  const { x } = scale(sp);
+  let h = '<span class="tr"></span>';
+  if (sp.grid && !sp.axis) for (const t of ticks(sp.span, W, 56)) h += `<span class="gl" style="left:${x(t * 60).toFixed(3)}%"></span>`;
+  const bl = blocksOf(sp.e);
+  bl.forEach((b, i) => {
+    const L = x(b.s); const R = x(b.e); const px = (R - L) / 100 * W - 2;
+    const prev = bl[i - 1]; const next = bl[i + 1];
+    const cls = `bk${!prev || b.s - prev.e >= 15 ? ' l' : ''}${!next || next.s - b.e >= 15 ? ' r' : ''}`;
+    const p = P[b.code]; const label = sp.codes && p.hex && px >= 34 ? b.code : '';
+    const inks = p.ink ? `;--bi:${p.ink[0]};--bin:${p.ink[1]}` : '';
+    h += `<span class="${cls}" data-tip="${esc(tipOf(b.items))}" style="left:calc(${L.toFixed(3)}% + 1px);width:calc(${(R - L).toFixed(3)}% - 2px);--c:${col(b.code)}${inks}">${label}</span>`;
+  });
+  if (sp.e.length) for (const m of [Math.min(...sp.e.map(e => e.s)), Math.max(...sp.e.map(e => e.e))]) h += `<span class="st" style="left:${x(m).toFixed(3)}%"></span>`;
+  return h + nowHTML(sp, x) + ticksHTML(sp, W, x, sp.grid ? 56 : 52);
+}
+const SPEC = {
+  'hero-today': { e: TODAY.e, span: TSPAN, size: 'l', ticks: true, now: NOW, codes: true },
+  'phone-today': { e: TODAY.e, span: TSPAN, size: 'l', ticks: true, now: NOW, codes: true },
+  'si-card': { e: TODAY.e, span: TSPAN, size: 'm' },
+};
+for (const k of ['hero-week', 'busy-old', 'busy-new']) {
+  WEEK.forEach((d, i) => { SPEC[`${k}:${i}`] = { e: d.e, span: WSPAN, size: 's', grid: true }; });
+  SPEC[`${k}:axis`] = { e: [], span: WSPAN, size: 's', ticks: true, axis: true, grid: true };
+}
+const drawn = new WeakMap();
+function draw(el, force) {
+  const sp = SPEC[el.dataset.r]; if (!sp) return;
+  const mk = el.closest('.mk'); const kind = el.dataset.kind;
+  const old = kind === 'old' || (kind === 'auto' && mk.dataset.dir === 'now');
+  const W = el.offsetWidth; if (!W) return;
+  const key = `${W}${old ? 'o' : 'n'}`;
+  if (!force && drawn.get(el) === key) return;
+  drawn.set(el, key);
+  el.className = ['rt', old ? 'rt-old' : 'rt-new', sp.size, sp.ticks ? 'has-ticks' : '', sp.now != null ? 'has-now' : '', sp.axis ? 'axis' : ''].filter(Boolean).join(' ');
+  el.innerHTML = old ? oldRoute(sp, W) : newRoute(sp, W);
+}
+
+const weekTable = (id, kind) => `<table class="wk"><tbody>${WEEK.map((d, i) => `<tr${i === 3 ? ' class="td"' : ''}><th scope="row">${d.d}</th><td class="rc"><div class="rt" data-r="${id}:${i}" data-kind="${kind}"></div></td><td class="tt">${fmt(d.total)}${kind === 'old' ? '' : `<small>${d.e.length} entries</small>`}</td></tr>`).join('')}<tr class="ax"><td></td><td class="rc"><div class="rt" data-r="${id}:axis" data-kind="${kind}"></div></td><td></td></tr></tbody></table>`;
+const todayProjects = () => {
+  const by = new Map(); for (const e of TODAY.e) by.set(e.code, (by.get(e.code) ?? 0) + e.e - e.s);
+  return [...by].sort((a, b) => b[1] - a[1]);
+};
+const spark = [1830, 2040, 1860, 2190, 1980, 2100, WEEK_TOTAL];
+const status = '<b>9:41</b><svg viewBox="0 0 44 12"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="1" width="3" height="11" rx="1"/><rect x="24" y="1" width="18" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="26" y="3" width="12" height="6" rx="1.5"/></svg>';
+const lastEnd = clock(TODAY.e.at(-1).e);
+const maxDay = DAYS.indexOf(Math.max(...DAYS));
+const dayName = (i) => (i < 27 ? `November ${4 + i}` : `December ${i - 26}`);
+
+$('#m-desk').innerHTML = `
+<aside class="rl"><div class="brand">${logo}Time Tracker</div>
+  <nav class="nav">${[['grid', 'Dashboard', 1], ['list', 'Tasks'], ['note', 'Notes'], ['sliders', 'Administration'], ['user', 'Account']].map(([i, t, on]) => `<span class="${on ? 'on' : ''}">${ic(i)}${t}</span>`).join('')}</nav>
+  <div class="me"><span class="av">AR</span><span><b>Alex Rivera</b><small>Admin</small></span></div></aside>
+<div class="mn">
+  <header class="bd">
+    <div class="hd"><div><h1>Thursday, December 3</h1><p>Week 49, 2026</p></div><div class="acts"><span class="btn gh">${ic('down')}Weekly report</span><span class="btn cta">${ic('plus')}Log time</span></div></div>
+    <div class="flt"><span class="sel">${ic('cal')}Last 30 days${ic('chev')}</span><span class="sel">All projects${ic('chev')}</span><span class="sel">Group by day${ic('chev')}</span></div>
+    <div class="mets">
+      <div class="met"><span>Today</span><b>${fmt(TODAY.total)}</b><small>${TODAY.e.length} entries, last ended ${lastEnd}</small></div>
+      <div class="met"><span>This week</span><b>${fmt(WEEK_TOTAL)}</b><small><span class="spk">${spark.map(m => `<i style="height:${Math.round(m / 2400 * 100)}%"></i>`).join('')}</span>Last 7 weeks</small></div>
+      <div class="met"><span>This month</span><b>${fmt(MONTH_TOTAL)}</b><small>3 days logged</small></div>
+      <div class="met"><span>Last 30 days</span><b>${fmt(RANK_TOTAL)}</b><small>Client portal leads at ${Math.round(RANK[0][1] / RANK_TOTAL * 100)}%</small></div>
+    </div>
+  </header>
+  <section class="pn first"><div class="sh"><h2>Today</h2><ul class="lg">${todayProjects().map(([c, m]) => `<li>${badge(c)}${esc(P[c].name)}<b>${fmt(m)}</b></li>`).join('')}</ul></div><div class="rt" data-r="hero-today" data-kind="auto"></div></section>
+  <div class="g2">
+    <section class="pn wkp"><div class="sh"><h2>This week</h2><small>When you worked, day by day</small></div>${weekTable('hero-week', 'auto')}</section>
+    <section class="pn"><div class="sh"><h2>Last 30 days by project</h2><small>${fmt(RANK_TOTAL)} in all</small></div>${RANK.map(([c, m]) => `<div class="rk">${badge(c)}<span>${esc(P[c].name)}</span><i style="width:${(m / RANK[0][1] * 100).toFixed(1)}%;--c:${col(c)}"></i><b>${fmt(m)}</b><small>${Math.round(m / RANK_TOTAL * 100)}%</small></div>`).join('')}</section>
+    <section class="pn"><div class="sh"><h2>Hours per day</h2><small>Most on ${dayName(maxDay)}, ${fmt(DAYS[maxDay])}</small></div><div class="hc">${DAYS.map(m => `<i style="height:${Math.max(1, m / 720 * 100).toFixed(1)}%"></i>`).join('')}</div></section>
+  </div>
+</div>`;
+
+$('#m-phone').innerHTML = `
+<div class="bd"><div class="pst">${status}</div>
+  <h1 class="pdt">Thursday, December 3</h1>
+  <div class="pm"><span>Today</span><b>${fmt(TODAY.total)}</b><small>${TODAY.e.length} entries, last ended ${lastEnd}</small></div>
+  <div class="p2"><span>This week<b>${fmt(WEEK_TOTAL)}</b></span><span>This month<b>${fmt(MONTH_TOTAL)}</b></span></div></div>
+<section class="pn first"><div class="rt" data-r="phone-today" data-kind="auto"></div>
+  <ul class="rows">${TODAY.e.slice(0, 4).map(e => `<li class="row"><span class="tm"><b>${clock(e.s)}</b><small>${clock(e.e)}</small></span>${badge(e.code)}<span class="ti"><b>${esc(e.title)}</b><small>${esc(P[e.code].name)}</small></span><span class="du">${fmt(e.e - e.s)}</span></li>`).join('')}</ul></section>
+<nav class="pbar"><span class="on">${ic('grid')}Dashboard</span><span>${ic('list')}Tasks</span><span class="log">${ic('plus')}</span><span>${ic('note')}Notes</span><span>${ic('user')}Account</span></nav>`;
+
+const LINES = [['#0b9dcb', 150, 344, 120], ['#b48e23', 260, 368, 240], ['#d03f70', 500, 392, 520], ['#9147e9', 610, 416, 640]];
+const art = () => {
+  let grid = ''; for (let x = 33; x < 660; x += 66) grid += `<line class="ag" x1="${x}" x2="${x}" y1="0" y2="760"/>`;
+  const lines = LINES.map(([hex, yl, yt, yr]) => `<path class="ln" pathLength="1" style="stroke:color-mix(in oklab, ${hex}, #fff 32%)" d="M-30 ${yl}H${210 - Math.abs(yt - yl)}L210 ${yt}H450L${450 + Math.abs(yr - yt)} ${yr}H700"/>`).join('');
+  const hubs = [270, 390].map(x => `<rect class="sn" x="${x - 12}" y="331" width="24" height="98" rx="12"/>`).join('');
+  const stations = [[56, 260], [56, 500], [624, 240], [624, 520]].map(([x, y]) => `<circle class="sn" cx="${x}" cy="${y}" r="8"/>`).join('');
+  const labels = [[56, 238, '08:30'], [270, 318, '10:30'], [390, 318, '13:45'], [624, 552, '17:15']].map(([x, y, t]) => `<text x="${x}" y="${y}">${t}</text>`).join('');
+  return `<svg class="art" viewBox="0 0 660 760" preserveAspectRatio="xMidYMid slice">${grid}<g>${lines}</g>${hubs}${stations}${labels}</svg>`;
+};
+const form = `<div class="sf"><div class="slogo">${logo}Time Tracker</div><h2>Sign in</h2><p>Log your time and see where it goes.</p>
+  <div class="sfl"><div class="fl"><span>Email address</span><i>you@company.com</i></div><div class="fl"><span>Password</span><i></i></div><div class="sb">Sign in ${ic('arrow')}</div></div>
+  <p class="sn2">Accounts are created by an administrator. Ask yours if you can’t sign in.</p></div>`;
+$('#m-si').innerHTML = `${form}<div class="sa">${art()}<div class="scard"><span>Today</span><b>${fmt(TODAY.total)}</b><div class="rt" data-r="si-card" data-kind="new"></div><small>${TODAY.e.length} entries, last ended ${lastEnd}</small></div></div>`;
+$('#m-sip').innerHTML = `<div class="pst">${status}</div>${form}<div class="sa">${art()}</div>`;
+$('#b-old').innerHTML = weekTable('busy-old', 'old');
+$('#b-new').innerHTML = weekTable('busy-new', 'new');
+
+// Direction notes.
+const DIRS = {
+  now: ['Today', '', 'A white page with sections divided by hairline rules, and a near-black rail. Colour appears in the Log time button, the selected menu item, the charts and the project marks.', [['Page', 'White'], ['Sections', 'Divided by rules'], ['Top', 'Title on white'], ['Rail', 'Near-black'], ['Busy days', 'A stop at every start and end']]],
+  a: ['Soft panels', '', 'The page takes a pale tint of your palette, and each section sits on a white panel with rounded corners and a soft edge. The rail stays near-black. The calmest change: more depth and a little more colour.', [['Page', 'Pale tint of the palette'], ['Sections', 'White panels'], ['Top', 'Title on the tint'], ['Rail', 'Near-black'], ['Busy days', 'Blocks, two stops a day']]],
+  b: ['Colour band', 'Recommended', 'A band in your palette’s colour runs across the top of each page, with the title, filters and headline figures in white. Sections sit on white panels, the first overlapping the band, and the rail takes the palette’s deepest shade. The most colour for the least risk.', [['Page', 'Pale tint of the palette'], ['Sections', 'White panels'], ['Top', 'Band in the palette’s colour'], ['Rail', 'The palette’s deepest shade'], ['Busy days', 'Blocks, two stops a day']]],
+  c: ['Colour wash', '', 'The page sits in a soft gradient of your palette, with frosted, see-through panels and each figure on its own tile. The rail is a gradient of the palette’s colour. The boldest look, but readability depends on what shows through each panel.', [['Page', 'Gradient of the palette'], ['Sections', 'Frosted panels'], ['Top', 'Title on the gradient, figure tiles'], ['Rail', 'Gradient of the palette’s colour'], ['Busy days', 'Blocks, two stops a day']]],
+};
+function notes(dir) {
+  const [title, tag, text, rows] = DIRS[dir];
+  const h = $('#n-title'); h.textContent = title;
+  if (tag) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = tag; h.append(t); }
+  $('#n-text').textContent = text;
+  $('#n-dl').replaceChildren(...rows.flatMap(([k, v]) => { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; return [dt, dd]; }));
+}
+
+// Contrast of the proposed roles, lowest across the palettes.
+const PRESETS = ['#d03f70', '#b48e23', '#465c00', '#0b9dcb', '#0021b9', '#9147e9', '#711654'];
+const tint = (A, N) => mix(N[1], A[1], 0.6);
+const nightPage = (N) => mix(N[10], '#000000', 0.55);
+const nightBand = (A, N) => mix(A[8], N[10], 0.55);
+const nightRail = (A) => mix(A[10], '#000000', 0.55);
+const CHECKS = [
+  ['Page', 'Quiet text on the page', (A, N) => cr(N[6], tint(A, N)), (A, N) => cr(N[4], nightPage(N)), 4.5],
+  ['Panel', 'Quiet text on a panel', (A, N) => cr(N[5], '#ffffff'), (A, N) => cr(N[4], N[10]), 4.5],
+  ['Panel', 'Project lines, all 7 presets', () => Math.min(...PRESETS.map(h => cr(h, '#ffffff'))), (A, N) => Math.min(...PRESETS.map(h => cr(lift(h, 0.32), N[10]))), 3],
+  ['Band', 'Titles and figures', (A) => cr('#ffffff', A[7]), (A, N) => cr(N[0], nightBand(A, N)), 4.5],
+  ['Band', 'Labels and notes', (A) => cr(A[2], A[7]), (A, N) => cr(A[2], nightBand(A, N)), 4.5],
+  ['Band', 'Sparkline bars', (A) => cr(A[3], A[7]), (A, N) => cr(A[3], nightBand(A, N)), 3],
+  ['Band', 'Log time button', (A) => cr(A[8], '#ffffff'), (A, N) => cr(N[10], A[3]), 4.5],
+  ['Rail', 'Menu labels', (A) => cr(A[2], A[10]), (A) => cr(A[2], nightRail(A)), 4.5],
+  ['Rail', 'Selected item', (A, N) => cr(N[10], A[3]), (A, N) => cr(N[10], A[3]), 4.5],
+];
+{
+  const rows = CHECKS.map(([where, what, day, night, need]) => ({ where, what, need, d: PAL.map(p => day(p[2], p[3])), n: PAL.map(p => night(p[2], p[3])) }));
+  let pass = 0;
+  PAL.forEach((_, i) => { for (const m of ['d', 'n']) if (rows.every(r => r[m][i] >= r.need)) pass++; });
+  $('#sys').innerHTML = rows.map(r => `<tr><th scope="row">${r.where}</th><td>${r.what}</td><td class="n">${Math.min(...r.d).toFixed(2)}:1</td><td class="n">${Math.min(...r.n).toFixed(2)}:1</td><td class="n">${r.need}:1</td></tr>`).join('');
+  $('#sys-pass').textContent = `${pass} of ${PAL.length * 2}`;
+  $('#n500').textContent = Math.min(...PAL.map(p => cr(p[3][5], tint(p[2], p[3])))).toFixed(2);
+}
+
+function stats() {
+  const row = $('[data-r="busy-old:0"]'); const mon = WEEK[0];
+  if (!row || !row.offsetWidth) return;
+  const { len } = scale(SPEC['busy-old:0']);
+  const stops = String(row.querySelectorAll('.st').length);
+  $('#s-n').textContent = mon.e.length;
+  $('#s-segs').textContent = mon.e.length;
+  $('#s-thin').textContent = mon.e.filter(e => (e.e - e.s) / len * row.offsetWidth - 2 < 5).length;
+  $('#s-stops').textContent = stops;
+  $('#s-stops2').textContent = stops;
+  $('#s-blocks').textContent = blocksOf(mon.e).length;
+}
+
+// Settings: direction, palette and mode, remembered in this browser.
+const st = { dir: 'b', pal: 'sage', mode: 'day' };
+try { Object.assign(st, JSON.parse(localStorage.getItem('tracker-refresh') || '{}')); } catch { /* storage may be unavailable */ }
+if (!DIRS[st.dir]) st.dir = 'b';
+if (!PAL.some(p => p[0] === st.pal)) st.pal = 'sage';
+if (!['day', 'night'].includes(st.mode)) st.mode = 'day';
+$('#sw').innerHTML = PAL.map(p => `<button type="button" data-set="pal:${p[0]}" aria-label="${p[1]}" title="${p[1]}"><i style="--c1:${p[2][7]};--c2:${p[2][3]}"></i></button>`).join('');
+function apply() {
+  const pal = PAL.find(p => p[0] === st.pal);
+  const root = document.documentElement.style;
+  SH.forEach((s, i) => { root.setProperty(`--a${s}`, pal[2][i]); root.setProperty(`--n${s}`, pal[3][i]); });
+  for (const m of $$('.mk')) { m.dataset.mode = st.mode; if (m.hasAttribute('data-follow')) m.dataset.dir = st.dir; }
+  for (const b of $$('[data-set]')) { const [k, v] = b.dataset.set.split(':'); b.setAttribute('aria-pressed', String(st[k] === v)); }
+  $('#pal-name').textContent = pal[1];
+  notes(st.dir);
+  for (const el of $$('.rt[data-r]')) draw(el);
+  stats();
+  try { localStorage.setItem('tracker-refresh', JSON.stringify(st)); } catch { /* storage may be unavailable */ }
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-set]'); if (!b) return;
+  const [k, v] = b.dataset.set.split(':'); st[k] = v; apply();
+});
+
+// Mock-ups keep their design size and scale to their frame.
+function fit() { for (const f of $$('.fit')) f.firstElementChild.style.transform = `scale(${Math.min(1, f.clientWidth / Number(f.dataset.w))})`; }
+const fitObserver = new ResizeObserver(fit);
+$$('.fit').forEach(f => fitObserver.observe(f));
+const routeObserver = new ResizeObserver(entries => { for (const e of entries) draw(e.target); stats(); });
+
+apply();
+fit();
+$$('.rt[data-r]').forEach(el => routeObserver.observe(el));
+document.fonts?.ready.then(() => { for (const el of $$('.rt[data-r]')) draw(el, true); stats(); });
+
+// Hover cards for route-line blocks.
+const tip = $('#tip');
+const hideTip = () => { tip.hidden = true; };
+const showTip = (t) => {
+  tip.replaceChildren(...t.dataset.tip.split('|').map((line, i) => { const el = document.createElement(i ? 'span' : 'b'); el.textContent = line; return el; }));
+  tip.hidden = false;
+  const r = t.getBoundingClientRect(); const w = tip.offsetWidth; const h = tip.offsetHeight;
+  const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2));
+  const top = r.top - h - 10 < 8 ? r.bottom + 10 : r.top - h - 10;
+  tip.style.left = `${left}px`; tip.style.top = `${top}px`;
+};
+document.addEventListener('pointerover', (ev) => { const t = ev.target.closest('[data-tip]'); if (t) showTip(t); else hideTip(); });
+window.addEventListener('scroll', hideTip, { passive: true });
+
+// Sign in's picture draws in once it comes into view, and again on Replay.
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const play = (m) => { m.classList.remove('play'); void m.offsetWidth; m.classList.add('play'); };
+if (!still) {
+  const sis = $$('.si'); sis.forEach(m => m.classList.add('pre'));
+  const seen = new IntersectionObserver((entries) => { for (const e of entries) if (e.isIntersecting) { play(e.target); seen.unobserve(e.target); } }, { threshold: 0.3 });
+  sis.forEach(m => seen.observe(m));
+  $('#replay').addEventListener('click', () => sis.forEach(play));
+}
+}
+</script>
+</body>
+</html>

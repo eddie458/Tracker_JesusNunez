@@ -15,10 +15,17 @@ export function useTab(tabs, param = 'tab') {
   return [current, select];
 }
 
-// Tabs that switch between the parts of a page. The arrow keys, Home and End move between the tabs
-// and show each one, as in the ARIA tabs pattern, and Tab moves on into the panel.
-export default function Tabs({ label, tabs, current, onSelect, className = '', children }) {
+// The ids that tie a tab list to its panel, which sit apart: the list on the page's band, the
+// chosen part of the page below it on a panel.
+export function useTabIds() {
   const id = useId();
+  return { tab: tabId => `${id}-${tabId}`, panel: `${id}-panel` };
+}
+
+// Tabs that switch between the parts of a page, on the page's band. The arrow keys, Home and End
+// move between the tabs and show each one, as in the ARIA tabs pattern, and Tab moves on into the
+// panel.
+export function TabList({ ids, label, tabs, current, onSelect, className = '' }) {
   const buttons = useRef({});
   const move = (event, index) => {
     const targets = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 };
@@ -29,18 +36,20 @@ export default function Tabs({ label, tabs, current, onSelect, className = '', c
     buttons.current[next.id]?.focus();
   };
   return (
-    <div className={className}>
-      <div role="tablist" aria-label={label} className="flex gap-[26px] border-b border-rule">
-        {tabs.map((tab, index) => (
-          <button key={tab.id} ref={element => { buttons.current[tab.id] = element; }} type="button" role="tab"
-            id={`${id}-${tab.id}`} aria-controls={`${id}-panel`} aria-selected={tab.id === current}
-            tabIndex={tab.id === current ? 0 : -1} onClick={() => onSelect(tab.id)} onKeyDown={event => move(event, index)}
-            className="whitespace-nowrap pb-[11px] pt-2.5 text-[15px] font-medium text-ink-3 transition-colors hover:text-ink aria-selected:font-semibold aria-selected:text-ink aria-selected:shadow-[inset_0_-3px_0_var(--ink)]">
-            {tab.label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${current}`} className="pt-6">{children}</div>
+    <div role="tablist" aria-label={label} className={`flex gap-[26px] border-b border-band-rule ${className}`}>
+      {tabs.map((tab, index) => (
+        <button key={tab.id} ref={element => { buttons.current[tab.id] = element; }} type="button" role="tab"
+          id={ids.tab(tab.id)} aria-controls={ids.panel} aria-selected={tab.id === current}
+          tabIndex={tab.id === current ? 0 : -1} onClick={() => onSelect(tab.id)} onKeyDown={event => move(event, index)}
+          className="whitespace-nowrap pb-[11px] pt-2.5 text-[15px] font-medium text-band-ink-2 transition-colors hover:text-band-ink aria-selected:font-semibold aria-selected:text-band-ink aria-selected:shadow-[inset_0_-3px_0_var(--band-ink)]">
+          {tab.label}
+        </button>
+      ))}
     </div>
   );
+}
+
+// The chosen tab's part of the page, on a panel.
+export function TabPanel({ ids, current, className = '', children }) {
+  return <div role="tabpanel" id={ids.panel} aria-labelledby={ids.tab(current)} className={`panel ${className}`}>{children}</div>;
 }

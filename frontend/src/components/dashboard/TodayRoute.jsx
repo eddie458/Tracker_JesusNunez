@@ -6,8 +6,8 @@ import LineBadge from '../ui/LineBadge.jsx';
 import RouteLine from '../ui/RouteLine.jsx';
 import TimetableRow from '../ui/TimetableRow.jsx';
 
-// Today as a large route line with a Now marker, and a legend of its projects. On phones the
-// legend gives way to the day's entries, as rows that open them.
+// Today as a large route line with a Now marker and project codes in its blocks, and a legend of
+// its projects. On phones the legend gives way to the day's entries, as rows that open them.
 export default function TodayRoute({ tasks, now, onOpen, className = '' }) {
   const id = useId();
   const projects = dayProjects(tasks);
@@ -27,7 +27,7 @@ export default function TodayRoute({ tasks, now, onOpen, className = '' }) {
           </ul>
         )}
       </div>
-      <RouteLine entries={routeEntries(tasks)} size="l" ticks now={now} label={`Today: ${routeDescription(tasks)}`} className="max-sm:mx-1" />
+      <RouteLine entries={routeEntries(tasks)} size="l" ticks codes now={now} label={`Today: ${routeDescription(tasks)}`} className="max-sm:mx-1" />
       {tasks.length > 0 && (
         // The figures below draw their own rule, so the last row leaves its own off.
         <ul aria-label="Entries today" className="sm:hidden [&>li:last-child>button]:border-b-0">

@@ -6,11 +6,11 @@ import SectionHead from './SectionHead.jsx';
 
 // Projects ranked by time in the chosen dates: each named beside its bar in the project's colour,
 // with its time and share of the total in aligned columns. `shares` comes from projectShares().
-export default function ProjectRanking({ shares, title, note, empty }) {
+export default function ProjectRanking({ shares, title, note, empty, className = '' }) {
   const id = useId();
   const peak = shares.rows[0]?.minutes || 1;
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={id} className={className}>
       <SectionHead id={id} title={title} note={shares.rows.length ? note : null} />
       {shares.rows.length ? (
         <table className="w-full table-fixed border-collapse">

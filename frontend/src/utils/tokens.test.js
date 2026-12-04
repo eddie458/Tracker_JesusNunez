@@ -99,14 +99,24 @@ function paint(name, roles, ramps, beneath) {
   return over(percent ? { ...color, a: color.a * Number(percent) / 100 } : color, beneath);
 }
 
+// The colours a background role can show: one, or each stop of a gradient such as the band. Light
+// text is hardest to read where a gradient is lightest, and that is always at one of its stops.
+function backgrounds(name, roles, ramps, beneath) {
+  const gradient = roles[name]?.match(/^linear-gradient\((.*)\)$/);
+  if (!gradient) return [paint(name, roles, ramps, beneath)];
+  return args(gradient[1]).filter(part => !/^[\d.]+deg$/.test(part))
+    .map(part => over(resolve(part.replace(/\s+[\d.]+%$/, ''), roles, ramps), beneath));
+}
+
 function ratio(theme, mode, fg, bg) {
   const roles = mode === 'night' ? NIGHT : DAY;
   const ramps = themeVariables(theme.id);
   const canvas = resolve('var(--canvas)', roles, ramps);
-  const back = paint(bg, roles, ramps, canvas);
-  const front = paint(fg, roles, ramps, back);
-  const [hi, lo] = [luminance(front), luminance(back)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
+  return Math.min(...backgrounds(bg, roles, ramps, canvas).map((back) => {
+    const front = paint(fg, roles, ramps, back);
+    const [hi, lo] = [luminance(front), luminance(back)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  }));
 }
 
 // [text or mark, what it sits on, the WCAG minimum]
@@ -129,6 +139,15 @@ const PAIRS = [
   // Focus rings, selected borders and chart marks, and the rail's current page against the rail.
   ['signal', 'canvas', GRAPHIC], ['signal', 'surface', GRAPHIC], ['chart', 'canvas', GRAPHIC],
   ['no-project', 'canvas', GRAPHIC], ['rail-signal', 'rail', GRAPHIC], ['rail-ink', 'rail', GRAPHIC],
+  // Text straight on the page, between panels; quiet text there is page-ink-3.
+  ['ink', 'page', TEXT], ['ink-2', 'page', TEXT], ['page-ink-3', 'page', TEXT],
+  // The band, at every stop of its gradient: titles and figures, labels and notes, the main action,
+  // and the sparkline's marks. Focus rings on the band are band-ink.
+  ['band-ink', 'band', TEXT], ['band-ink-2', 'band', TEXT],
+  ['on-band-action', 'band-action', TEXT], ['on-band-action', 'band-action-hover', TEXT],
+  ['band-mark', 'band', GRAPHIC], ['band-now', 'band', GRAPHIC], ['band-action', 'band', GRAPHIC], ['band-ink', 'band', GRAPHIC],
+  // Sign in's picture: its stations and times are white on the deeper band colour.
+  ['band-ink', 'art', TEXT],
 ];
 
 test('every palette meets WCAG AA for text and marks in day and night', () => {
@@ -153,4 +172,8 @@ test('the contrast maths matches known values', () => {
   const mixed = resolve('color-mix(in oklab, #000 50%, #fff)', {}, {});
   assert.ok(mixed.r > 0.3 && mixed.r < 0.5, 'oklab mid-grey is lighter than sRGB 50%');
   assert.deepEqual(resolve('color-mix(in srgb, #ffffff 16%, transparent)', {}, {}), { r: 1, g: 1, b: 1, a: 0.16 });
+  // The band is checked at each of its stops: three by day, two at night.
+  assert.equal(backgrounds('band', DAY, ramps, white).length, 3);
+  assert.equal(backgrounds('band', NIGHT, ramps, white).length, 2);
+  assert.deepEqual(backgrounds('band', DAY, ramps, white)[0], resolve('rgb(var(--accent-700))', DAY, ramps));
 });

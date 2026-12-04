@@ -12,18 +12,40 @@
 :root,
 [data-mode='day'] {
   color-scheme: light;
+  /* Panels, dialogs and fields. Pages sit on the page colour, with their sections on panels. */
   --canvas: #fff;
   --surface: rgb(var(--neutral-50));
   --surface-2: rgb(var(--neutral-100));
   --ink: rgb(var(--neutral-950));
   --ink-2: rgb(var(--neutral-700));
-  /* Quiet text, for the canvas and surface; on surface-2 use ink-2. */
+  /* Quiet text, for the canvas and surface; on surface-2 use ink-2, and on the page, page-ink-3. */
   --ink-3: rgb(var(--neutral-500));
   --rule: rgb(var(--neutral-200));
   --rule-2: rgb(var(--neutral-300));
-  --rail: rgb(var(--neutral-950));
+  /* Behind the panels: a pale tint of the palette. */
+  --page: color-mix(in srgb, rgb(var(--neutral-100)) 60%, rgb(var(--accent-100)));
+  --page-ink-3: rgb(var(--neutral-600));
+  /* A panel is the canvas with a soft shadow by day; at night, an edge instead. */
+  --panel-edge: transparent;
+  --panel-shadow: 0 1px 2px color-mix(in srgb, rgb(var(--neutral-950)) 7%, transparent), 0 10px 26px -16px color-mix(in srgb, rgb(var(--accent-900)) 40%, transparent);
+  /* The band across the top of each page, in the palette's colour, and what sits on it: titles and
+     figures, labels and notes, chart marks, this week's mark, rules, and the main action. */
+  --band: linear-gradient(125deg, rgb(var(--accent-700)), rgb(var(--accent-800)) 60%, rgb(var(--accent-900)));
+  --band-ink: #fff;
+  --band-ink-2: rgb(var(--accent-200));
+  --band-mark: rgb(var(--accent-300));
+  --band-now: #fff;
+  --band-rule: rgb(255 255 255 / 0.22);
+  --band-hover: rgb(255 255 255 / 0.12);
+  --band-action: #fff;
+  --band-action-hover: rgb(var(--accent-50));
+  --on-band-action: rgb(var(--accent-800));
+  /* Sign in's picture: the band's colour, deeper. */
+  --art: linear-gradient(140deg, rgb(var(--accent-700)), rgb(var(--accent-800)) 45%, rgb(var(--accent-950)));
+  --art-stop: rgb(var(--accent-950));
+  --rail: rgb(var(--accent-950));
   --rail-ink: #fff;
-  --rail-ink-2: rgb(var(--neutral-300));
+  --rail-ink-2: rgb(var(--accent-200));
   --rail-rule: rgb(255 255 255 / 0.12);
   --rail-signal: rgb(var(--accent-300));
   --on-rail-signal: rgb(var(--neutral-950));
@@ -58,9 +80,26 @@
   --ink-3: rgb(var(--neutral-400));
   --rule: rgb(var(--neutral-800));
   --rule-2: rgb(var(--neutral-700));
-  --rail: color-mix(in srgb, rgb(var(--neutral-950)) 55%, #000);
+  --page: color-mix(in srgb, rgb(var(--neutral-950)) 55%, #000);
+  --page-ink-3: rgb(var(--neutral-400));
+  /* Panel and page differ by little at night, so panels take a hairline edge. */
+  --panel-edge: rgb(var(--neutral-800));
+  --panel-shadow: none;
+  --band: linear-gradient(125deg, color-mix(in srgb, rgb(var(--accent-800)) 55%, rgb(var(--neutral-950))), color-mix(in srgb, rgb(var(--accent-900)) 35%, rgb(var(--neutral-950))));
+  --band-ink: rgb(var(--neutral-50));
+  --band-ink-2: rgb(var(--accent-200));
+  --band-mark: rgb(var(--accent-300));
+  --band-now: rgb(var(--neutral-50));
+  --band-rule: rgb(255 255 255 / 0.14);
+  --band-hover: rgb(255 255 255 / 0.08);
+  --band-action: rgb(var(--accent-300));
+  --band-action-hover: rgb(var(--accent-200));
+  --on-band-action: rgb(var(--neutral-950));
+  --art: linear-gradient(140deg, color-mix(in srgb, rgb(var(--accent-800)) 60%, rgb(var(--neutral-950))), color-mix(in srgb, rgb(var(--accent-950)) 55%, #000));
+  --art-stop: color-mix(in srgb, rgb(var(--accent-950)) 55%, #000);
+  --rail: color-mix(in srgb, rgb(var(--accent-950)) 55%, #000);
   --rail-ink: rgb(var(--neutral-50));
-  --rail-ink-2: rgb(var(--neutral-400));
+  --rail-ink-2: rgb(var(--accent-200));
   --rail-rule: rgb(255 255 255 / 0.08);
   --rail-signal: rgb(var(--accent-300));
   --on-rail-signal: rgb(var(--neutral-950));

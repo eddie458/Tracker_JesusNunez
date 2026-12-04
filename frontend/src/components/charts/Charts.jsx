@@ -22,11 +22,11 @@ function hourAxis(data) {
 }
 
 // A chart's section: heading, note, and a switch between the chart and a table of its figures.
-function ChartSection({ title, note, table, empty, children }) {
+function ChartSection({ title, note, table, empty, className = '', children }) {
   const id = useId();
   const [view, setView] = useState('chart');
   return (
-    <section aria-labelledby={`${id}-title`} className="min-w-0">
+    <section aria-labelledby={`${id}-title`} className={`min-w-0 ${className}`}>
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id={`${id}-title`} className="font-heading text-[21px] font-semibold leading-tight text-ink">{title}</h2>
@@ -85,7 +85,7 @@ function ChartTooltip({ active, payload, label, week = false }) {
 }
 
 // Hours per day or per week in the chosen dates, as thin bars.
-export function HoursChart({ rows, from, to, period = 'day' }) {
+export function HoursChart({ rows, from, to, period = 'day', className }) {
   const week = period === 'week';
   const data = fillPeriods(rows, from, to, period);
   const total = data.reduce((sum, row) => sum + minutesOf(row.hours), 0);
@@ -97,7 +97,7 @@ export function HoursChart({ rows, from, to, period = 'day' }) {
       rows={data.map(row => ({ key: row.label, head: formatChartDate(row.label, true), minutes: minutesOf(row.hours) }))} />
   );
   return (
-    <ChartSection title={title} note={note} table={table} empty={!total}>
+    <ChartSection title={title} note={note} table={table} empty={!total} className={className}>
       <div className="h-56 w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%" debounce={50}>
           <BarChart data={data} margin={MARGIN} barCategoryGap="28%" accessibilityLayer title={`${title}. The arrow keys move between ${week ? 'weeks' : 'days'}.`}>
@@ -115,7 +115,7 @@ export function HoursChart({ rows, from, to, period = 'day' }) {
 
 // Whole weeks from `from` to the chosen dates' last, as a 2px line. This week counts only the days
 // so far.
-export function WeeklyTrend({ rows, from, to, today }) {
+export function WeeklyTrend({ rows, from, to, today, className }) {
   const data = fillPeriods(rows, from, to, 'week');
   const current = data.at(-1)?.label === mondayOf(today);
   const note = data.length > 1 && `Weeks of ${formatChartDate(data[0].label)} to ${formatChartDate(data.at(-1).label)}${current ? ', this week so far' : ''}`;
@@ -124,7 +124,7 @@ export function WeeklyTrend({ rows, from, to, today }) {
       rows={data.map(row => ({ key: row.label, head: formatChartDate(row.label, true), minutes: minutesOf(row.hours) }))} />
   );
   return (
-    <ChartSection title="Weekly totals" note={note} table={table} empty={!data.some(row => row.hours)}>
+    <ChartSection title="Weekly totals" note={note} table={table} empty={!data.some(row => row.hours)} className={className}>
       <div className="h-56 w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%" debounce={50}>
           <LineChart data={data} margin={{ ...MARGIN, left: 4, right: 12 }} accessibilityLayer title="Weekly totals. The arrow keys move between weeks.">

@@ -1,7 +1,9 @@
-// The arithmetic behind the timetable: where an entry sits on its day's route line, which hours a
-// line spans, which entries overlap, and the code on a project's line badge.
+// The arithmetic behind the timetable: where an entry sits on its day's route line, how a busy
+// day's entries join into blocks, which hours a line spans, which entries overlap, and the code on
+// a project's line badge.
 import { projectColor } from './chartData.js';
-import { addDays, clockMinutes, clockTime, dateOnly, fmtDuration, mondayOf, timeOnly } from './format.js';
+import { addDays, clockMinutes, clockTime, dateOnly, fmtDurationLong, mondayOf, timeOnly } from './format.js';
+import { badgeInks } from './projectColours.js';
 
 const DAY = 24 * 60;
 
@@ -14,26 +16,80 @@ export function taskSpan(task) {
   return { start, end: Math.max(start, end), overnight: !sameDay };
 }
 
-// Entries for a RouteLine, each in its project's colour, with a hover title.
+// Entries for a RouteLine: each one's place on the line, its project with the project's colour and
+// line badge code, and what it was.
 export function routeEntries(tasks) {
   return tasks.map((task) => {
     const { start, end } = taskSpan(task);
-    const project = task.project_name || 'No project';
+    const hex = task.project_name ? task.project_color : null;
     return {
-      key: task.id, start, end,
-      color: projectColor(task.project_name ? task.project_color : null),
-      title: `${clockTime(start)}–${timeOnly(task.end_datetime)} · ${project} · ${fmtDuration(task.duration_minutes)}\n${task.name}`,
+      key: task.id, start, end, until: timeOnly(task.end_datetime),
+      minutes: Number(task.duration_minutes || 0), name: task.name,
+      project: task.project_name || null, code: task.project_name ? projectCode(task.project_name) : null,
+      color: projectColor(hex), inks: badgeInks(hex),
     };
   });
 }
 
-// A route line's text alternative: each entry's times and project, in order.
+// A route line's blocks: its entries in time order, with back-to-back entries of one project (at
+// most `join` minutes apart) joined into one block, so a busy day reads as stretches of work rather
+// than a row of slivers. Each block is rounded at an end that a break of `gap` minutes or more
+// separates from the next block. `keep` names an entry that stays a block of its own, such as the
+// one being edited.
+export function routeBlocks(entries, { join = 5, gap = 15, keep = null } = {}) {
+  const blocks = [];
+  for (const entry of [...entries].sort((a, b) => a.start - b.start || a.end - b.end)) {
+    const last = blocks.at(-1);
+    const joins = last && last.project === entry.project && entry.start - last.end <= join
+      && entry.key !== keep && last.entries[0].key !== keep;
+    if (joins) {
+      last.end = Math.max(last.end, entry.end);
+      last.entries.push(entry);
+    } else {
+      blocks.push({ ...entry, entries: [entry] });
+    }
+  }
+  return blocks.map((block, index) => ({
+    ...block,
+    roundStart: index === 0 || block.start - blocks[index - 1].end >= gap,
+    roundEnd: index === blocks.length - 1 || blocks[index + 1].start - block.end >= gap,
+  }));
+}
+
+// The day's two stops: where its first entry starts and where its last one ends.
+export function routeStops(entries) {
+  if (!entries.length) return [];
+  const start = Math.min(...entries.map(entry => entry.start));
+  const end = Math.max(...entries.map(entry => entry.end));
+  return start === end ? [start] : [start, end];
+}
+
+// What a block's card and its label say: the project, from when to when and for how long, and the
+// entries in it.
+export function blockSummary(block) {
+  const last = block.entries.reduce((latest, entry) => (entry.end >= latest.end ? entry : latest));
+  const minutes = block.entries.reduce((sum, entry) => sum + (entry.minutes ?? entry.end - entry.start), 0);
+  const names = block.entries.map(entry => entry.name).filter(Boolean);
+  return {
+    project: block.project ?? 'No project',
+    from: clockTime(block.start), until: last.until ?? clockTime(last.end), minutes,
+    what: block.entries.length > 1 ? `${block.entries.length} entries: ${names.join(', ')}` : (names[0] ?? ''),
+  };
+}
+
+// A block's name for screen readers: "08:30 to 10:30, Client portal, 2 hours: Sprint planning".
+export function blockLabel(block) {
+  const { project, from, until, minutes, what } = blockSummary(block);
+  return `${from} to ${until}, ${project}, ${fmtDurationLong(minutes)}${what ? `: ${what}` : ''}`;
+}
+
+// A route line's name: how many entries, and from when to when. Its blocks name each stretch.
 export function routeDescription(tasks) {
   if (!tasks.length) return 'Nothing logged';
-  const parts = [...tasks]
-    .sort((a, b) => a.start_datetime.localeCompare(b.start_datetime))
-    .map(task => `${timeOnly(task.start_datetime)} to ${timeOnly(task.end_datetime)}, ${task.project_name || 'no project'}`);
-  return `${tasks.length} ${tasks.length === 1 ? 'entry' : 'entries'}: ${parts.join('; ')}`;
+  const spans = routeEntries(tasks);
+  const first = Math.min(...spans.map(span => span.start));
+  const last = spans.reduce((latest, span) => (span.end >= latest.end ? span : latest));
+  return `${tasks.length} ${tasks.length === 1 ? 'entry' : 'entries'}, ${clockTime(first)} to ${last.until}`;
 }
 
 // The whole hours a route line spans: 08:00 to 18:00, widened to take in every entry and the
@@ -60,22 +116,6 @@ export function routeTicks({ from, to }, width, spacing = 52) {
   const ticks = [];
   for (let hour = Math.ceil(from / step) * step; hour <= to; hour += step) ticks.push(hour);
   return ticks;
-}
-
-// The stops a route line draws, in minutes, so they never pile up where entries sit close
-// together: the first, then each at least `gap` minutes past the last one drawn. The day's last
-// stop is always drawn, in place of the one before it when the two are too close.
-export function thinStops(stops, gap) {
-  const sorted = [...new Set(stops)].sort((a, b) => a - b);
-  const kept = [];
-  for (const stop of sorted) {
-    if (!kept.length || stop - kept.at(-1) >= gap) kept.push(stop);
-  }
-  const last = sorted.at(-1);
-  if (last != null && kept.at(-1) !== last) {
-    if (kept.length > 1) kept[kept.length - 1] = last; else kept.push(last);
-  }
-  return kept;
 }
 
 // Entries in `others` whose time overlaps [start, end). An end at or before the start runs into

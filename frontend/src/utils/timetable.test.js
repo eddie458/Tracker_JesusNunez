@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  dayLabel, isoWeek, overlapping, projectCode, rangeLabel, routeTicks,
-  routeWindow, shortDayLabel, spansAround, suggestTimes, taskSpan, thinStops, weekSoFar,
+  blockLabel, blockSummary, dayLabel, isoWeek, overlapping, projectCode, rangeLabel, routeBlocks, routeEntries, routeStops,
+  routeTicks, routeWindow, shortDayLabel, spansAround, suggestTimes, taskSpan, weekSoFar,
 } from './timetable.js';
 
 const task = (start, end, extra = {}) => ({ start_datetime: start, end_datetime: end, ...extra });
@@ -26,13 +26,67 @@ test('hour labels thin out on narrow lines and stay on whole steps', () => {
   assert.deepEqual(routeTicks({ from: 0, to: 24 }, 150), [0, 6, 12, 18, 24]);
 });
 
-test('stops too close to draw apart are thinned, keeping the first and the day\'s last', () => {
-  assert.deepEqual(thinStops([510, 630, 630, 720, 825], 30), [510, 630, 720, 825]);
-  assert.deepEqual(thinStops([675, 540, 600, 615, 660, 720], 30), [540, 600, 660, 720]);
-  assert.deepEqual(thinStops([540, 600, 610], 30), [540, 610]);
-  assert.deepEqual(thinStops([540, 550], 30), [540, 550]);
-  assert.deepEqual(thinStops([540, 550], 0), [540, 550]);
-  assert.deepEqual(thinStops([], 30), []);
+// A fictional busy morning: [start, end, project, title].
+const entry = ([start, end, project, name], key) => ({ key, start, end, project, name, minutes: end - start });
+const MORNING = [
+  [480, 525, 'Client portal', 'Checkout flow QA'],
+  [525, 540, 'Research', 'Survey replies'],
+  [540, 580, 'Client portal', 'Checkout flow QA'],
+  [580, 625, 'Client portal', 'Sprint planning'],
+  [628, 650, 'Client portal', 'Code review'],
+  [650, 660, null, 'Email triage'],
+  [720, 765, 'Data pipeline', 'Query tuning'],
+].map(entry);
+
+test('route entries carry their project, code, colour, inks and what they were', () => {
+  const [line] = routeEntries([{
+    id: 7, name: 'Sprint planning', start_datetime: '2026-12-03 09:40:00', end_datetime: '2026-12-03 10:25:00',
+    duration_minutes: 45, project_name: 'Client portal', project_color: '#0f766e',
+  }]);
+  assert.deepEqual(
+    { ...line, color: undefined },
+    { key: 7, start: 580, end: 625, until: '10:25', minutes: 45, name: 'Sprint planning', project: 'Client portal', code: 'CP', color: undefined, inks: { day: '#ffffff', night: '#000000' } },
+  );
+  assert.match(line.color, /color-mix\(in oklab, #0f766e/);
+  const [none] = routeEntries([{ id: 8, name: 'Email triage', start_datetime: '2026-12-03 23:30:00', end_datetime: '2026-12-04 00:15:00', duration_minutes: 45 }]);
+  assert.deepEqual([none.project, none.code, none.inks, none.end, none.until], [null, null, null, 1440, '00:15']);
+});
+
+test('back-to-back entries of one project join into a block; other projects and breaks cut it', () => {
+  const blocks = routeBlocks(MORNING);
+  assert.deepEqual(blocks.map(block => [block.start, block.end, block.project, block.entries.length]), [
+    [480, 525, 'Client portal', 1], [525, 540, 'Research', 1], [540, 650, 'Client portal', 3], [650, 660, null, 1], [720, 765, 'Data pipeline', 1],
+  ]);
+  // A gap over 5 minutes keeps entries of one project apart.
+  assert.equal(routeBlocks(MORNING, { join: 2 }).length, 6);
+  // The entry being edited stays a block of its own.
+  assert.deepEqual(routeBlocks(MORNING, { keep: 3 }).map(block => block.entries.map(item => item.key)), [[0], [1], [2], [3], [4], [5], [6]]);
+  assert.deepEqual(routeBlocks(MORNING, { keep: 2 }).map(block => block.entries.map(item => item.key)), [[0], [1], [2], [3, 4], [5], [6]]);
+  assert.deepEqual(routeBlocks([]), []);
+});
+
+test('block ends round where a break of 15 minutes or more begins, and the day\'s first and last', () => {
+  const ends = routeBlocks(MORNING).map(block => [block.roundStart, block.roundEnd]);
+  assert.deepEqual(ends, [[true, false], [false, false], [false, false], [false, true], [true, true]]);
+  const [first, second] = routeBlocks([entry([540, 600, 'A', 'x'], 1), entry([614, 660, 'B', 'y'], 2)]);
+  assert.deepEqual([first.roundEnd, second.roundStart], [false, false]);
+});
+
+test('a day has two stops: where it starts and where it ends', () => {
+  assert.deepEqual(routeStops(MORNING), [480, 765]);
+  assert.deepEqual(routeStops([entry([600, 600, 'A', 'x'], 1)]), [600]);
+  assert.deepEqual(routeStops([]), []);
+});
+
+test('a block says its project, times, length and entries', () => {
+  const blocks = routeBlocks(MORNING);
+  assert.deepEqual(blockSummary(blocks[2]), {
+    project: 'Client portal', from: '09:00', until: '10:50', minutes: 107,
+    what: '3 entries: Checkout flow QA, Sprint planning, Code review',
+  });
+  assert.equal(blockLabel(blocks[3]), '10:50 to 11:00, No project, 10 minutes: Email triage');
+  // An entry drawn from a form has no title of its own yet.
+  assert.equal(blockLabel({ start: 600, end: 690, project: 'Research', entries: [{ start: 600, end: 690 }] }), '10:00 to 11:30, Research, 1 hour 30 minutes');
 });
 
 test('overlaps count shared minutes only, and an end before the start runs into the next day', () => {

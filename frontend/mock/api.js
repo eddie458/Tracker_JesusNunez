@@ -18,6 +18,15 @@ const hours = (minutes) => Math.round((minutes / 60) * 100) / 100;
 const timestamp = (day, time) => new Date(`${day}T${time}Z`).toISOString();
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
+// A busy Monday, Tuesday and Wednesday: "start end project title" per entry, with the project as
+// its line badge code (NP is no project).
+const BUSY_PROJECTS = { CP: 1, BR: 2, DP: 3, OA: 4, RE: 5, NP: null };
+const BUSY_WEEK = [
+  '04:40 05:15 RE Interview notes|05:15 05:30 OA Inbox|06:45 07:05 OA Standup prep|07:05 07:50 CP Checkout flow QA|07:50 08:05 RE Survey replies|08:05 08:50 CP Checkout flow QA|08:50 09:00 OA Inbox|09:00 09:40 DP ETL job monitoring|09:40 10:25 CP Sprint planning|10:25 10:40 BR Logo review|10:40 11:30 CP API pagination review|11:30 11:45 NP Email triage|12:30 13:15 DP Query tuning|13:15 13:30 OA Expenses|13:30 14:25 CP Accessibility pass|14:25 14:40 RE Interview synthesis|14:40 15:10 BR Landing page copy|15:10 15:55 CP Accessibility pass|16:40 17:05 DP Backfill check|17:05 17:20 OA Weekly report|19:30 20:05 RE Interview synthesis',
+  '06:10 06:40 OA Inbox|06:40 07:30 DP ETL job monitoring|07:30 07:45 RE Survey replies|07:45 08:35 CP Sprint planning|08:35 08:50 BR Logo review|08:50 09:30 CP Checkout flow QA|09:30 09:45 OA Standup|09:45 10:40 DP Query tuning|10:40 10:55 NP Email triage|10:55 11:50 CP API pagination review|12:40 13:10 BR Landing page copy|13:10 13:30 RE Interview synthesis|13:30 14:20 CP Accessibility pass|14:20 14:35 OA Expenses|14:35 15:20 DP Backfill check|15:20 15:35 CP Code review|15:35 16:10 BR Brand guide|16:10 16:25 OA Weekly report|21:40 22:20 DP Nightly load check|22:20 23:10 DP Load fix',
+  '07:00 07:20 OA Inbox|07:20 08:10 CP Checkout flow QA|08:10 08:25 RE Survey replies|08:25 09:05 CP Checkout flow QA|09:05 09:15 OA Standup|09:15 10:20 DP ETL job monitoring|10:20 10:35 BR Logo review|10:35 11:25 CP Sprint planning|11:25 11:40 NP Email triage|11:40 12:10 RE Interview synthesis|13:00 13:40 CP API pagination review|13:40 13:55 OA Expenses|13:55 14:45 DP Query tuning|14:45 15:00 CP Code review|15:00 15:40 BR Landing page copy|15:40 15:55 RE Survey replies|15:55 16:40 CP Accessibility pass|16:40 16:55 OA Weekly report|18:30 19:00 DP Backfill check',
+];
+
 export function createFixtures(today) {
   // A fixed seed keeps the generated entries identical from run to run.
   let seed = 11;
@@ -80,6 +89,27 @@ export function createFixtures(today) {
   // stay exactly as they were.
   seed = 29;
   for (let offset = -100; offset < -45; offset++) addDay(offset);
+
+  // This week's weekdays before today are busy ones, so route lines are drawn with many short
+  // entries, early starts and late finishes. They replace the generated entries for those days;
+  // today keeps its own.
+  const busyDays = BUSY_WEEK.map((entries, index) => [addDays(mondayOf(today), index), entries]).filter(([day]) => day < today);
+  for (const [day] of busyDays) {
+    for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i].start_datetime.startsWith(day)) tasks.splice(i, 1);
+  }
+  const minutesOf = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  for (const [day, entries] of busyDays) {
+    for (const line of entries.split('|')) {
+      const [from, to, code, ...words] = line.split(' ');
+      const project = projects.find((p) => p.id === BUSY_PROJECTS[code]);
+      tasks.push({
+        id: nextId++, user_id: owner.id, project_id: project?.id ?? null, name: words.join(' '),
+        start_datetime: `${day} ${from}:00`, end_datetime: `${day} ${to}:00`, duration_minutes: minutesOf(to) - minutesOf(from),
+        notes: null, project_name: project?.name ?? null, project_color: project?.color ?? null,
+        attachment_count: 0, user_name: owner.name, user_email: owner.email,
+      });
+    }
+  }
   tasks.sort((a, b) => b.start_datetime.localeCompare(a.start_datetime));
 
   const notes = [

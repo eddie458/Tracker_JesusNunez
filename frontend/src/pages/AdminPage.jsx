@@ -6,10 +6,11 @@ import EditUserDialog from '../components/admin/EditUserDialog.jsx';
 import PeopleTab from '../components/admin/PeopleTab.jsx';
 import ProjectsTab, { ProjectPanel } from '../components/admin/ProjectsTab.jsx';
 import Icon from '../components/Icon.jsx';
+import { PageBand, PageBody } from '../components/layout/Page.jsx';
 import Alert from '../components/ui/Alert.jsx';
 import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
 import PageHeader from '../components/ui/PageHeader.jsx';
-import Tabs, { useTab } from '../components/ui/Tabs.jsx';
+import { TabList, TabPanel, useTab, useTabIds } from '../components/ui/Tabs.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -25,6 +26,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export default function AdminPage() {
   const { user } = useAuth();
   const [tab, setTab] = useTab(TABS);
+  const tabIds = useTabIds();
   const [users, setUsers] = useState([]);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -77,26 +79,31 @@ export default function AdminPage() {
   };
 
   const action = {
-    people: <button type="button" className="btn-primary" onClick={() => setPanel({ kind: 'person', role: 'employee' })}><Icon name="plus" className="h-4 w-4" />Add person</button>,
-    projects: <button type="button" className="btn-primary" onClick={() => setPanel({ kind: 'project', project: null })}><Icon name="plus" className="h-4 w-4" />Add project</button>,
-    access: <button type="button" className="btn-primary" onClick={() => setPanel({ kind: 'person', role: 'viewer' })}><Icon name="plus" className="h-4 w-4" />Add viewer</button>,
+    people: <button type="button" className="btn-band-primary" onClick={() => setPanel({ kind: 'person', role: 'employee' })}><Icon name="plus" className="h-4 w-4" />Add person</button>,
+    projects: <button type="button" className="btn-band-primary" onClick={() => setPanel({ kind: 'project', project: null })}><Icon name="plus" className="h-4 w-4" />Add project</button>,
+    access: <button type="button" className="btn-band-primary" onClick={() => setPanel({ kind: 'person', role: 'viewer' })}><Icon name="plus" className="h-4 w-4" />Add viewer</button>,
   }[tab];
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Administration" meta={loading && !users.length ? 'Loading…' : `${count(users.length, 'person', 'people')}, ${count(projects.length, 'project', 'projects')}`} actions={action} />
-      {error && <Alert action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={load}>Try again</button>}>{error}</Alert>}
-      <Tabs label="Administration" tabs={TABS} current={tab} onSelect={setTab}>
-        {tab === 'people' && (
-          <PeopleTab users={users} currentUserId={user.id} onEdit={person => setPanel({ kind: 'edit', person })} onDeactivate={deactivate} />
-        )}
-        {tab === 'projects' && (
-          <ProjectsTab projects={projects} onEdit={project => setPanel({ kind: 'project', project })} onDelete={removeProject} />
-        )}
-        {tab === 'access' && (
-          <AccessTab users={users} revision={revision} onChange={(viewer, current) => setPanel({ kind: 'access', viewer, current })} />
-        )}
-      </Tabs>
+    <>
+      <PageBand className="space-y-5">
+        <PageHeader title="Administration" meta={loading && !users.length ? 'Loading…' : `${count(users.length, 'person', 'people')}, ${count(projects.length, 'project', 'projects')}`} actions={action} />
+        <TabList ids={tabIds} label="Administration" tabs={TABS} current={tab} onSelect={setTab} />
+      </PageBand>
+      <PageBody>
+        {error && <Alert action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={load}>Try again</button>}>{error}</Alert>}
+        <TabPanel ids={tabIds} current={tab}>
+          {tab === 'people' && (
+            <PeopleTab users={users} currentUserId={user.id} onEdit={person => setPanel({ kind: 'edit', person })} onDeactivate={deactivate} />
+          )}
+          {tab === 'projects' && (
+            <ProjectsTab projects={projects} onEdit={project => setPanel({ kind: 'project', project })} onDelete={removeProject} />
+          )}
+          {tab === 'access' && (
+            <AccessTab users={users} revision={revision} onChange={(viewer, current) => setPanel({ kind: 'access', viewer, current })} />
+          )}
+        </TabPanel>
+      </PageBody>
 
       {panel?.kind === 'person' && (
         <AddPersonPanel role={panel.role} onClose={() => setPanel(null)} onCreated={person => done(`${person.name} was added.`)} />
@@ -112,6 +119,6 @@ export default function AdminPage() {
         <AccessPanel viewer={panel.viewer} users={users} current={panel.current} onClose={() => setPanel(null)}
           onSaved={viewer => done(`Saved what ${viewer.name} can view.`)} />
       )}
-    </div>
+    </>
   );
 }

@@ -4,6 +4,7 @@ import { listProjects, createProject } from '../api/users.js';
 import { suggestColour } from '../utils/projectColours.js';
 import FilterBar, { useFilters } from '../components/FilterBar.jsx';
 import Icon from '../components/Icon.jsx';
+import { PageBand, PageBody } from '../components/layout/Page.jsx';
 import ExportDialog from '../components/tasks/ExportDialog.jsx';
 import QuickAdd from '../components/tasks/QuickAdd.jsx';
 import TaskForm from '../components/tasks/TaskForm.jsx';
@@ -12,6 +13,7 @@ import TimetableDays from '../components/tasks/TimetableDays.jsx';
 import { useTaskChanges, useTaskLog } from '../components/tasks/TaskLog.jsx';
 import { useTaskDelete } from '../components/tasks/useTaskDelete.js';
 import Alert from '../components/ui/Alert.jsx';
+import PageHeader from '../components/ui/PageHeader.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import useNow from '../components/ui/useNow.js';
 import { rangePhrase } from '../utils/dateRange.js';
@@ -87,37 +89,35 @@ export default function TasksPage() {
   );
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <h1 className="page-heading">Tasks</h1>
-          <p className="mt-1 text-sm text-ink-3">{rangeLabel(from, to, { today: now.today })}</p>
-        </div>
-        <div className="flex items-center gap-1 lg:gap-2">
-          <button type="button" className="btn-quiet" onClick={() => setShowImport(true)}>
+    <>
+      <PageBand className="space-y-5 sm:space-y-6">
+        <PageHeader title="Tasks" meta={rangeLabel(from, to, { today: now.today })} actions={<>
+          <button type="button" className="btn-band" onClick={() => setShowImport(true)}>
             <Icon name="upload" className="h-[18px] w-[18px]" /><span className="max-sm:sr-only">Import</span>
           </button>
-          <button type="button" className="btn-quiet" disabled={loading || !!error || !shown.length} onClick={() => setShowExport(true)}>
+          <button type="button" className="btn-band" disabled={loading || !!error || !shown.length} onClick={() => setShowExport(true)}>
             <Icon name="download" className="h-[18px] w-[18px]" /><span className="max-sm:sr-only">Export</span>
           </button>
           {/* On phones and tablets, Log in the bottom bar does the same. */}
-          <button type="button" onClick={taskLog.openLog} className="btn-primary hidden lg:inline-flex">
+          <button type="button" onClick={taskLog.openLog} className="btn-band-primary hidden lg:inline-flex">
             <Icon name="plus" className="h-4 w-4" />Log time
           </button>
+        </>} />
+        <FilterBar filters={filters} projects={projects} search totalMinutes={loading || error ? null : totalMinutes} />
+      </PageBand>
+
+      <PageBody>
+        {error && <Alert>{error}</Alert>}
+        {notice && <Alert tone="ok">{notice}</Alert>}
+        <div className="panel flex flex-col gap-6">
+          <QuickAdd projects={projects} />
+          {loading ? (
+            <p className="py-16 text-center text-sm font-medium text-ink-3">Loading entries…</p>
+          ) : (
+            <TimetableDays tasks={shown} today={now.today} now={now.minutes} onOpen={setOpened} empty={empty} />
+          )}
         </div>
-      </header>
-
-      {error && <Alert>{error}</Alert>}
-      {notice && <Alert tone="ok">{notice}</Alert>}
-
-      <FilterBar filters={filters} projects={projects} search totalMinutes={loading || error ? null : totalMinutes} />
-      <QuickAdd projects={projects} />
-
-      {loading ? (
-        <p className="border-y border-rule py-16 text-center text-sm font-medium text-ink-3">Loading entries…</p>
-      ) : (
-        <TimetableDays tasks={shown} today={now.today} now={now.minutes} onOpen={setOpened} empty={empty} />
-      )}
+      </PageBody>
 
       {opened && (
         <TaskForm
@@ -138,6 +138,6 @@ export default function TasksPage() {
         await load();
         setNotice(`Imported ${result.imported} task(s), skipped ${result.skipped} duplicate(s), and created ${result.projects_created} project(s). Tasks outside the current filters will appear when you adjust the filters.`);
       }} />}
-    </div>
+    </>
   );
 }

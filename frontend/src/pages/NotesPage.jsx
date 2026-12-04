@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { createNote, listNotes } from '../api/notes.js';
 import Icon from '../components/Icon.jsx';
+import { PageBand, PageBody } from '../components/layout/Page.jsx';
 import Alert from '../components/ui/Alert.jsx';
 import Choice, { PILL } from '../components/ui/Choice.jsx';
 import { SearchBox } from '../components/ui/Controls.jsx';
@@ -112,7 +113,7 @@ function NoteReader({ note, project, today, wide }) {
   }
 
   return (
-    <article aria-labelledby={`note-${note.id}-title`} className="min-w-0 pb-4 pt-4 lg:pl-8 lg:pt-5">
+    <article aria-labelledby={`note-${note.id}-title`} className="min-w-0 pb-2 lg:pl-8 lg:pt-1">
       {!wide && <Link to="/notes" className="btn-quiet -ml-3 mb-2"><Icon name="chevronLeft" className="h-4 w-4" />All notes</Link>}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <p className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13.5px] text-ink-3">
@@ -185,7 +186,7 @@ export default function NotesPage() {
 
   const list = (
     <section aria-label="Notes" className="min-w-0 lg:border-r lg:border-rule">
-      <div className="space-y-3 border-b border-rule pb-3 pt-3 lg:pr-3">
+      <div className="space-y-3 border-b border-rule pb-3 lg:pr-5">
         <SearchBox label="Search notes" value={search} onChange={setSearch} />
         {sources.length > 1 && (
           <div role="radiogroup" aria-labelledby={`${filterId}-label`} className="flex flex-wrap gap-1.5">
@@ -218,34 +219,38 @@ export default function NotesPage() {
 
   let content;
   if (loading && !notes.length) {
-    content = <p role="status" className="border-t-2 border-ink py-16 text-center text-sm text-ink-3">Loading notes…</p>;
+    content = <p role="status" className="panel py-16 text-center text-sm text-ink-3">Loading notes…</p>;
   } else if (!notes.length) {
     content = !error && (
-      <div className="border-t-2 border-ink px-4 py-14 text-center">
+      <div className="panel px-4 py-14 text-center">
         <h2 className="text-base font-semibold text-ink">No notes yet</h2>
         <p className="mx-auto mt-2 max-w-md text-sm text-ink-3">Write one with New note. AI tools you connect with an integration token, in Account, can save notes here too.</p>
       </div>
     );
   } else if (!wide && reading) {
-    content = <div className="border-t-2 border-ink"><NoteReader note={reading} project={projectNamed(reading.project_name)} today={now.today} wide={false} /></div>;
+    content = <div className="panel"><NoteReader note={reading} project={projectNamed(reading.project_name)} today={now.today} wide={false} /></div>;
   } else {
     content = (
-      <div className="grid border-t-2 border-ink lg:grid-cols-[344px_minmax(0,1fr)]">
+      <div className="panel grid lg:grid-cols-[344px_minmax(0,1fr)]">
         {list}
         {wide && (reading
           ? <NoteReader note={reading} project={projectNamed(reading.project_name)} today={now.today} wide />
-          : <p className="pl-8 pt-6 text-sm text-ink-3">Choose a note to read it here.</p>)}
+          : <p className="pl-8 pt-2 text-sm text-ink-3">Choose a note to read it here.</p>)}
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Notes" meta={notes.length ? notesSummary(notes, nextCursor !== null) : 'Your work notes, and summaries from AI tools'}
-        actions={<button type="button" className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" className="h-4 w-4" />New note</button>} />
-      {error && <Alert action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={() => load()}>Try again</button>}>{error}</Alert>}
-      {content}
+    <>
+      <PageBand>
+        <PageHeader title="Notes" meta={notes.length ? notesSummary(notes, nextCursor !== null) : 'Your work notes, and summaries from AI tools'}
+          actions={<button type="button" className="btn-band-primary" onClick={() => setCreating(true)}><Icon name="plus" className="h-4 w-4" />New note</button>} />
+      </PageBand>
+      <PageBody>
+        {error && <Alert action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={() => load()}>Try again</button>}>{error}</Alert>}
+        {content}
+      </PageBody>
       {creating && <NoteForm projects={projects} today={now.today} onSaved={saved} onClose={() => setCreating(false)} />}
-    </div>
+    </>
   );
 }

@@ -20,7 +20,7 @@ function PageLink({ item, pathname, className, children }) {
   );
 }
 
-// The ink rail, on desktop: the pages, then who is signed in and Log out.
+// The rail, on desktop, in the palette's deepest shade: the pages, then who is signed in and Log out.
 function Rail({ user, pathname, onLogout }) {
   const quiet = 'font-medium text-rail-ink-2 hover:bg-rail-rule hover:text-rail-ink';
   // The column is dark the whole way down; the rail itself stays on screen as the page scrolls.
@@ -53,10 +53,11 @@ function Rail({ user, pathname, onLogout }) {
   );
 }
 
-const BAR_ITEM = 'flex min-w-0 flex-col items-center justify-end gap-1 rounded-control pb-2 text-[11.5px] leading-tight transition-colors focus-visible:outline-offset-[-2px]';
-const barTone = current => current ? 'font-bold text-ink' : 'font-medium text-ink-3 hover:text-ink';
+const BAR_ITEM = 'flex min-w-0 flex-col items-center justify-end gap-1 rounded-control pb-2 text-[11.5px] leading-tight transition-colors focus-visible:outline-offset-[-2px] focus-visible:outline-rail-signal';
+const barTone = current => current ? 'font-bold text-rail-ink' : 'font-medium text-rail-ink-2 hover:text-rail-ink';
 
-// The bottom bar, on phones and tablets: the everyday pages, Log time in the middle, and More.
+// The bottom bar, on phones and tablets, in the rail's colours: the everyday pages, Log time in
+// the middle, and More.
 function PhoneBar({ user, pathname, moreOpen, onMore }) {
   const { before, after, more } = phoneNavigation(user.role);
   const taskLog = useTaskLog();
@@ -68,12 +69,12 @@ function PhoneBar({ user, pathname, moreOpen, onMore }) {
     </PageLink>
   );
   return (
-    <nav aria-label="Main navigation" className="phone-bar fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-canvas lg:hidden">
+    <nav aria-label="Main navigation" className="phone-bar fixed inset-x-0 bottom-0 z-30 bg-rail lg:hidden">
       <div className="mx-auto grid h-16 max-w-lg px-1" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
         {before.map(link)}
         {logs && (
-          <button type="button" onClick={taskLog.openLog} aria-label="Log time" className={`${BAR_ITEM} font-semibold text-ink`}>
-            <span className="grid h-[34px] w-[54px] place-items-center rounded-[10px] bg-signal text-on-signal"><Icon name="plus" className="h-[22px] w-[22px]" /></span>Log
+          <button type="button" onClick={taskLog.openLog} aria-label="Log time" className={`${BAR_ITEM} font-semibold text-rail-ink`}>
+            <span className="grid h-[34px] w-[54px] place-items-center rounded-[10px] bg-rail-signal text-rail-on-signal"><Icon name="plus" className="h-[22px] w-[22px]" /></span>Log
           </button>
         )}
         {after.map(link)}
@@ -137,9 +138,8 @@ export default function Shell({ children }) {
         className="btn-primary fixed left-3 top-3 z-[70] -translate-y-24 focus:translate-y-0">Skip to content</a>
       <div className="min-h-screen lg:grid lg:grid-cols-[216px_minmax(0,1fr)]">
         <Rail user={user} pathname={pathname} onLogout={handleLogout} />
-        <main id="main-content" tabIndex={-1} className="page-padding min-w-0 focus:outline-none">
-          <div className="mx-auto max-w-6xl">{children}</div>
-        </main>
+        {/* Each page lays out its own band and panels: see Page.jsx. */}
+        <main id="main-content" tabIndex={-1} className="min-w-0 focus:outline-none">{children}</main>
         <PhoneBar user={user} pathname={pathname} moreOpen={moreOpen} onMore={() => setMoreOpen(true)} />
       </div>
       {moreOpen && <MoreSheet user={user} pathname={pathname} onClose={() => setMoreOpen(false)} onLogout={handleLogout} />}

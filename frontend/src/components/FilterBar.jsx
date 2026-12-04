@@ -57,7 +57,7 @@ function GroupSelect({ filters, showLabel, ...props }) {
 }
 
 // From and to, shown once Custom dates is chosen.
-function CustomDates({ filters }) {
+function CustomDates({ filters, quiet }) {
   const change = (end, value) => filters.setRange({ preset: CUSTOM_RANGE, ...moveRangeEnd(filters, end, value) });
   const input = `${CONTROL} px-3 font-normal sm:w-auto`;
   return (
@@ -67,7 +67,7 @@ function CustomDates({ filters }) {
         <span className="sr-only">From</span>
         <input type="date" value={filters.from} max={filters.to} onChange={event => change('from', event.target.value)} className={input} />
       </label>
-      <span aria-hidden="true" className="text-sm text-ink-3">to</span>
+      <span aria-hidden="true" className={`text-sm ${quiet}`}>to</span>
       <label className="min-w-0 flex-1 sm:flex-none">
         <span className="sr-only">To</span>
         <input type="date" value={filters.to} min={filters.from} onChange={event => change('to', event.target.value)} className={input} />
@@ -85,10 +85,17 @@ function SearchField({ filters, open }) {
   return <SearchBox label="Search entries" value={text} onChange={change} className={`max-sm:order-1 max-sm:w-full sm:block sm:w-60 ${open ? '' : 'max-sm:hidden'}`} />;
 }
 
+// The text around the controls, for what the bar sits on: a page's band, or the page between panels.
+const TONES = {
+  band: { quiet: 'text-band-ink-2', total: 'text-band-ink-2', figure: 'text-band-ink' },
+  page: { quiet: 'text-page-ink-3', total: 'text-ink-2', figure: 'text-ink' },
+};
+
 // The filters for a list of time: a search on the Tasks page, a date range, a project and, on the
 // dashboard, grouping by day or week, with the total for what's shown. On phones the project and
 // grouping fold behind Filters, and the search behind its button.
-export default function FilterBar({ filters, projects, groupBy = false, search = false, totalMinutes }) {
+export default function FilterBar({ filters, projects, groupBy = false, search = false, totalMinutes, tone = 'band' }) {
+  const colours = TONES[tone];
   const [sheetOpen, setSheetOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(!!filters.search);
   const custom = filters.preset === CUSTOM_RANGE;
@@ -103,7 +110,7 @@ export default function FilterBar({ filters, projects, groupBy = false, search =
         {RANGE_PRESETS.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
         <option value={CUSTOM_RANGE}>Custom dates</option>
       </Select>
-      {custom && <CustomDates filters={filters} />}
+      {custom && <CustomDates filters={filters} quiet={colours.quiet} />}
       <div className="hidden sm:contents">
         <ProjectSelect filters={filters} projects={projects} className="sm:w-48" />
         {groupBy && <GroupSelect filters={filters} className="sm:w-44" />}
@@ -119,8 +126,8 @@ export default function FilterBar({ filters, projects, groupBy = false, search =
         {active > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1.5 text-xs font-semibold text-canvas">{active}<span className="sr-only"> on</span></span>}
       </button>
       {totalMinutes != null && (
-        <p className="text-sm text-ink-2 max-sm:order-2 max-sm:w-full sm:ml-auto">
-          <Duration minutes={totalMinutes} className="mr-1.5 font-figures text-[21px] font-semibold tabular-nums text-ink" />{filters.search ? `matching, ${rangePhrase(filters.preset)}` : rangePhrase(filters.preset)}
+        <p className={`text-sm max-sm:order-2 max-sm:w-full sm:ml-auto ${colours.total}`}>
+          <Duration minutes={totalMinutes} className={`mr-1.5 font-figures text-[21px] font-semibold tabular-nums ${colours.figure}`} />{filters.search ? `matching, ${rangePhrase(filters.preset)}` : rangePhrase(filters.preset)}
         </p>
       )}
 
