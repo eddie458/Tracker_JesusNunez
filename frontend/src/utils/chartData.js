@@ -43,6 +43,42 @@ export function fillPeriods(rows, from, to, period = 'day') {
   return filled;
 }
 
+// A stacked chart's figures from the API's rows of a day's time on one project ('(none)' is time
+// without one): every day, or every week by its Monday, from `from` to `to`, with each project's
+// hours. The series run in order of their time over the dates, most first, so the biggest project
+// sits on the baseline. Each period notes its lowest and highest part, for the gaps between parts
+// and the bar's rounded top.
+export function stackPeriods(stacked, from, to, period = 'day') {
+  const week = period === 'week';
+  const projects = new Map();
+  const cells = new Map();
+  for (const row of stacked) {
+    const name = row.project === '(none)' ? null : row.project;
+    const id = name ?? '';
+    const minutes = Math.round(chartHours(row) * 60);
+    const project = projects.get(id) ?? { name, hex: name ? row.color : null, minutes: 0 };
+    project.minutes += minutes;
+    projects.set(id, project);
+    const cell = `${week ? weekLabel(row.label) : row.label}|${id}`;
+    cells.set(cell, (cells.get(cell) ?? 0) + minutes);
+  }
+  const series = [...projects].sort(([a, x], [b, y]) => y.minutes - x.minutes || a.localeCompare(b))
+    .map(([id, project], index) => ({ ...project, id, key: `p${index}`, fill: projectColor(project.hex) }));
+  const data = [];
+  for (let day = week ? weekLabel(from) : from; day <= to; day = shiftDays(day, week ? 7 : 1)) {
+    const row = { label: day, minutes: 0, bottom: null, top: null };
+    for (const item of series) {
+      const minutes = cells.get(`${day}|${item.id}`) ?? 0;
+      row[item.key] = minutes / 60;
+      row.minutes += minutes;
+      if (minutes) { row.bottom ??= item.key; row.top = item.key; }
+    }
+    row.hours = row.minutes / 60;
+    data.push(row);
+  }
+  return { series, data };
+}
+
 const HEX = /^#[\da-f]{6}$/i;
 
 // A project's own colour, lightened at night (tokens.css --project-lift) so dark colours still

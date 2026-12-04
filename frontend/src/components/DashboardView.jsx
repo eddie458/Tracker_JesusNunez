@@ -32,7 +32,7 @@ const trendStart = from => mondayOf(addDays(from, -7 * 7));
 
 // Everything the dashboard shows, in one round of requests. The chosen dates and project drive
 // the charts, projects and entries; today, this week and this month are always the whole of them.
-async function fetchDashboard({ userId, from, to, projectId, groupBy, today }) {
+async function fetchDashboard({ userId, from, to, projectId, today }) {
   const user_id = userId || undefined;
   const range = { user_id, from, to, project_id: projectId || undefined };
   const monday = mondayOf(today);
@@ -42,7 +42,9 @@ async function fetchDashboard({ userId, from, to, projectId, groupBy, today }) {
   // The week's entries are usually among the chosen dates' already.
   const weekInRange = !projectId && from <= monday && to >= today;
   const [main, byProject, trend, recent, tasks, weekList] = await Promise.all([
-    getSummary({ ...range, group_by: groupBy }),
+    // Days, with each project's part of them, whatever the grouping: the hours chart adds days
+    // up into weeks itself, and the API splits by project only by day.
+    getSummary({ ...range, group_by: 'day' }),
     getSummary({ ...range, group_by: 'project' }),
     getSummary({ ...range, from: trendStart(from), group_by: 'week' }),
     getSummary({ user_id, from: recentFrom, to: today, group_by: 'day' }),
@@ -51,7 +53,7 @@ async function fetchDashboard({ userId, from, to, projectId, groupBy, today }) {
   ]);
   const inWeek = (task) => { const day = dateOnly(task.start_datetime); return day >= monday && day <= today; };
   return {
-    rows: main.rows, projects: byProject.rows, trend: trend.rows, recent: recent.rows,
+    rows: main.rows, stacked: main.stacked ?? [], projects: byProject.rows, trend: trend.rows, recent: recent.rows,
     tasks, weekTasks: (weekList ?? tasks).filter(inWeek),
   };
 }
@@ -103,7 +105,7 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
     if (!background) setLoading(true);
     setError('');
     try {
-      const result = await fetchDashboard({ userId, from, to, projectId, groupBy, today });
+      const result = await fetchDashboard({ userId, from, to, projectId, today });
       if (current === request.current) setData(result);
     } catch (err) {
       if (current === request.current) setError(err.message || 'Could not load the dashboard');
@@ -111,7 +113,7 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
       if (current === request.current) setLoading(false);
     }
   }
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [userId, from, to, projectId, groupBy, today]);
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [userId, from, to, projectId, today]);
   useTaskChanges(() => load({ background: true }));
   useEffect(() => { listProjects().then(setProjects).catch(() => {}); }, []);
 
@@ -165,7 +167,7 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
           />
           <WeeklyTrend rows={data.trend} from={trendStart(from)} to={to} today={today} className="panel" />
         </div>
-        <HoursChart rows={data.rows} from={from} to={to} period={groupBy} className="panel" />
+        <HoursChart rows={data.rows} stacked={data.stacked} from={from} to={to} period={groupBy} className="panel" />
 
         <section aria-labelledby={`${id}-entries`} className="panel">
           <SectionHead id={`${id}-entries`} title="Entries" note={`${tasks.length} ${tasks.length === 1 ? 'entry' : 'entries'}, ${dates}`} />

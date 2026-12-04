@@ -1,6 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chartHours, fillPeriods, formatChartDate, hourTicks, projectColor, weekLabel } from './chartData.js';
+import { chartHours, fillPeriods, formatChartDate, hourTicks, projectColor, stackPeriods, weekLabel } from './chartData.js';
+
+test('stacked charts give every day or week each project\'s part, the biggest project first', () => {
+  const stacked = [
+    { label: '2026-11-30', project: 'Research', color: '#bc596c', minutes: 30 },
+    { label: '2026-11-30', project: 'Client portal', color: '#268494', minutes: 240 },
+    { label: '2026-12-01', project: '(none)', color: '#94a3b8', minutes: 45 },
+    { label: '2026-12-02', project: 'Research', color: '#bc596c', minutes: 90 },
+    { label: '2026-12-02', project: 'Client portal', color: '#268494', minutes: 60 },
+  ];
+  const { series, data } = stackPeriods(stacked, '2026-11-29', '2026-12-02');
+  assert.deepEqual(series.map(item => [item.key, item.name, item.hex, item.minutes]),
+    [['p0', 'Client portal', '#268494', 300], ['p1', 'Research', '#bc596c', 120], ['p2', null, null, 45]]);
+  assert.equal(series[0].fill, projectColor('#268494'));
+  assert.equal(series[2].fill, 'var(--no-project)');
+  assert.deepEqual(data.map(row => row.label), ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02']);
+  assert.deepEqual(data.map(row => row.minutes), [0, 270, 45, 150]);
+  assert.deepEqual(data.map(row => [row.p0, row.p1, row.p2]), [[0, 0, 0], [4, 0.5, 0], [0, 0, 0.75], [1, 1.5, 0]]);
+  // The lowest and highest parts, for the gaps and the rounded top; none on an empty day.
+  assert.deepEqual(data.map(row => [row.bottom, row.top]), [[null, null], ['p0', 'p1'], ['p2', 'p2'], ['p0', 'p1']]);
+  assert.equal(data[3].hours, 2.5);
+
+  const weeks = stackPeriods(stacked, '2026-11-29', '2026-12-02', 'week');
+  assert.deepEqual(weeks.data.map(row => [row.label, row.minutes, row.p0, row.p1, row.p2]),
+    [['2026-11-23', 0, 0, 0, 0], ['2026-11-30', 465, 5, 2, 0.75]]);
+  assert.deepEqual(stackPeriods([], '2026-11-30', '2026-12-01'), {
+    series: [], data: [{ label: '2026-11-30', minutes: 0, bottom: null, top: null, hours: 0 }, { label: '2026-12-01', minutes: 0, bottom: null, top: null, hours: 0 }],
+  });
+});
 
 test('project colours follow the night lift, and missing colours use the no-project grey', () => {
   assert.equal(projectColor('#AB3456'), 'color-mix(in oklab, #AB3456, #fff var(--project-lift))');
