@@ -2,9 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --app-font: 'Inter', ui-sans-serif, system-ui, sans-serif;
-}
+/*
+ * The Timetable look: a flat canvas, hairline rules, and the signal colour kept for actions and
+ * selection. Colours, type and row heights come from the roles in tokens.css, so these rules hold
+ * in day and night and for every palette and type pairing. No shadows, no gradients.
+ */
 
 html, body, #root {
   height: 100%;
@@ -12,125 +14,409 @@ html, body, #root {
 }
 
 body {
-  @apply text-slate-800 antialiased;
-  background-color: rgb(var(--neutral-100));
-  background-image:
-    radial-gradient(ellipse at 12% 0%, rgb(var(--accent-300) / 0.28), transparent 42%),
-    radial-gradient(ellipse at 100% 20%, rgba(var(--tone-1), 0.12), transparent 45%),
-    radial-gradient(ellipse at 80% 100%, rgba(var(--tone-3), 0.10), transparent 45%);
-  background-attachment: fixed;
-  isolation: isolate;
-  font-family: var(--app-font);
+  @apply bg-canvas text-ink antialiased;
+  font-family: var(--font-text);
   overflow-x: hidden;
 }
 
-/* A faint dot field adds texture without competing with the content. */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image: radial-gradient(rgb(var(--accent-600)) 0.7px, transparent 0.7px);
-  background-size: 24px 24px;
-  opacity: 0.10;
-  mask-image: linear-gradient(135deg, #000, transparent 55%);
+h1, h2, h3, h4 {
+  font-family: var(--font-heading);
+  letter-spacing: 0;
 }
 
-.workspace-sidebar {
-  background-image: radial-gradient(ellipse at 0% 100%, rgb(var(--accent-100)), transparent 55%), linear-gradient(170deg, #fff 25%, rgb(var(--neutral-50)));
-}
-.workspace-header { background-image: linear-gradient(110deg, rgb(var(--accent-50)), #fff 60%, rgb(var(--neutral-50))); }
-.brand-mark {
-  background: linear-gradient(135deg, rgb(var(--accent-800)), rgb(var(--accent-600)));
-  box-shadow: 0 3px 8px rgb(var(--accent-700) / 0.16);
-}
-.nav-active {
-  background: linear-gradient(100deg, rgb(var(--accent-100)), rgb(var(--accent-50)));
-  box-shadow: inset 3px 0 rgb(var(--accent-600));
-}
-.stat-card {
-  overflow: hidden;
-  background-image: radial-gradient(ellipse at 100% 0%, rgba(var(--stat-rgb), 0.14), transparent 80%), linear-gradient(120deg, #fff, rgba(var(--stat-rgb), 0.025));
-  box-shadow: inset 0 2px rgba(var(--stat-rgb), 0.45), 0 3px 10px rgba(28, 45, 40, 0.03);
-}
-.stat-card::before, .stat-card::after {
-  content: '';
-  position: absolute;
-  width: 110px;
-  height: 110px;
-  border: 1px solid rgba(var(--stat-rgb), 0.12);
-  border-radius: 50%;
-  top: -50px;
-  right: -25px;
-  pointer-events: none;
-}
-.stat-card::after { width: 145px; height: 145px; top: -67px; right: -42px; }
-.stat-icon { color: rgb(var(--stat-rgb)); background: rgba(var(--stat-rgb), 0.09); }
-.welcome-card { border-top: 3px solid rgb(var(--accent-600)); }
-/* Inactive chart tooltips should not widen the page after a resize. */
-.recharts-tooltip-wrapper[style*="visibility: hidden"] { display: none; }
-
-h1, h2, h3, .font-display { font-family: inherit; letter-spacing: -0.025em; }
 button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 button, a, input, select, textarea { touch-action: manipulation; }
-button:focus-visible, a:focus-visible { outline: 2px solid rgb(var(--accent-700)); outline-offset: 3px; }
-::selection { background: rgb(var(--accent-200)); color: rgb(var(--accent-900)); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--signal) 24%, transparent); color: var(--ink); }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: rgb(var(--neutral-300));
+  background: var(--rule-2);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 
+/* Inactive chart tooltips should not widen the page after a resize. */
+.recharts-tooltip-wrapper[style*="visibility: hidden"] { display: none; }
+
+/* A chart takes focus for its keyboard tooltips; the ring goes round the whole chart. Recharts
+   names these classes, so they sit outside Tailwind's layers, which keep only classes in our code. */
+.recharts-surface:focus { outline: none; }
+.recharts-wrapper:has(.recharts-surface:focus-visible) {
+  border-radius: 4px;
+  outline: 2px solid var(--signal);
+  outline-offset: 4px;
+}
+
+/* Dialogs and sheets slide in; toasts rise. Both switch off with reduced motion, below. */
+@keyframes sheet-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes panel-in { from { opacity: 0; transform: translateX(24px); } }
+@keyframes fade-in { from { opacity: 0; } }
+.animate-sheet-in { animation: sheet-in 200ms ease-out; }
+.animate-fade-in { animation: fade-in 200ms ease-out; }
+@media (min-width: 640px) { .dialog-panel.animate-sheet-in { animation-name: panel-in; } }
+
 @layer components {
-  .surface-card {
-    @apply relative min-w-0 rounded-xl border border-slate-200 bg-white shadow-card;
-    background-image: linear-gradient(145deg, #fff 45%, rgb(var(--neutral-50)));
+  /*
+   * The page around the content. The sides stay clear of a phone's notch in landscape, and below
+   * the desktop width the bottom leaves room for the phone bar, which sits above the home indicator.
+   */
+  .page-padding {
+    padding: 1.75rem max(1rem, env(safe-area-inset-right)) calc(4rem + env(safe-area-inset-bottom) + 2rem) max(1rem, env(safe-area-inset-left));
+  }
+
+  @media (min-width: 640px) {
+    .page-padding {
+      padding: 2.25rem max(1.75rem, env(safe-area-inset-right)) calc(4rem + env(safe-area-inset-bottom) + 2.5rem) max(1.75rem, env(safe-area-inset-left));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .page-padding {
+      padding: 1.75rem 2rem 2.5rem;
+    }
+  }
+
+  .phone-bar {
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* Toasts rise above the phone bar while it's on screen. */
+  .toast-region {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  @media (max-width: 1023.98px) {
+    body:has(.phone-bar) .toast-region {
+      padding-bottom: calc(4rem + env(safe-area-inset-bottom) + 0.75rem);
+    }
   }
 
   .btn-primary {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50;
-    background-image: linear-gradient(135deg, rgba(255,255,255,0.08), transparent 80%);
-    box-shadow: 0 2px 4px rgb(var(--accent-700) / 0.12);
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-control bg-signal px-4 py-2 text-sm font-semibold text-on-signal transition-colors hover:bg-signal-hover disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-outline {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-control border border-rule-2 bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-ink-3 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* For what can't be undone, in ConfirmDialog. */
+  .btn-danger {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-control bg-danger px-4 py-2 text-sm font-semibold text-on-danger transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* Quiet page actions, such as Import and Export beside a page title. */
+  .btn-quiet {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-control px-3 py-2 text-sm font-medium text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* Quiet actions inside a row or card. */
+  .btn-text {
+    @apply inline-flex items-center gap-1.5 rounded-control px-2.5 py-2 text-xs font-semibold text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-danger-ghost {
-    @apply rounded-md px-2 py-2 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700;
+    @apply inline-flex items-center gap-1.5 rounded-control px-2.5 py-2 text-xs font-semibold text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .input-field {
-    @apply min-h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 transition-colors placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/10;
+    @apply min-h-10 w-full min-w-0 rounded-control border border-rule-2 bg-canvas px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-signal focus:outline-none focus:ring-1 focus:ring-signal disabled:cursor-not-allowed disabled:bg-surface disabled:text-ink-3;
   }
 
   .field-label {
-    @apply mb-1.5 block text-xs font-medium tracking-normal text-slate-600;
+    @apply mb-1.5 block text-[13px] font-semibold text-ink;
   }
 
-  .badge {
-    @apply inline-flex max-w-full items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium;
-    overflow-wrap: anywhere;
+  /*
+   * A plain table, for people, projects and viewer access: a heavy rule under the headings and
+   * hairlines between rows. A selected row sits on the surface; .num cells hold figures.
+   */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
   }
 
-  .pill-tab {
-    @apply min-h-9 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800;
+  .data-table th {
+    padding: 0 12px 8px 0;
+    border-bottom: 2px solid var(--ink);
+    text-align: left;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+    white-space: nowrap;
   }
-  .btn-text { @apply rounded-md px-2 py-2 text-xs font-medium text-teal-700 transition-colors hover:bg-teal-50 hover:text-teal-800; }
-  .icon-tile { @apply grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-teal-100 bg-teal-50 text-teal-700; background-image: linear-gradient(135deg, rgb(var(--accent-100)), rgb(var(--accent-50))); }
-  .page-heading { @apply font-display text-2xl font-semibold text-slate-900 sm:text-3xl; }
-  .page-description { @apply mt-2 text-sm leading-relaxed text-slate-500; }
-  .empty-icon { @apply mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-slate-100 text-slate-400; }
+
+  .data-table td {
+    height: calc(var(--row) + 6px);
+    padding: 8px 12px 8px 0;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: middle;
+  }
+
+  .data-table :is(th, td):first-child { padding-left: 4px; }
+  .data-table :is(th, td):last-child { padding-right: 4px; }
+  .data-table tr.is-selected td { background: var(--surface); }
+
+  .data-table .num {
+    text-align: right;
+    font-family: var(--font-figures);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .page-heading {
+    @apply font-heading text-3xl font-semibold leading-tight text-ink sm:text-4xl;
+  }
+
+  /*
+   * The timetable. A line badge is a project's two-letter code on its own colour. A route line
+   * draws a day's entries as segments in their project colours between stops at each start and
+   * end. A timetable row is one entry: start above end, then the project, title and duration.
+   */
+  .line-badge {
+    --badge: var(--surface-2);
+    --badge-ink: var(--ink-2);
+    --badge-ink-night: var(--ink-2);
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 22px;
+    border-radius: 4px;
+    background: var(--badge);
+    color: var(--badge-ink);
+    font: 700 11.5px/1 var(--font-text);
+    letter-spacing: 0.02em;
+  }
+
+  [data-mode='night'] .line-badge {
+    color: var(--badge-ink-night);
+  }
+
+  /* No project: an outlined dash. */
+  .line-badge-none {
+    --badge: transparent;
+    --badge-ink: var(--ink-3);
+    --badge-ink-night: var(--ink-3);
+    box-shadow: inset 0 0 0 1.5px currentColor;
+  }
+
+  .route {
+    --seg: 8px;
+    --stop: 11px;
+    --stop-border: 2.5px;
+    position: relative;
+    height: 22px;
+    margin: 0 6px;
+  }
+
+  .route-s { --seg: 6px; --stop: 9px; --stop-border: 2px; height: 16px; }
+  .route-l { --seg: 12px; --stop: 15px; height: 30px; }
+  .route-has-ticks { margin-bottom: 22px; }
+  .route-has-now { margin-top: 26px; }
+
+  .route-track {
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 1px;
+    background: var(--rule-2);
+  }
+
+  .route-seg {
+    position: absolute;
+    top: calc(50% - var(--seg) / 2);
+    height: var(--seg);
+    min-width: 3px;
+    border-radius: 999px;
+    background: var(--seg-color);
+  }
+
+  .route-seg-dim { opacity: 0.28; }
+
+  .route-stop {
+    position: absolute;
+    top: 50%;
+    width: var(--stop);
+    height: var(--stop);
+    margin: calc(var(--stop) / -2) 0 0 calc(var(--stop) / -2);
+    border: var(--stop-border) solid var(--ink);
+    border-radius: 50%;
+    background: var(--canvas);
+    box-shadow: 0 0 0 2px var(--canvas);
+  }
+
+  .route-now {
+    position: absolute;
+    top: -7px;
+    bottom: -7px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--signal);
+  }
+
+  .route-now-label {
+    position: absolute;
+    bottom: calc(100% + 3px);
+    left: 50%;
+    padding: 3px 6px;
+    border-radius: 4px;
+    background: var(--signal);
+    color: var(--on-signal);
+    font: 600 11.5px/1.1 var(--font-text);
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+
+  /* Near either end, the label hangs inside the line instead of past it. */
+  .route-now-start .route-now-label { left: -1px; transform: none; }
+  .route-now-end .route-now-label { left: auto; right: -1px; transform: none; }
+
+  .route-ticks {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(100% + 6px);
+    height: 14px;
+  }
+
+  .route-tick {
+    position: absolute;
+    color: var(--ink-3);
+    font: 500 11.5px/1 var(--font-figures);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+
+  .timetable-row {
+    display: grid;
+    grid-template-columns: 44px 28px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    width: 100%;
+    min-height: var(--row);
+    padding: 7px 4px;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+    transition: background-color 150ms;
+  }
+
+  @media (min-width: 640px) {
+    .timetable-row {
+      grid-template-columns: 50px 28px minmax(0, 1fr) minmax(0, 128px) 76px 18px;
+      column-gap: 14px;
+    }
+  }
+
+  .timetable-row:hover { background: var(--surface); }
+
+  .timetable-row:focus-visible {
+    outline-offset: -2px;
+    border-radius: 4px;
+  }
+
+  .timetable-time {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-family: var(--font-figures);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .timetable-time b { font-size: 18px; font-weight: 600; color: var(--ink); }
+  .timetable-time > span { font-size: 14px; font-weight: 500; color: var(--ink-3); }
+
+  /* Punctuation read with a row's name but not shown. Unlike sr-only text it stays inline, so it
+     joins the word before it in the name: "10:30, Sprint planning", not "10:30 , Sprint planning". */
+  .sr-comma { font-size: 0; }
+
+  .timetable-title {
+    display: block;
+    overflow: hidden;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .timetable-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: 13px;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+
+  .timetable-meta > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+
+  .timetable-project {
+    overflow: hidden;
+    color: var(--ink-2);
+    font-size: 13.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .timetable-duration {
+    color: var(--ink);
+    font: 600 18px/1 var(--font-figures);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  [data-density='compact'] .timetable-row { padding-block: 3px; }
+  [data-density='compact'] .timetable-time b,
+  [data-density='compact'] .timetable-duration { font-size: 16px; }
+  [data-density='compact'] .timetable-time > span { font-size: 13px; }
+  [data-density='compact'] .timetable-title { font-size: 14px; }
+  [data-density='compact'] .timetable-meta { margin-top: 1px; font-size: 12px; }
+
+  /* Quick add's times leave out the picker button; typing or the arrow keys set them. */
+  .quick-time::-webkit-calendar-picker-indicator { display: none; }
+
+  /* The hour labels under the dashboard's week: a route line with ticks and no track. */
+  .route-axis .route-track { background: transparent; }
+
+  /* Seven weeks of totals in the metrics strip, this week's in the signal colour. */
+  .spark {
+    display: inline-flex;
+    flex: none;
+    align-items: flex-end;
+    gap: 2px;
+    height: 16px;
+  }
+
+  .spark-bar {
+    width: 5px;
+    border-radius: 1.5px 1.5px 0 0;
+    background: color-mix(in srgb, var(--ink-3) 45%, transparent);
+  }
+
+  .spark-bar-now { background: var(--signal); }
+
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 @media (max-width: 639px) {

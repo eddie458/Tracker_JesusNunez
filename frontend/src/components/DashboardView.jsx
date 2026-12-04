@@ -1,243 +1,239 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useId, useRef, useState } from 'react';
 import { getSummary } from '../api/stats.js';
-import { listTasks, updateTask, deleteTask } from '../api/tasks.js';
-import { listProjects } from '../api/users.js';
-import { downloadWeeklyReport } from '../api/reports.js';
-import StatCard from './charts/StatCard.jsx';
-import { HoursBarChart, StackedByProject, ProjectDonut, WeeklyTrend } from './charts/Charts.jsx';
-import GroupedTaskList from './tasks/GroupedTaskList.jsx';
+import { listTasks, updateTask } from '../api/tasks.js';
+import { createProject, listProjects } from '../api/users.js';
+import { suggestColour } from '../utils/projectColours.js';
+import { HoursChart, WeeklyTrend } from './charts/Charts.jsx';
+import MetricsStrip from './dashboard/MetricsStrip.jsx';
+import ProjectRanking from './dashboard/ProjectRanking.jsx';
+import SectionHead from './dashboard/SectionHead.jsx';
+import TodayRoute from './dashboard/TodayRoute.jsx';
+import WeekRoutes from './dashboard/WeekRoutes.jsx';
+import WeeklyReportDialog from './dashboard/WeeklyReportDialog.jsx';
 import TaskForm from './tasks/TaskForm.jsx';
+import TimetableDays from './tasks/TimetableDays.jsx';
+import { useTaskChanges, useTaskLog } from './tasks/TaskLog.jsx';
+import { useTaskDelete } from './tasks/useTaskDelete.js';
+import Alert from './ui/Alert.jsx';
+import Duration from './ui/Duration.jsx';
+import useNow from './ui/useNow.js';
+import FilterBar, { useFilters } from './FilterBar.jsx';
 import Icon from './Icon.jsx';
-import { fmtHours, mondayOf, startOfMonth, isoDate, addDays } from '../utils/format.js';
-import { useTheme } from '../context/ThemeContext.jsx';
-import { buildProjectColors } from '../utils/chartData.js';
+import { chartHours } from '../utils/chartData.js';
+import { daysLogged, projectShares, weeklyTotals } from '../utils/dashboard.js';
+import { RANGE_PRESETS, rangePhrase } from '../utils/dateRange.js';
+import { addDays, clockTime, dateOnly, mondayOf, timeOnly } from '../utils/format.js';
+import { dayLabel, isoWeek, rangeLabel, taskSpan } from '../utils/timetable.js';
 
-function weekInputForDate(iso) {
-  const date = new Date(`${iso}T00:00:00Z`);
-  const day = date.getUTCDay() || 7;
-  date.setUTCDate(date.getUTCDate() + 4 - day);
-  const year = date.getUTCFullYear();
-  const yearStart = new Date(Date.UTC(year, 0, 1));
-  const week = Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
-  return `${year}-W${String(week).padStart(2, '0')}`;
-}
+const sumMinutes = tasks => tasks.reduce((sum, task) => sum + Number(task.duration_minutes || 0), 0);
+// The weekly trend starts seven whole weeks before the chosen dates, on a Monday.
+const trendStart = from => mondayOf(addDays(from, -7 * 7));
 
-function weekStartFromInput(weekInput) {
-  const match = /^(\d{4})-W(\d{2})$/.exec(weekInput);
-  if (!match) return mondayOf(isoDate());
-
-  const [, year, week] = match;
-  const januaryFourth = new Date(Date.UTC(Number(year), 0, 4));
-  const monday = new Date(januaryFourth);
-  monday.setUTCDate(januaryFourth.getUTCDate() - ((januaryFourth.getUTCDay() + 6) % 7) + (Number(week) - 1) * 7);
-  return monday.toISOString().slice(0, 10);
-}
-
-// Shared dashboard. `userId` = whose data to show (null = own). `canEdit` toggles
-// inline task edit/delete (false for viewers).
-export default function DashboardView({ userId = null, canEdit = false, title, subtitle }) {
-  const { theme } = useTheme();
-  const [searchParams, setSearchParams] = useSearchParams();
-
-  const from = searchParams.get('from') || addDays(isoDate(), -29);
-  const to = searchParams.get('to') || isoDate();
-  const projectFilter = searchParams.get('project_id') || '';
-  const groupBy = searchParams.get('group_by') || 'day';
-
-  const setFilter = (patch) => {
-    const next = new URLSearchParams(searchParams);
-    Object.entries(patch).forEach(([k, v]) => {
-      if (v === '' || v == null) next.delete(k);
-      else next.set(k, v);
-    });
-    setSearchParams(next);
+// Everything the dashboard shows, in one round of requests. The chosen dates and project drive
+// the charts, projects and entries; today, this week and this month are always the whole of them.
+async function fetchDashboard({ userId, from, to, projectId, groupBy, today }) {
+  const user_id = userId || undefined;
+  const range = { user_id, from, to, project_id: projectId || undefined };
+  const monday = mondayOf(today);
+  const monthStart = `${today.slice(0, 8)}01`;
+  // Daily totals back far enough for this month and the seven weeks of the sparkline.
+  const recentFrom = [monthStart, addDays(monday, -42)].sort()[0];
+  // The week's entries are usually among the chosen dates' already.
+  const weekInRange = !projectId && from <= monday && to >= today;
+  const [main, byProject, trend, recent, tasks, weekList] = await Promise.all([
+    getSummary({ ...range, group_by: groupBy }),
+    getSummary({ ...range, group_by: 'project' }),
+    getSummary({ ...range, from: trendStart(from), group_by: 'week' }),
+    getSummary({ user_id, from: recentFrom, to: today, group_by: 'day' }),
+    listTasks(range),
+    weekInRange ? null : listTasks({ user_id, from: monday, to: today }),
+  ]);
+  const inWeek = (task) => { const day = dateOnly(task.start_datetime); return day >= monday && day <= today; };
+  return {
+    rows: main.rows, projects: byProject.rows, trend: trend.rows, recent: recent.rows,
+    tasks, weekTasks: (weekList ?? tasks).filter(inWeek),
   };
+}
 
-  const [cards, setCards] = useState(null);
-  const [mainRows, setMainRows] = useState([]);
-  const [stacked, setStacked] = useState([]);
-  const [projectDist, setProjectDist] = useState([]);
-  const [weekTrend, setWeekTrend] = useState([]);
-  const [tasks, setTasks] = useState([]);
+// "3 entries, last ended 13:45".
+function todayNote(tasks, now) {
+  if (!tasks.length) return 'Nothing logged yet';
+  const count = `${tasks.length} ${tasks.length === 1 ? 'entry' : 'entries'}`;
+  const last = tasks.reduce((latest, task) => (task.end_datetime > latest.end_datetime ? task : latest));
+  const { end, overnight } = taskSpan(last);
+  if (overnight) return `${count}, last ends ${timeOnly(last.end_datetime)} tomorrow`;
+  return `${count}, last ${end > now ? 'ends' : 'ended'} ${clockTime(end)}`;
+}
+
+// "Client portal leads at 42%".
+function leaderNote({ rows }) {
+  const [top] = rows;
+  if (!top) return 'Nothing logged';
+  const name = top.label === '(none)' ? null : top.label;
+  if (rows.length === 1) return name ? `All in ${name}` : 'All without a project';
+  return `${name ?? 'Time without a project'} leads at ${top.share}%`;
+}
+
+// A dashboard: your own (no userId), or a person's, opened from Administration or People.
+// canEdit lets the entry panel edit and delete; without it entries open read-only.
+export default function DashboardView({ userId = null, canEdit = false, title, subtitle }) {
+  const id = useId();
+  const own = userId == null;
+  const now = useNow();
+  const { today } = now;
+  const filters = useFilters();
+  const { from, to, projectId, groupBy } = filters;
+  const taskLog = useTaskLog();
+
+  const [data, setData] = useState(null);
   const [projects, setProjects] = useState([]);
-  const [editing, setEditing] = useState(null);
+  const [opened, setOpened] = useState(null);
+  const [showReport, setShowReport] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [reportWeek, setReportWeek] = useState(() => weekInputForDate(isoDate()));
+  const request = useRef(0);
 
-  const baseParams = useMemo(
-    () => ({ user_id: userId || undefined, from, to, project_id: projectFilter || undefined }),
-    [userId, from, to, projectFilter]
-  );
-
-  async function load() {
-    setLoading(true);
+  // Only the latest request's answer is shown, so quick filter changes can't arrive out of order.
+  // A background reload, after an edit or an entry logged elsewhere, keeps the page as it is.
+  async function load({ background = false } = {}) {
+    const current = ++request.current;
+    if (!background) setLoading(true);
     setError('');
     try {
-      const [main, dist, trend, taskList, daily] = await Promise.all([
-        getSummary({ ...baseParams, group_by: groupBy }),
-        getSummary({ ...baseParams, group_by: 'project' }),
-        getSummary({ ...baseParams, from: addDays(from, -7 * 7), group_by: 'week' }),
-        listTasks(baseParams),
-        groupBy === 'week' ? getSummary({ ...baseParams, group_by: 'day' }) : Promise.resolve(null),
-      ]);
-      setCards(main.cards);
-      setMainRows(main.rows);
-      setStacked(daily?.stacked || main.stacked || []);
-      setProjectDist(dist.rows);
-      setWeekTrend(trend.rows);
-      setTasks(taskList);
+      const result = await fetchDashboard({ userId, from, to, projectId, groupBy, today });
+      if (current === request.current) setData(result);
     } catch (err) {
-      setError(err.message || 'Could not load dashboard');
+      if (current === request.current) setError(err.message || 'Could not load the dashboard');
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   }
-
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [baseParams, groupBy]);
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [userId, from, to, projectId, groupBy, today]);
+  useTaskChanges(() => load({ background: true }));
   useEffect(() => { listProjects().then(setProjects).catch(() => {}); }, []);
-  const projectColors = useMemo(() => buildProjectColors([
-    ...projects.map(project => ({ label: project.name, color: project.color })),
-    ...projectDist,
-    ...stacked.map(row => ({ label: row.project, color: row.color })),
-  ], theme), [projects, projectDist, stacked, theme]);
 
-  const handleUpdate = async (body) => {
-    await updateTask(editing.id, body);
-    await load();
-  };
-  const handleDelete = async (task) => {
-    if (!confirm(`Delete "${task.name}"?`)) return;
-    await deleteTask(task.id);
-    await load();
+  const { remove: handleDelete, withoutPending } = useTaskDelete(() => load({ background: true }));
+  const handleCreateProject = async (name) => {
+    const project = await createProject({ name, color: suggestColour(projects) });
+    setProjects(list => [...list, project]);
+    return project;
   };
 
-  const report = () =>
-    downloadWeeklyReport({ user_id: userId || undefined, week_start: weekStartFromInput(reportWeek) })
-      .catch((e) => setError(e.message));
+  const preset = RANGE_PRESETS.find(item => item.id === filters.preset);
+  const dates = rangeLabel(from, to, { today });
+  const week = isoWeek(today);
+  const filterBar = <FilterBar filters={filters} projects={projects} groupBy />;
+
+  let content = null;
+  if (data) {
+    const tasks = withoutPending(data.tasks);
+    const weekTasks = withoutPending(data.weekTasks);
+    const todayTasks = weekTasks.filter(task => dateOnly(task.start_datetime) === today)
+      .sort((a, b) => a.start_datetime.localeCompare(b.start_datetime));
+    const monthStart = `${today.slice(0, 8)}01`;
+    const monthMinutes = data.recent.filter(row => row.label >= monthStart && row.label <= today)
+      .reduce((sum, row) => sum + Math.round(chartHours(row) * 60), 0);
+    const shares = projectShares(data.projects);
+
+    content = (
+      <>
+        {/* On phones the strip opens up around today's route: see MetricsStrip. */}
+        <div className="flex flex-col gap-4 sm:gap-7">
+          <MetricsStrip
+            own={own}
+            today={{ minutes: sumMinutes(todayTasks), note: todayNote(todayTasks, now.minutes) }}
+            week={{ minutes: sumMinutes(weekTasks), weeks: weeklyTotals(data.recent, today) }}
+            month={{ minutes: monthMinutes, days: daysLogged(data.recent, monthStart, today) }}
+            range={{ label: preset?.name ?? dates, minutes: shares.total, note: leaderNote(shares) }}
+          />
+          <TodayRoute tasks={todayTasks} now={now.minutes} onOpen={setOpened} className="max-sm:order-2" />
+        </div>
+
+        <div className="grid gap-x-11 gap-y-10 lg:grid-cols-2">
+          <WeekRoutes tasks={weekTasks} today={today} />
+          {/* On phones the filters come here, above what they change. */}
+          <div className="sm:hidden">{filterBar}</div>
+          <ProjectRanking
+            shares={shares}
+            title={preset ? `${preset.name} by project` : 'By project'}
+            note={<><Duration minutes={shares.total} /> in all{preset ? '' : `, ${dates}`}</>}
+            empty={`Nothing logged ${rangePhrase(filters.preset)}`}
+          />
+        </div>
+
+        <div className="grid gap-x-11 gap-y-10 lg:grid-cols-2">
+          <HoursChart rows={data.rows} from={from} to={to} period={groupBy} />
+          <WeeklyTrend rows={data.trend} from={trendStart(from)} to={to} today={today} />
+        </div>
+
+        <section aria-labelledby={`${id}-entries`}>
+          <SectionHead id={`${id}-entries`} title="Entries" note={`${tasks.length} ${tasks.length === 1 ? 'entry' : 'entries'}, ${dates}`} />
+          <TimetableDays
+            key={[userId, from, to, projectId].join('|')}
+            tasks={tasks}
+            today={today}
+            now={now.minutes}
+            headingLevel={3}
+            onOpen={setOpened}
+            empty={<p className="border-y border-rule py-10 text-center text-sm text-ink-3">Nothing logged {rangePhrase(filters.preset)}</p>}
+          />
+        </section>
+      </>
+    );
+  } else if (loading) {
+    content = <p className="border-y border-rule py-16 text-center text-sm font-medium text-ink-3">Loading the dashboard…</p>;
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+    <div className="space-y-8 sm:space-y-10" aria-busy={loading}>
+      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-teal-700">Time overview</p>
-          <h1 className="page-heading break-words">{title || 'Dashboard'}</h1>
-          <p className="page-description break-words">{subtitle || 'A clear view of your time, projects, and progress.'}</p>
+          {own ? (
+            <>
+              {/* The phone bar calls this page Today, so below lg the heading does too. */}
+              <h1 className="page-heading"><span className="lg:hidden">Today</span><span className="hidden lg:inline">{dayLabel(today, { today })}</span></h1>
+              <p className="mt-1 text-sm text-ink-3">
+                <span className="lg:hidden">{dayLabel(today, { today })}</span>
+                <span className="hidden lg:inline">Week {week.week}, {week.year}</span>
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="page-heading break-words">{title}</h1>
+              {subtitle && <p className="mt-1 break-words text-sm text-ink-3">{subtitle}</p>}
+            </>
+          )}
         </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
-          <label className="flex flex-col gap-1">
-            <span className="field-label mb-0">Week for report</span>
-            <input
-              type="week"
-              value={reportWeek}
-              onChange={(e) => setReportWeek(e.target.value)}
-              className="input-field py-2"
-            />
-          </label>
-          <button onClick={report} className="btn-outline">
-            <Icon name="download" className="h-4 w-4" />Weekly report
+        <div className="flex items-center gap-1 lg:gap-2">
+          <button type="button" className="btn-quiet" onClick={() => setShowReport(true)} aria-haspopup="dialog">
+            <Icon name="download" className="h-[18px] w-[18px]" /><span className="max-sm:sr-only">Weekly report</span>
           </button>
+          {/* On phones and tablets, Log in the bottom bar does the same. */}
+          {own && canEdit && taskLog && (
+            <button type="button" onClick={taskLog.openLog} className="btn-primary hidden lg:inline-flex">
+              <Icon name="plus" className="h-4 w-4" />Log time
+            </button>
+          )}
         </div>
-      </div>
+      </header>
 
-      {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-          {error}
-        </div>
-      )}
+      {error && <Alert>{error}</Alert>}
+      <div className="max-sm:hidden">{filterBar}</div>
+      {content}
 
-      {/* Filters */}
-      <div className="surface-card flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end">
-        <Filter label="From">
-          <input type="date" value={from} onChange={(e) => setFilter({ from: e.target.value })} className="input-field" />
-        </Filter>
-        <Filter label="To">
-          <input type="date" value={to} onChange={(e) => setFilter({ to: e.target.value })} className="input-field" />
-        </Filter>
-        <Filter label="Project">
-          <select value={projectFilter} onChange={(e) => setFilter({ project_id: e.target.value })} className="input-field">
-            <option value="">All</option>
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </Filter>
-        <Filter label="Group by">
-          <select value={groupBy} onChange={(e) => setFilter({ group_by: e.target.value })} className="input-field">
-            <option value="day">Day</option>
-            <option value="week">Week</option>
-          </select>
-        </Filter>
-        <div className="flex flex-wrap gap-2 sm:ml-auto">
-          <Preset onClick={() => setFilter({ from: isoDate(), to: isoDate(), group_by: 'day' })}>Today</Preset>
-          <Preset onClick={() => setFilter({ from: mondayOf(isoDate()), to: isoDate(), group_by: 'day' })}>This week</Preset>
-          <Preset onClick={() => setFilter({ from: startOfMonth(), to: isoDate(), group_by: 'day' })}>This month</Preset>
-        </div>
-      </div>
-
-      {/* Summary cards */}
-      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
-        <StatCard label="Today" icon="clock" value={cards ? fmtHours(cards.today * 60) : '—'} />
-        <StatCard label="This week" icon="calendar" tone="blue" value={cards ? fmtHours(cards.week * 60) : '—'} />
-        <StatCard label="This month" icon="calendar" tone="violet" value={cards ? fmtHours(cards.month * 60) : '—'} />
-        <StatCard
-          label="Top project"
-          tone="amber"
-          compact
-          icon="folder"
-          value={cards?.top_project ? cards.top_project.name : '—'}
-          sub={cards?.top_project ? fmtHours(cards.top_project.hours * 60) : null}
-        />
-      </div>
-
-      {/* Charts */}
-      {loading ? (
-        <div className="surface-card py-16 text-center text-sm font-medium text-slate-500">Loading charts…</div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <HoursBarChart data={mainRows} period={groupBy} />
-            <StackedByProject stacked={stacked} projectColors={projectColors} />
-          </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ProjectDonut data={projectDist} projectColors={projectColors} />
-            <WeeklyTrend data={weekTrend} />
-          </div>
-        </>
-      )}
-
-      {/* Task table */}
-      <div>
-        <h2 className="mb-3 text-base font-semibold text-slate-800">Tasks in range</h2>
-        <GroupedTaskList
-          key={[userId, from, to, projectFilter].join('|')}
-          tasks={tasks}
-          headingLevel={3}
-          onEdit={canEdit ? setEditing : undefined}
-          onDelete={canEdit ? handleDelete : undefined}
-        />
-      </div>
-
-      {editing && (
+      {opened && (
         <TaskForm
-          task={editing}
+          task={opened}
           projects={projects}
-          onSubmit={handleUpdate}
-          onClose={() => setEditing(null)}
+          readOnly={!canEdit}
+          onSubmit={(body) => updateTask(opened.id, body)}
+          onClose={() => setOpened(null)}
+          onCreateProject={own ? handleCreateProject : undefined}
+          onAttachmentsChanged={() => load({ background: true })}
+          onDelete={canEdit ? (task) => { setOpened(null); handleDelete(task); } : undefined}
         />
       )}
+      {showReport && <WeeklyReportDialog userId={userId} today={today} onClose={() => setShowReport(false)} />}
     </div>
   );
-}
-
-function Filter({ label, children }) {
-  return (
-    <label className="flex w-full flex-col gap-1 sm:w-auto sm:min-w-32">
-      <span className="field-label mb-0.5">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function Preset({ children, onClick }) {
-  return <button onClick={onClick} className="pill-tab">{children}</button>;
 }

@@ -34,17 +34,30 @@ read-only but does not itself grant access to other accounts. **Viewer access**
 assigns one or more specific users whose dashboards, tasks, reports, and evidence
 that viewer can read. Those users need not be the administrator making the grant.
 
-In **Administration → Users**, use **Edit** to change a user's name, email, role,
-active status, or password. Leave the new-password fields blank to keep the
-existing password. For viewer accounts, select the allowed accounts in the same
-editor. Settings and permissions save atomically; incompatible assignments are
-removed when roles change. Administrators cannot deactivate themselves or remove
-their own admin role. Password resets invalidate other sessions; the current
-session is retained when an administrator changes their own password.
-Sessions from before credential tracking was installed must sign in again once.
+**Administration** has three tabs, each a plain table:
 
-The Users list shows each user's last recorded sign-in and a **Login history**
-button. History is admin-only, records successful sign-ins (not page refreshes or
+- **People** lists everyone with their role, status and last sign-in, with a
+  search and filters for role and status. Choose someone to see their details
+  beside the table (below it on phones): their role, status, sign-in count, who
+  can view their work (or, for a viewer, whose work they can view), and their
+  recent sign-ins. **Add person** opens a side panel for a new account.
+- **Projects** lists each project's badge, colour and creator, and flags a
+  colour that looks like another project's or is hard to see. See
+  [Project colours](#project-colours).
+- **Viewer access** lists each viewer and the people whose work they can read.
+  **Change access** chooses them in a side panel; **Add viewer** adds a viewer
+  account.
+
+In **People**, use **Edit** to change someone's name, email, role, active
+status, or password. Leave the new-password fields blank to keep the existing
+password. For viewer accounts, select the allowed accounts in the same panel.
+Settings and permissions save atomically; incompatible assignments are removed
+when roles change. Administrators cannot deactivate themselves or remove their
+own admin role. Password resets invalidate other sessions; the current session
+is retained when an administrator changes their own password. Sessions from
+before credential tracking was installed must sign in again once.
+
+Sign-in history is admin-only, records successful sign-ins (not page refreshes or
 failed attempts), and starts when this feature is installed—earlier login times
 cannot be recovered. The database stores UTC timestamps; the UI displays them in
 the device's local time zone. History loads in pages of 50 with older entries
@@ -123,15 +136,150 @@ Build for production:
 npm run build      # outputs frontend/dist
 ```
 
+To work on the interface without PHP or a database, run it against the mock API
+in `frontend/mock/api.js`. It serves fictional sample data and saves no changes.
+Sign in with any password as `alex.rivera@example.com` (admin),
+`marta.okafor@example.com` (employee) or `sam.chen@example.com` (viewer).
+
+```bash
+npm run dev:mock   # http://localhost:5173, /api answered by frontend/mock/api.js
+```
+
+Screenshot tests open every page against the mock API, on port 5179 in your
+installed Google Chrome, at desktop and phone sizes in day and night. They also
+open the entry panel (new, editing and read-only), quick add, search, compact
+density, the weekly report, the charts as tables, a confirmation, the undo
+toast, custom dates and, on phones, the More and Filters sheets, and compare
+each screen with the saved screenshots in `frontend/e2e/__screenshots__`. The
+same run checks the dashboards, Tasks, Appearance and the panels and dialogs
+they open with axe, against the WCAG 2.1 A and AA rules:
+
+```bash
+npm run test:visual          # compare every page with the saved screenshots
+npm run test:visual:update   # save new screenshots after an intended visual change
+npx playwright test e2e/accessibility.spec.js   # only the accessibility checks
+```
+
+An update keeps any screenshot whose differences stay within the comparison's
+tolerance. To rewrite every screenshot, run
+`npx playwright test --update-snapshots=all`.
+
+## Getting around
+
+On a desktop, the dark rail on the left lists your pages, with your name and
+**Log out** at the bottom. On phones and tablets a bar along the bottom holds
+**Today** (your dashboard), **Tasks**, **Log**, **Notes** and **More**. **Log**
+opens a new entry from any page. **More** holds **Administration** (admins
+only), **Account** and **Log out**. Viewers have **People** and **More**.
+
+**Dashboard** and **Tasks** share one filter bar: a date range (**Today**,
+**This week**, **This month**, **Last 30 days** or **Custom dates**), a project
+and, on the dashboard, grouping by day or week. Tasks adds a search: an entry
+matches when every word typed appears in its title, notes or project. Tasks
+also shows the total for what's listed. The filters and the search live in the
+page address, so a reload or a shared link opens the same view. On phones the
+project and grouping sit behind **Filters**, and the search behind its button.
+
+## Dashboard
+
+Along the top, the dashboard shows today's total, this week's (with the last
+seven weeks as small bars), this month's and the total for the chosen dates.
+Today, this week and this month count every project, whatever the filters.
+Below them:
+
+- **Today** draws the day's entries as a route line, with a stop at each start
+  and end, each stretch in its project's colour, and the current time marked.
+- **This week** gives each day so far its own line on a shared clock, with the
+  day's total.
+- **Last 30 days by project** (or **By project**, for other dates) ranks the
+  projects by time, with each one's share.
+- **Hours per day** (or per week) and **Weekly totals** chart the chosen dates
+  and the weeks before them. Hover a bar or point, or focus the chart and use
+  the arrow keys, to read its value. **Table** shows the same figures as a
+  table.
+- **Entries** lists the chosen dates as a timetable, as on Tasks.
+
+**Weekly report** downloads a text file for one of the last 26 weeks, with the
+week's entries day by day and totals by day and by project. A person's
+dashboard, opened from **Administration** or **People**, has the same sections
+for that person.
+
+Stats tests check the dashboard's totals, including the project filter, using a
+disposable local HTTP server and SQLite database only:
+
+```bash
+php api/tests/stats.php
+```
+
+## Tasks
+
+Tasks lists the chosen dates as a timetable, newest day first. Each day shows
+its total and a route line, then its entries in the order they happened, each
+with its times, project badge, title, notes, attachments and duration. Open an
+entry to edit or delete it in a side panel, a sheet on phones. **Log time**
+opens the same panel for a new entry. As you set the times, the panel shows the
+duration, warns when the entry overlaps another, and draws it on the day's
+route line. Viewers see entries read-only.
+
+From tablet width up, the quick add line on Tasks logs time today without
+opening the panel. Until you change them, its times run from where today's last
+entry ended up to now, and its project is that entry's. On phones, **Log** in
+the bottom bar opens the panel instead.
+
+Durations read as hours and minutes, such as 1h 45m, and screen readers say
+"1 hour 45 minutes". The weekly report keeps decimal hours, such as 1.75h.
+
+## Project colours
+
+A project's colour marks its badge and its stretches of the route line. Choose
+one of seven presets, **Raspberry**, **Gold**, **Olive**, **Sky**, **Cobalt**,
+**Violet** and **Plum**, which stay distinct from one another for full colour
+vision and for red-green colour blindness, by day and at night. A custom colour
+works too, by picker or hex code.
+
+The project panel previews the badge and line by day and at night. It warns
+when a colour looks like another project's, for everyone or only with red-green
+colour blindness, and when its line would be hard to see on the day or night
+page. Badges pick white or black text for contrast, and night mode lightens dark
+colours so they still show. A project added from **Tasks** or the dashboard gets
+the preset that stands furthest from the colours already in use.
+
+Colour tests check every preset against each palette's canvas in day and night,
+and every pair of presets for each kind of colour vision:
+
+```bash
+cd frontend && npm test
+```
+
+## Account
+
+**Account** has tabs for **Profile**, **Appearance** and, for employees and
+administrators, **Integrations**. On a phone or tablet, **Account** is under
+**More**. Viewers can open it too.
+
+**Profile** changes your name and the email you sign in with, and your
+password. Changing the password asks for the current one and signs you out
+everywhere else. Only an administrator can change your role.
+
 ## Appearance
 
-Open **Appearance** in the sidebar or on the sign-in page. On mobile, open the
-navigation drawer first. Pick **Inter**, **Source Sans 3**, **Lora**,
-**IBM Plex Mono**, **Bricolage Grotesque**, **DM Sans**, **Fraunces**,
-**Nunito**, or **Playfair Display** under **App font**. Choose **Sage**, **Ocean**, **Iris**,
-**Terracotta**, **Rosewood**, **Amber**, **Pine**, or **Graphite** under
-**Color palettes**. Both settings apply throughout the app as soon as you select
-them.
+Open **Account → Appearance**.
+
+- **Mode:** **System** follows the device's light or dark setting; **Day** and
+  **Night** fix it.
+- **Palette:** **Sage**, **Ocean**, **Iris**, **Terracotta**, **Rosewood**,
+  **Amber**, **Pine**, or **Graphite**. Each sets the signal colour for actions
+  and selection, and tints the greys around it.
+- **Type:** **Timetable** (Barlow), **Hyperlegible** (Atkinson Hyperlegible
+  Next), **Editorial** (Source Serif 4 and Source Sans 3), or **Technical**
+  (IBM Plex Sans and Plex Mono). Each pairing sets body text, headings and the
+  figures used for times and totals. A font chosen from the old font menu
+  carries over to the closest pairing.
+- **Density:** **Comfortable** or **Compact** sets the row height in lists and
+  tables.
+
+Every choice applies throughout the app as soon as you select it, and the
+**Preview** below the settings shows a timetable entry with them.
 
 Each account's selections are saved in the current browser and sync between its
 tabs. The sign-in page and accounts without saved preferences use the most recent
@@ -171,8 +319,8 @@ protect it, serve over HTTPS, and set `APP_DEBUG=false`.
 
 ## Task import and export
 
-On **Tasks**, use **Import** or choose **JSON / CSV → Export** (JSON is selected
-by default). Export includes all entries in the current date/project filters (and
+On **Tasks**, use **Import**, or **Export** and choose JSON or CSV (JSON is
+selected by default). Export includes all entries in the current date/project filters (and
 the user's permitted scope), not just the visible page. JSON is recommended for
 portable task backups; CSV is recommended for editing in Excel or Google Sheets.
 Weekly TXT reports remain separate.
@@ -217,6 +365,7 @@ Verification (backend tests use an isolated in-memory SQLite database):
 ```bash
 cd frontend
 npm test
+npm run test:visual
 npm run build
 cd ..
 php api/tests/task_import.php
@@ -224,17 +373,21 @@ php api/tests/task_import.php
 
 ## AI integrations and Notes
 
-Open **Account → Integration tokens → New token** and name the client. Choose
+Open **Account → Integrations**, choose **New token** and name the client. Choose
 **Read notes**, **Save notes**, **Read tasks**, **Log tasks**, or **List projects**
-as needed. Set the token’s lifetime and project access, then copy it into the
-client’s credential settings when Tracker displays it. You can see when the
-token was last used and revoke it from **Account**. Tokens act on behalf of the
+as needed. Set the token’s lifetime and project access, then copy the secret
+from the panel into the client’s credential settings; it is shown only once.
+Each token shows its status, permissions and projects, when it expires and when
+it was last used, and **Revoke** ends its access. Tokens act on behalf of the
 account that issued them, including administrator accounts. The project list
 contains active projects owned by that account.
 
 A signed-in employee or administrator can use **Notes → New note** to save a
 work date, title, text, and optional project. Notes also shows summaries from
-connected clients with the name of the integration that sent them. For
+connected clients with the name of the integration that sent them. The list
+sits beside the note you're reading, or before it on phones; search it, or
+show only the notes from one source, such as **Manual** or a client. **Copy**
+puts a note's text on the clipboard. For
 confirmed hours, the client can log a time entry on **Tasks**, including its
 own notes. Tasks count toward dashboard and report totals.
 
@@ -380,5 +533,5 @@ php api/tests/attachments.php
 | GET/POST | `/api/tasks/{id}/attachments` (`file` in multipart form for POST) | task-scoped / owner or admin |
 | GET | `/api/attachments/limits` · `/{id}/download` · `/{id}/preview` | authenticated / task-scoped |
 | DELETE | `/api/attachments/{id}` | owner / admin |
-| GET | `/api/stats/summary?user_id=&from=&to=&group_by=day\|week\|project` | scoped |
+| GET | `/api/stats/summary?user_id=&from=&to=&project_id=&group_by=day\|week\|project` | scoped |
 | GET | `/api/reports/weekly?user_id=&week_start=YYYY-MM-DD` | scoped, streams .txt |

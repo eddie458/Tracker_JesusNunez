@@ -1,187 +1,143 @@
-import { useId, useMemo } from 'react';
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area,
-} from 'recharts';
+import { useId, useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { fillPeriods, formatChartDate, hourTicks } from '../../utils/chartData.js';
+import { fmtDuration, mondayOf } from '../../utils/format.js';
 import Icon from '../Icon.jsx';
-import { useTheme } from '../../context/ThemeContext.jsx';
-import { buildProjectColors, buildStackedChart, chartHours, formatChartDate, formatChartHours, projectLabel, weekLabel } from '../../utils/chartData.js';
+import Duration from '../ui/Duration.jsx';
 
-const AXIS_TICK = { fontSize: 11, fill: 'rgb(var(--neutral-500))' };
-const MARGIN = { top: 12, right: 16, left: 0, bottom: 4 };
+// The chart theme: thin marks in the signal colour, hairline grids and recessive axes from the
+// colour roles, so charts follow the palette, day and night. Tooltips show on hover and, with the
+// chart focused, on the arrow keys. Every chart can be read as a table instead.
+const AXIS_TICK = { fontSize: 11.5, fill: 'var(--ink-3)', fontFamily: 'var(--font-figures)' };
+const GRID = 'var(--rule)';
+const MARGIN = { top: 10, right: 6, left: 0, bottom: 0 };
+const hourTick = value => `${value}h`;
+const minutesOf = hours => Math.round(hours * 60);
 
-function ChartCard({ title, description, icon = 'clock', metric, children, empty }) {
+// The y axis for hours, in round steps from zero to just past the highest value. A function rather
+// than a component, because Recharts only reads axes that are its own elements.
+function hourAxis(data) {
+  const ticks = hourTicks(Math.max(0, ...data.map(row => row.hours)));
+  return <YAxis ticks={ticks} domain={[0, ticks.at(-1)]} interval={0} tick={AXIS_TICK} tickFormatter={hourTick} tickLine={false} axisLine={false} width={34} />;
+}
+
+// A chart's section: heading, note, and a switch between the chart and a table of its figures.
+function ChartSection({ title, note, table, empty, children }) {
+  const id = useId();
+  const [view, setView] = useState('chart');
   return (
-    <section aria-label={title} className="surface-card flex min-w-0 flex-col p-4 sm:p-5">
-      <div className="mb-5 flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="icon-tile shrink-0"><Icon name={icon} className="h-4 w-4" /></span>
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">{description}</p>
+    <section aria-labelledby={`${id}-title`} className="min-w-0">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id={`${id}-title`} className="font-heading text-[21px] font-semibold leading-tight text-ink">{title}</h2>
+          {note && <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{note}</p>}
+        </div>
+        {!empty && (
+          <div role="group" aria-label={`Show ${title.toLocaleLowerCase()} as`} className="inline-flex shrink-0 gap-0.5 rounded-[9px] bg-surface-2 p-[3px]">
+            {[['chart', 'Chart'], ['table', 'Table']].map(([option, name]) => (
+              <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[13px] font-medium text-ink-2 transition-colors hover:text-ink aria-pressed:bg-canvas aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:ring-1 aria-pressed:ring-rule-2">
+                <Icon name={option} className="h-4 w-4" />{name}
+              </button>
+            ))}
           </div>
-        </div>
-        {metric && <span className="shrink-0 rounded-lg bg-teal-50 px-2.5 py-1.5 text-xs font-semibold tabular-nums text-teal-800">{metric}</span>}
+        )}
       </div>
-      {empty ? (
-        <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 text-sm text-slate-500">
-          <Icon name={icon} className="h-7 w-7 text-slate-400" />
-          No data for this range
-        </div>
-      ) : children}
+      {empty
+        ? <p className="border-y border-rule py-10 text-center text-sm text-ink-3">Nothing logged in these dates</p>
+        : view === 'chart' ? children : table}
     </section>
   );
 }
 
-function ChartTooltip({ active, payload, label, weekly = false, total }) {
+// A chart's figures as a table: a heading cell for each row, and its duration.
+function FigureTable({ caption, columns, rows }) {
+  return (
+    <table className="w-full text-sm">
+      <caption className="sr-only">{caption}</caption>
+      <thead>
+        <tr className="border-b-2 border-ink">
+          {columns.map((column, index) => (
+            <th key={column} scope="col" className={`pb-1.5 text-[13px] font-semibold text-ink-2 ${index ? 'text-right' : 'text-left'}`}>{column}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ key, head, minutes }) => (
+          <tr key={key} className="border-b border-rule">
+            <th scope="row" className="py-2 text-left font-normal text-ink-2">{head}</th>
+            <td className="py-2 text-right font-figures text-base font-semibold tabular-nums text-ink"><Duration minutes={minutes} /></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function ChartTooltip({ active, payload, label, week = false }) {
   if (!active || !payload?.length) return null;
-  const entries = payload.filter(item => Number(item.value) > 0);
-  if (!entries.length) return null;
-  const hours = entries.reduce((sum, item) => sum + Number(item.value), 0);
   return (
-    <div className="w-56 max-w-[calc(100vw-3rem)] rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
-      <p className="mb-2 break-words text-xs font-semibold text-slate-800">
-        {label ? `${weekly ? 'Week of ' : ''}${formatChartDate(label, true)}` : projectLabel(entries[0].name)}
-      </p>
-      <ul className="max-h-48 space-y-2 overflow-y-auto">
-        {entries.map((item, i) => <li key={`${item.dataKey}-${i}`} className="flex items-start justify-between gap-3 text-xs">
-          <span className="flex min-w-0 items-start gap-2 text-slate-600"><span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: item.color?.startsWith('url(') ? 'var(--chart-0)' : item.color || item.payload?.fill }} /><span className="break-words">{projectLabel(item.name)}</span></span>
-          <span className="shrink-0 font-semibold tabular-nums text-slate-800">{formatChartHours(item.value)}</span>
-        </li>)}
-      </ul>
-      {entries.length > 1 && <p className="mt-3 flex justify-between border-t border-slate-100 pt-2 text-xs font-semibold text-slate-800"><span>Total</span><span>{formatChartHours(hours)}</span></p>}
-      {total > 0 && <p className="mt-2 text-xs text-slate-500">{(hours / total * 100).toFixed(1)}% of total time</p>}
+    <div className="rounded-control border border-rule-2 bg-canvas px-3 py-2">
+      <p className="text-xs font-semibold text-ink-2">{week ? 'Week of ' : ''}{formatChartDate(label, true)}</p>
+      <p className="mt-0.5 font-figures text-lg font-semibold leading-tight tabular-nums text-ink">{fmtDuration(minutesOf(Number(payload[0].value)))}</p>
     </div>
   );
 }
 
-function ProjectLegend({ entries, total }) {
-  return (
-    <div className="mt-4 border-t border-slate-100 pt-3">
-      <ul aria-label="Project legend" tabIndex={0} className="grid max-h-48 grid-cols-1 gap-x-5 gap-y-2 overflow-y-auto pr-1 sm:grid-cols-2">
-        {entries.map(item => <li key={item.name} className="flex min-w-0 items-start gap-2 text-xs leading-relaxed">
-          <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: item.color }} />
-          <span className="min-w-0 flex-1 break-words text-slate-600">{projectLabel(item.name)}</span>
-          {total > 0 && <span className="shrink-0 text-right tabular-nums text-slate-700">{formatChartHours(item.hours)}<span className="block text-[10px] text-slate-500">{(item.hours / total * 100).toFixed(1)}%</span></span>}
-        </li>)}
-      </ul>
-    </div>
+// Hours per day or per week in the chosen dates, as thin bars.
+export function HoursChart({ rows, from, to, period = 'day' }) {
+  const week = period === 'week';
+  const data = fillPeriods(rows, from, to, period);
+  const total = data.reduce((sum, row) => sum + minutesOf(row.hours), 0);
+  const peak = data.reduce((best, row) => (row.hours > (best?.hours ?? -1) ? row : best), null);
+  const note = peak && `${fmtDuration(total)} in all; most ${week ? 'in the week of' : 'on'} ${formatChartDate(peak.label)}, ${fmtDuration(minutesOf(peak.hours))}`;
+  const title = week ? 'Hours per week' : 'Hours per day';
+  const table = (
+    <FigureTable caption={title} columns={[week ? 'Week of' : 'Day', 'Time']}
+      rows={data.map(row => ({ key: row.label, head: formatChartDate(row.label, true), minutes: minutesOf(row.hours) }))} />
   );
-}
-
-function useProjectColors(rows, provided) {
-  const { theme } = useTheme();
-  return useMemo(() => provided || buildProjectColors(rows, theme), [rows, provided, theme]);
-}
-
-function PeriodSummary({ rows, period }) {
-  const total = rows.reduce((sum, row) => sum + row.hours, 0);
-  const peak = rows.reduce((best, row) => row.hours > (best?.hours ?? -1) ? row : best, null);
-  return <div className="mt-auto pt-4">
-    <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
-      <div className="rounded-lg bg-slate-50 p-3">
-        <p className="text-[11px] text-slate-500">Average per logged {period}</p>
-        <p className="mt-1 text-base font-semibold tabular-nums text-slate-800">{formatChartHours(total / (rows.length || 1))}</p>
-        <p className="mt-1 text-[10px] text-slate-500">{rows.length} logged {period}{rows.length === 1 ? '' : 's'}</p>
-      </div>
-      <div className="rounded-lg bg-teal-50/60 p-3">
-        <p className="text-[11px] text-slate-500">Highest logged {period}</p>
-        <p className="mt-1 text-base font-semibold tabular-nums text-teal-800">{formatChartHours(peak?.hours || 0)}</p>
-        <p className="mt-1 text-[10px] text-slate-500">{period === 'week' ? 'Week of ' : ''}{formatChartDate(peak?.label)}</p>
-      </div>
-    </div>
-  </div>;
-}
-
-export function HoursBarChart({ data, xKey = 'label', period = 'day' }) {
-  const gradient = useId().replace(/:/g, '');
-  const rows = data.map(row => ({ ...row, [xKey]: period === 'week' ? weekLabel(row[xKey]) : row[xKey], hours: chartHours(row) }));
-  const total = rows.reduce((sum, row) => sum + row.hours, 0);
   return (
-    <ChartCard title={period === 'week' ? 'Hours per week' : 'Hours per day'} description="Logged time in your selected range" icon="calendar" metric={rows.length ? formatChartHours(total) : null} empty={!rows.length}>
-      <div className="h-64 w-full min-w-0">
+    <ChartSection title={title} note={note} table={table} empty={!total}>
+      <div className="h-56 w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%" debounce={50}>
-          <BarChart data={rows} margin={MARGIN} accessibilityLayer>
-            <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--chart-0)" /><stop offset="100%" stopColor="var(--chart-0)" stopOpacity={0.65} /></linearGradient></defs>
-            <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="rgb(var(--neutral-200))" />
-            <XAxis dataKey={xKey} tick={AXIS_TICK} tickFormatter={value => formatChartDate(value)} tickLine={false} axisLine={false} minTickGap={28} tickMargin={12} height={36} />
-            <YAxis tick={AXIS_TICK} tickFormatter={formatChartHours} tickLine={false} axisLine={false} width={42} tickCount={5} domain={[0, 'auto']} />
-            <Tooltip wrapperStyle={{ zIndex: 20 }} content={<ChartTooltip weekly={period === 'week'} />} cursor={{ fill: 'rgb(var(--accent-50))', radius: 6 }} />
-            <Bar name="Hours" dataKey="hours" fill={`url(#${gradient})`} radius={[5, 5, 0, 0]} maxBarSize={34} isAnimationActive={false} />
+          <BarChart data={data} margin={MARGIN} barCategoryGap="28%" accessibilityLayer title={`${title}. The arrow keys move between ${week ? 'weeks' : 'days'}.`}>
+            <CartesianGrid vertical={false} stroke={GRID} />
+            <XAxis dataKey="label" tick={AXIS_TICK} tickFormatter={value => formatChartDate(value)} tickLine={false} axisLine={{ stroke: 'var(--rule-2)' }} minTickGap={24} tickMargin={8} height={28} />
+            {hourAxis(data)}
+            <Tooltip content={<ChartTooltip week={week} />} cursor={{ fill: 'var(--surface-2)' }} wrapperStyle={{ zIndex: 20 }} isAnimationActive={false} />
+            <Bar dataKey="hours" name="Hours" fill="var(--chart)" radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <PeriodSummary rows={rows} period={period} />
-    </ChartCard>
+    </ChartSection>
   );
 }
 
-export function StackedByProject({ stacked, projectColors }) {
-  const colors = useProjectColors(stacked.map(row => ({ label: row.project, color: row.color })), projectColors);
-  const { data, series } = buildStackedChart(stacked, colors);
-  return (
-    <ChartCard title="Daily project mix" description="How each day's time is shared across projects" icon="folder" empty={!data.length}>
-      <div className="h-64 w-full min-w-0">
-        <ResponsiveContainer width="100%" height="100%" debounce={50}>
-          <BarChart data={data} margin={MARGIN} accessibilityLayer>
-            <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="rgb(var(--neutral-200))" />
-            <XAxis dataKey="label" tick={AXIS_TICK} tickFormatter={value => formatChartDate(value)} tickLine={false} axisLine={false} minTickGap={28} tickMargin={12} height={36} />
-            <YAxis tick={AXIS_TICK} tickFormatter={formatChartHours} tickLine={false} axisLine={false} width={42} tickCount={5} domain={[0, 'auto']} />
-            <Tooltip wrapperStyle={{ zIndex: 20 }} content={<ChartTooltip />} cursor={{ fill: 'rgb(var(--accent-50))' }} />
-            {series.map(item => <Bar key={item.key} name={item.name} dataKey={item.key} stackId="projects" fill={item.color} maxBarSize={34} isAnimationActive={false} />)}
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      <ProjectLegend entries={series} />
-    </ChartCard>
+// Whole weeks from `from` to the chosen dates' last, as a 2px line. This week counts only the days
+// so far.
+export function WeeklyTrend({ rows, from, to, today }) {
+  const data = fillPeriods(rows, from, to, 'week');
+  const current = data.at(-1)?.label === mondayOf(today);
+  const note = data.length > 1 && `Weeks of ${formatChartDate(data[0].label)} to ${formatChartDate(data.at(-1).label)}${current ? ', this week so far' : ''}`;
+  const table = (
+    <FigureTable caption="Weekly totals" columns={['Week of', 'Time']}
+      rows={data.map(row => ({ key: row.label, head: formatChartDate(row.label, true), minutes: minutesOf(row.hours) }))} />
   );
-}
-
-export function ProjectDonut({ data, projectColors }) {
-  const colors = useProjectColors(data, projectColors);
-  const rows = data.map(row => ({ ...row, hours: chartHours(row), fill: colors.get(row.label) })).filter(row => row.hours > 0).sort((a, b) => b.hours - a.hours);
-  const total = rows.reduce((sum, row) => sum + row.hours, 0);
   return (
-    <ChartCard title="Time by project" description="Your project allocation, ranked by hours" icon="folder" empty={!rows.length}>
-      <div className="relative h-64 w-full min-w-0">
+    <ChartSection title="Weekly totals" note={note} table={table} empty={!data.some(row => row.hours)}>
+      <div className="h-56 w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%" debounce={50}>
-          <PieChart>
-            <Pie data={rows} dataKey="hours" nameKey="label" cx="50%" cy="50%" innerRadius={72} outerRadius={100} paddingAngle={rows.length > 1 ? 0.6 : 0} cornerRadius={2} isAnimationActive={false}>
-              {rows.map(row => <Cell key={row.label} fill={row.fill} stroke="white" strokeWidth={2} />)}
-            </Pie>
-            <Tooltip wrapperStyle={{ zIndex: 20 }} content={<ChartTooltip total={total} />} />
-          </PieChart>
-        </ResponsiveContainer>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Total time</p>
-          <p className="mt-1 max-w-32 break-words text-center text-xl font-semibold tabular-nums text-slate-800">{formatChartHours(total)}</p>
-          <p className="mt-1 text-xs text-slate-500">{rows.length} {rows.length === 1 ? 'project' : 'projects'}</p>
-        </div>
-      </div>
-      <ProjectLegend entries={rows.map(row => ({ name: row.label, color: row.fill, hours: row.hours }))} total={total} />
-    </ChartCard>
-  );
-}
-
-export function WeeklyTrend({ data }) {
-  const gradient = useId().replace(/:/g, '');
-  const rows = data.map(row => ({ ...row, label: weekLabel(row.label), hours: chartHours(row) }));
-  return (
-    <ChartCard title="Weekly trend" description="Recent weekly totals · edge weeks may be partial" icon="calendar" empty={!rows.length}>
-      <div className="h-64 w-full min-w-0">
-        <ResponsiveContainer width="100%" height="100%" debounce={50}>
-          <AreaChart data={rows} margin={MARGIN} accessibilityLayer>
-            <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--chart-0)" stopOpacity={0.2} /><stop offset="100%" stopColor="var(--chart-0)" stopOpacity={0.01} /></linearGradient></defs>
-            <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="rgb(var(--neutral-200))" />
-            <XAxis dataKey="label" tick={AXIS_TICK} tickFormatter={value => formatChartDate(value)} tickLine={false} axisLine={false} minTickGap={28} tickMargin={12} height={36} />
-            <YAxis tick={AXIS_TICK} tickFormatter={formatChartHours} tickLine={false} axisLine={false} width={42} tickCount={5} domain={[0, 'auto']} />
-            <Tooltip wrapperStyle={{ zIndex: 20 }} content={<ChartTooltip weekly />} cursor={{ stroke: 'rgb(var(--neutral-300))', strokeDasharray: '4 4' }} />
-            <Area type="monotone" name="Hours" dataKey="hours" stroke="var(--chart-0)" strokeWidth={2.5} fill={`url(#${gradient})`} dot={{ r: rows.length < 20 ? 3 : 0, fill: 'var(--chart-0)', stroke: 'white', strokeWidth: 1.5 }} activeDot={{ r: 5, stroke: 'white', strokeWidth: 2 }} isAnimationActive={false} />
-          </AreaChart>
+          <LineChart data={data} margin={{ ...MARGIN, left: 4, right: 12 }} accessibilityLayer title="Weekly totals. The arrow keys move between weeks.">
+            <CartesianGrid vertical={false} stroke={GRID} />
+            <XAxis dataKey="label" tick={AXIS_TICK} tickFormatter={value => formatChartDate(value)} tickLine={false} axisLine={{ stroke: 'var(--rule-2)' }} minTickGap={24} tickMargin={8} height={28} />
+            {hourAxis(data)}
+            <Tooltip content={<ChartTooltip week />} cursor={{ stroke: 'var(--rule-2)' }} wrapperStyle={{ zIndex: 20 }} isAnimationActive={false} />
+            <Line type="linear" dataKey="hours" name="Hours" stroke="var(--chart)" strokeWidth={2}
+              dot={{ r: 4, fill: 'var(--chart)', stroke: 'var(--canvas)', strokeWidth: 2 }}
+              activeDot={{ r: 5, fill: 'var(--chart)', stroke: 'var(--canvas)', strokeWidth: 2 }} isAnimationActive={false} />
+          </LineChart>
         </ResponsiveContainer>
       </div>
-      <PeriodSummary rows={rows} period="week" />
-      <p className="mt-3 text-[11px] leading-relaxed text-slate-500">Weeks starting {formatChartDate(rows[0]?.label)} – {formatChartDate(rows.at(-1)?.label)}. Partial weeks aren't full-week comparisons.</p>
-    </ChartCard>
+    </ChartSection>
   );
 }

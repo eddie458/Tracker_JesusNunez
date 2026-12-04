@@ -6,10 +6,22 @@ if (!$fixtureToken || !$fixtureDirectory || !hash_equals($fixtureToken, $_SERVER
 function db(): PDO {
     static $pdo;
     if (!$pdo) {
-        $pdo = new PDO('sqlite:' . getenv('TRACKER_USER_TEST_DIR') . '/fixture.sqlite');
+        $dsn = 'sqlite:' . getenv('TRACKER_USER_TEST_DIR') . '/fixture.sqlite';
+        $pdo = class_exists(Pdo\Sqlite::class) ? new Pdo\Sqlite($dsn) : new PDO($dsn);
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
         $pdo->exec('PRAGMA foreign_keys=ON');
+        // The MySQL date functions the stats queries use. YEARWEEK covers mode 3 only: ISO weeks, from Monday.
+        $functions = [
+            'CURDATE' => fn() => date('Y-m-d'),
+            'YEAR' => fn($date) => (int) substr((string) $date, 0, 4),
+            'MONTH' => fn($date) => (int) substr((string) $date, 5, 2),
+            'YEARWEEK' => fn($date, $mode = 3) => (int) date('oW', strtotime((string) $date)),
+        ];
+        foreach ($functions as $name => $function) {
+            // PHP 8.5 deprecates PDO::sqliteCreateFunction() in favour of Pdo\Sqlite, new in 8.4.
+            $pdo instanceof Pdo\Sqlite ? $pdo->createFunction($name, $function) : $pdo->sqliteCreateFunction($name, $function);
+        }
     }
     return $pdo;
 }
@@ -38,6 +50,7 @@ $router->get('/api/projects', [ProjectController::class,'index']);
 $router->post('/api/projects', [ProjectController::class,'store']);
 $router->put('/api/projects/{id}', [ProjectController::class,'update']);
 $router->del('/api/projects/{id}', [ProjectController::class,'destroy']);
+$router->get('/api/stats/summary', [StatsController::class,'summary']);
 try {
     if (!($request->method === 'POST' && $request->path === '/api/auth/login')) Auth::verifyCsrf($request);
     $router->dispatch($request);

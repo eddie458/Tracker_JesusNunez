@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Tracker redesign proposal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;600&family=IBM+Plex+Sans:wght@400;600&family=Red+Hat+Display:wght@400;500;700&family=Source+Sans+3:wght@400;600&family=Source+Serif+4:wght@600&display=swap">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0f1312);
+  --bg-2:light-dark(#f3f5f4,#171c1b);
+  --ink:light-dark(#121716,#eef2f0);
+  --ink-2:light-dark(#3b4743,#c4cdc9);
+  --ink-3:light-dark(#5b6964,#95a29d);
+  --rule:light-dark(#dfe5e2,#29312f);
+  --rule-2:light-dark(#c5cec9,#3a4441);
+  --acc:light-dark(#0f6b5c,#8dceba);
+  --on-acc:light-dark(#ffffff,#072a24);
+  --acc-soft:light-dark(#eef8f4,#13271f);
+  --bad:light-dark(#b42318,#f97066);
+  /* Palette ramps used by the mockups. Sage until the script swaps them. */
+  --a50:#f0faf7;--a100:#dff3eb;--a200:#bee5d6;--a300:#8dceba;--a400:#56b397;--a500:#29947d;--a600:#167d6b;--a700:#0f6b5c;--a800:#105549;--a900:#10463d;--a950:#072a24;
+  --n50:#f8faf9;--n100:#eff3f1;--n200:#dfe6e2;--n300:#c0ccc6;--n400:#87978f;--n500:#64766c;--n600:#4e6057;--n700:#374b40;--n800:#24372d;--n900:#182a21;--n950:#0e1a14;
+}
+:root[data-theme="light"]{color-scheme:light}
+:root[data-theme="dark"]{color-scheme:dark}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 'Barlow',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%;height:auto}
+a{color:var(--acc);text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+h1,h2,h3,h4{font-family:'Barlow Condensed','Barlow',system-ui,sans-serif;font-weight:600;line-height:1.04;margin:0;color:var(--ink);text-wrap:balance}
+h1{font-size:clamp(44px,6vw,78px);letter-spacing:-.01em}
+h2{font-size:clamp(34px,4.3vw,52px);letter-spacing:-.005em}
+h3{font-size:clamp(23px,2.4vw,28px);line-height:1.1}
+p{margin:0 0 1em;text-wrap:pretty}
+ul{margin:0;padding-left:1.2em}
+b,strong{font-weight:600}
+code{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:.88em}
+.wrap{width:100%;max-width:1240px;margin:0 auto;padding:0 max(16px,3.5vw)}
+.skip{position:absolute;left:-999px;top:8px;z-index:60;padding:10px 14px;border-radius:6px;background:var(--ink);color:var(--bg)}
+.skip:focus{left:8px}
+
+/* Section nav drawn as a route line */
+.rnav{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--rule)}
+.rnav .wrap{display:flex;align-items:center;gap:32px;height:60px}
+.rnav-title{font:600 20px/1 'Barlow Condensed',sans-serif;color:var(--ink);text-decoration:none;white-space:nowrap}
+.rnav ol{list-style:none;margin:0;padding:0;display:flex;justify-content:space-between;flex:1;position:relative}
+.rnav ol::before{content:"";position:absolute;left:4px;right:4px;top:50%;height:3px;margin-top:-1.5px;border-radius:2px;background:var(--rule-2)}
+.rnav li{position:relative}
+.rnav a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 10px 0 0;background:var(--bg);color:var(--ink-3);font-weight:500;font-size:15px;text-decoration:none}
+.rnav li:last-child a{padding-right:0}
+.rnav a i{width:14px;height:14px;border-radius:50%;border:3px solid var(--ink-3);background:var(--bg);flex:none}
+.rnav a:hover{color:var(--ink)}
+.rnav a[aria-current]{color:var(--ink);font-weight:600}
+.rnav a[aria-current] i{border-color:var(--acc);background:var(--acc)}
+@media (max-width:899px){.rnav{display:none}}
+
+/* Hero */
+.hero{padding-top:clamp(36px,5vw,64px);padding-bottom:clamp(56px,8vw,104px)}
+.hero-top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px clamp(28px,4vw,64px);align-items:end}
+.hero-copy p{font-size:19px;color:var(--ink-2)}
+.hero-copy p:last-child{margin-bottom:0}
+.hero-copy .ask{color:var(--ink)}
+.hero-art{position:relative;margin-top:clamp(32px,4vw,52px);padding-right:21%;padding-bottom:44px}
+.ha-phone{position:absolute;right:0;bottom:0;width:24%}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px;margin:clamp(28px,3vw,40px) 0 0;border-top:2px solid var(--ink)}
+.facts div{padding-top:12px}
+.facts dt{font-weight:600}
+.facts dd{margin:2px 0 0;color:var(--ink-2)}
+@media (max-width:899px){.hero-top{grid-template-columns:1fr}}
+@media (max-width:599px){
+  .hero-art{padding:0}
+  .ha-desk{display:none}
+  .ha-phone{position:static;width:min(300px,82%)}
+  .facts{grid-template-columns:1fr}
+  .facts div{padding:12px 0;border-bottom:1px solid var(--rule)}
+}
+
+/* Mockup frames, scaled to fit their column */
+figure{margin:0}
+figcaption{margin-top:12px;font-size:15px;color:var(--ink-3);line-height:1.5}
+.fit{position:relative;overflow:hidden;border:1px solid var(--rule-2);border-radius:10px;background:var(--bg-2)}
+.fit>.tt{position:absolute;left:0;top:0;transform-origin:0 0}
+.fit.bare{border:0;border-radius:0;background:none}
+
+/* Sections */
+.sec{border-top:1px solid var(--rule);padding:clamp(64px,9vw,112px) 0}
+.sec-head{max-width:860px;margin-bottom:clamp(32px,4vw,56px)}
+.sec-head h2{margin-bottom:18px}
+.sec-head p{font-size:19px;color:var(--ink-2);margin:0}
+.sub{margin-top:clamp(52px,6vw,84px)}
+.sub>h3{margin-bottom:12px}
+.sub>p{color:var(--ink-2);max-width:760px}
+
+/* Problem */
+.before{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);gap:28px 24px;align-items:start}
+.before img{border:1px solid var(--rule-2);border-radius:8px}
+.bf-mobile{grid-column:2;grid-row:1/span 2}
+@media (max-width:699px){.before{grid-template-columns:1fr}.bf-mobile{grid-column:auto;grid-row:auto;max-width:280px}}
+.findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:40px 48px;margin-top:clamp(48px,6vw,72px)}
+.finding{border-top:2px solid var(--ink);padding-top:16px}
+.finding h3{margin-bottom:10px}
+.finding p{color:var(--ink-2);margin:0}
+
+/* Directions */
+.dirs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.dir h3{margin:18px 0 8px}
+.dir p{color:var(--ink-2);margin:0}
+.tag{display:inline-block;font:600 14px/1 'Barlow',sans-serif;padding:6px 9px;border-radius:4px;background:var(--acc);color:var(--on-acc);vertical-align:1px}
+@media (max-width:899px){.dirs{grid-template-columns:1fr;max-width:560px}}
+.crit-h{margin:clamp(44px,5vw,64px) 0 14px}
+.crit{width:100%;border-collapse:collapse;font-size:16px}
+.crit th,.crit td{text-align:left;vertical-align:top;padding:12px 18px 12px 0;border-bottom:1px solid var(--rule)}
+.crit thead th{border-bottom:2px solid var(--ink);font-size:17px}
+.crit tbody th{font-weight:600;width:22%}
+.crit td{color:var(--ink-2)}
+.crit .rec{background:var(--acc-soft);padding-left:14px;color:var(--ink)}
+@media (max-width:699px){
+  .crit thead{display:none}
+  .crit tr{display:block;padding:14px 0;border-bottom:1px solid var(--rule)}
+  .crit th,.crit td{display:block;border:0;padding:3px 0;width:auto}
+  .crit tbody th{font-size:18px;padding-bottom:6px}
+  .crit td::before{content:attr(data-l) ": ";font-weight:600;color:var(--ink)}
+  .crit .rec{padding:6px 10px;border-radius:6px}
+}
+
+/* System */
+.ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px}
+.ctrl-g{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.ctrl-l{font-weight:600;font-size:15px}
+.pchip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px 0 10px;border:1px solid var(--rule-2);border-radius:8px;background:var(--bg);color:var(--ink);font:500 15px/1 'Barlow',sans-serif;cursor:pointer}
+.pchip i{width:20px;height:20px;border-radius:50%;background:var(--sw);flex:none}
+.pchip[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);font-weight:600}
+.segd{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--rule-2);border-radius:9px}
+.segd button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border:0;border-radius:7px;background:none;color:var(--ink-2);font:500 15px/1 'Barlow',sans-serif;cursor:pointer}
+.segd button[aria-pressed="true"]{background:var(--ink);color:var(--bg);font-weight:600}
+.segd svg{width:17px;height:17px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,5vw,64px);align-items:start}
+@media (max-width:899px){.two{grid-template-columns:1fr}}
+.tbl-doc{width:100%;border-collapse:collapse;font-size:15.5px}
+.tbl-doc th,.tbl-doc td{text-align:left;padding:10px 14px 10px 0;border-bottom:1px solid var(--rule);vertical-align:middle}
+.tbl-doc thead th{border-bottom:2px solid var(--ink);font-weight:600}
+.tbl-doc td{color:var(--ink-2)}
+.tbl-doc tbody th{font-weight:600;color:var(--ink)}
+.swt{display:inline-block;width:22px;height:22px;border-radius:4px;vertical-align:middle;margin-right:8px;box-shadow:inset 0 0 0 1px rgb(127 127 127 / .45)}
+.hex{font:500 13.5px 'IBM Plex Mono',ui-monospace,monospace;color:var(--ink-2)}
+.cr{display:block;font-size:13.5px;color:var(--ink-3);margin-top:2px}
+.cr.fail{color:var(--bad);font-weight:600}
+@media (max-width:640px){.tbl-doc .use{display:none}}
+.old-wrap{display:inline-block;padding:6px;border-radius:6px;background:#fff;box-shadow:inset 0 0 0 1px rgb(127 127 127 / .3)}
+.old-b{display:inline-block;padding:4px 9px;border-radius:999px;font:600 13px/1.2 'Barlow',sans-serif;background:var(--tint);color:var(--c)}
+.new-b{display:inline-grid;place-items:center;min-width:32px;height:24px;padding:0 6px;border-radius:4px;font:700 12.5px/1 'Barlow',sans-serif;background:var(--c);color:var(--on)}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:28px 32px;margin:0}
+.specs div{border-top:2px solid var(--ink);padding-top:12px}
+.specs dt{font-weight:600;font-size:17px}
+.specs dd{margin:4px 0 0;color:var(--ink-2);font-size:16px}
+
+/* Screens */
+.mock-bar{position:sticky;top:60px;z-index:20;padding:8px 0;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--rule)}
+@media (max-width:899px){.mock-bar{top:0}}
+@media (max-width:699px){.mock-bar{position:static}}
+.swb{display:flex;flex-wrap:wrap;gap:2px}
+.swb button{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:8px;background:none;cursor:pointer}
+.swb button i{width:24px;height:24px;border-radius:50%;background:var(--sw)}
+.swb button[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--ink)}
+.pal-name{font-size:15px;color:var(--ink-2);min-width:84px}
+.screen{margin-top:clamp(52px,6vw,84px)}
+.screen-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:12px 48px;align-items:end;margin-bottom:22px}
+.screen-head p{margin:0;color:var(--ink-2)}
+.what{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 32px;margin:18px 0 0;padding:0;list-style:none;font-size:15.5px;color:var(--ink-2)}
+.what li{border-top:1px solid var(--rule);padding-top:10px}
+.what b{display:block;color:var(--ink)}
+@media (max-width:799px){.screen-head,.what{grid-template-columns:1fr}}
+.phones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px);max-width:1040px}
+@media (max-width:699px){.phones{grid-template-columns:1fr;max-width:300px}}
+
+/* Build */
+.flow{display:grid}
+.fstep{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:4px 16px;padding:12px 16px;border:1px solid var(--rule-2);border-radius:8px}
+.fstep code{font:600 14px/1.45 'IBM Plex Mono',ui-monospace,monospace;color:var(--ink)}
+.fstep span{color:var(--ink-2);font-size:15.5px;line-height:1.45}
+.farrow{display:grid;place-items:center;height:26px;color:var(--ink-3)}
+.farrow svg{width:18px;height:18px}
+@media (max-width:520px){.fstep{grid-template-columns:1fr}}
+.stages{list-style:none;margin:0;padding:0;max-width:900px}
+.stage{position:relative;padding:0 0 44px 54px}
+.stage:last-child{padding-bottom:0}
+.stage::before{content:"";position:absolute;left:0;top:4px;z-index:1;width:24px;height:24px;border-radius:50%;background:var(--bg);border:4px solid var(--ink)}
+.stage:not(:last-child)::after{content:"";position:absolute;left:9.5px;top:20px;bottom:-6px;width:5px;border-radius:3px;background:var(--ink)}
+.stage h3{margin-bottom:10px}
+.stage ul{color:var(--ink-2);margin-bottom:10px}
+.stage li{margin:5px 0}
+.stage .done{margin:0;font-size:16px;color:var(--ink-2)}
+.stage .done b{color:var(--ink)}
+.risks{margin-top:8px}
+@media (max-width:640px){
+  .risks thead{display:none}
+  .risks tr{display:block;padding:12px 0;border-bottom:1px solid var(--rule)}
+  .risks th,.risks td{display:block;border:0;padding:2px 0}
+}
+
+/* Decisions */
+.decs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:36px 44px}
+.dec{border-top:2px solid var(--ink);padding-top:16px}
+.dec h3{margin-bottom:12px}
+.opts{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.opts li{padding:10px 12px;border:1px solid var(--rule-2);border-radius:8px;color:var(--ink-2);font-size:16px;line-height:1.45}
+.opts li.rec{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);color:var(--ink)}
+.opts .tag{font-size:12.5px;padding:4px 7px;margin-left:4px}
+.dec>p{color:var(--ink-2);font-size:16px;margin:0}
+.fpairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
+.fpairs span{display:block;padding:8px 10px;border-radius:6px;background:var(--bg-2);line-height:1.25;color:var(--ink)}
+.fpairs b{display:block;font-size:21px;font-weight:600}
+.fpairs small{display:block;margin-top:2px;font:400 12.5px/1.3 'Barlow',sans-serif;color:var(--ink-3)}
+.next{margin-top:clamp(44px,5vw,64px);padding:22px 24px;border:2px solid var(--ink);border-radius:10px;max-width:860px}
+.next h3{margin-bottom:8px}
+.next p{margin:0;color:var(--ink-2)}
+.foot{padding-top:32px;padding-bottom:56px;border-top:1px solid var(--rule);color:var(--ink-3);font-size:15px}
+.foot p{max-width:860px}
+
+/* ===== Mockups: the Timetable app ===== */
+.tt{
+  --canvas:#ffffff;--surface:var(--n50);--surface-2:var(--n100);
+  --ink:var(--n950);--ink2:var(--n700);--ink3:var(--n500);
+  --rule:var(--n200);--rule2:var(--n300);
+  --rail:var(--n950);--rail-ink:#ffffff;--rail-ink2:var(--n300);--rail-rule:rgb(255 255 255 / .12);
+  --rail-sig:var(--a300);--rail-on-sig:var(--n950);
+  --sig:var(--a700);--on-sig:#ffffff;--sig-soft:var(--a50);--sig-ink:var(--a700);--inv-sig:var(--a300);
+  --danger:#b42318;--on-danger:#ffffff;--ok:#067647;--scrim:rgb(10 14 13 / .42);
+  --p-NP:var(--n400);
+  position:relative;overflow:hidden;background:var(--canvas);color:var(--ink);
+  font:400 14px/1.4 'Barlow',system-ui,sans-serif;text-align:left;-webkit-font-smoothing:antialiased
+}
+.tt[data-mode="night"]{
+  --canvas:var(--n950);--surface:var(--n900);--surface-2:var(--n800);
+  --ink:var(--n50);--ink2:var(--n300);--ink3:var(--n400);
+  --rule:var(--n800);--rule2:var(--n700);
+  --rail:color-mix(in srgb,var(--n950) 55%,#000);--rail-ink:var(--n50);--rail-ink2:var(--n400);--rail-rule:rgb(255 255 255 / .08);
+  --sig:var(--a300);--on-sig:var(--n950);--sig-soft:color-mix(in srgb,var(--a300) 16%,transparent);--sig-ink:var(--a300);--inv-sig:var(--a700);
+  --danger:#f97066;--on-danger:var(--n950);--ok:#47cd89;--scrim:rgb(0 0 0 / .55);
+  --p-NP:var(--n600)
+}
+.tt *{box-sizing:border-box}
+.tt h1,.tt h2,.tt h3,.tt h4{font-family:'Barlow Condensed','Barlow',sans-serif;font-weight:600;letter-spacing:0;line-height:1.1;color:var(--ink);margin:0;text-wrap:wrap}
+.tt p{margin:0}
+.tt .i{width:18px;height:18px;flex:none}
+.tt .mut{color:var(--ink3)}
+.tt.desk{display:grid;grid-template-columns:216px minmax(0,1fr)}
+.rail{background:var(--rail);color:var(--rail-ink);display:flex;flex-direction:column;gap:26px;padding:22px 14px 18px}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px;font:600 24px/1 'Barlow Condensed',sans-serif}
+.brand svg{width:34px;height:22px;flex:none}
+.rail nav{display:grid;gap:4px}
+.nv{display:flex;align-items:center;gap:12px;height:42px;padding:0 12px;border-radius:8px;color:var(--rail-ink2);font-weight:500;font-size:15px}
+.nv.on{background:var(--rail-sig);color:var(--rail-on-sig);font-weight:600}
+.rail-foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:14px 8px 0;border-top:1px solid var(--rail-rule)}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--rail-ink);color:var(--rail);font-weight:700;font-size:12.5px;flex:none}
+.who-t b{display:block;font-size:14px}
+.who-t small{display:block;font-size:12.5px;color:var(--rail-ink2)}
+.m{padding:26px 32px;display:flex;flex-direction:column;gap:22px;min-width:0;overflow:hidden}
+.m-h{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.m-h h1{font-size:34px}
+.m-h p{color:var(--ink3);font-size:14px;margin-top:4px}
+.m-actions{display:flex;align-items:center;gap:8px}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 14px;border-radius:8px;font-weight:600;font-size:14px;white-space:nowrap;color:var(--ink)}
+.b .i{width:17px;height:17px}
+.b .chev{width:15px;height:15px;color:var(--ink3);margin-right:-3px}
+.b.pri{background:var(--sig);color:var(--on-sig)}
+.b.sec{box-shadow:inset 0 0 0 1px var(--rule2);font-weight:500;background:var(--canvas)}
+.b.q{color:var(--ink2);font-weight:500;padding:0 10px}
+.b.dan{color:var(--danger);font-weight:500;padding:0 10px}
+.b.full{width:100%;height:50px;font-size:16px}
+.b.dang{background:var(--danger);color:var(--on-danger)}
+.dlg{display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--rule2)}
+.dlg b{font:600 20px/1.15 'Barlow Condensed',sans-serif}
+.dlg p{font-size:13.5px;color:var(--ink2)}
+.search{display:flex;align-items:center;gap:8px;width:280px;height:38px;padding:0 12px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--rule2);color:var(--ink3);font-size:14px}
+.search.sm{width:220px}
+.fbar{display:flex;align-items:center;gap:8px}
+.fbar-total{margin-left:auto;color:var(--ink2);font-size:14px}
+.fbar-total b{font:600 21px/1 'Barlow Condensed',sans-serif;color:var(--ink);margin-right:4px}
+.metrics{display:grid;grid-template-columns:1.35fr 1fr 1fr 1fr;border-top:2px solid var(--ink);border-bottom:1px solid var(--rule)}
+.mt{display:flex;flex-direction:column;gap:6px;padding:14px 20px 16px;border-left:1px solid var(--rule);min-width:0}
+.mt:first-child{border-left:0;padding-left:0}
+.mt-l{font-size:13.5px;font-weight:600;color:var(--ink2)}
+.mt-v{font:600 36px/1 'Barlow Condensed',sans-serif}
+.mt.hero .mt-v{font-size:64px;line-height:.95}
+.mt-s{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink3)}
+.spark{display:inline-flex;align-items:flex-end;gap:2px;height:16px}
+.spark i{width:5px;border-radius:1.5px 1.5px 0 0;background:color-mix(in srgb,var(--ink3) 45%,transparent)}
+.spark i.cur{background:var(--sig)}
+.sh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+.sh h2{font-size:21px}
+.sh-n{font-size:13px;color:var(--ink3)}
+.lg{display:flex;align-items:center;gap:8px 18px;font-size:13.5px;color:var(--ink2)}
+.lg span,.lgi{display:inline-flex;align-items:center;gap:7px}
+.lgi{font-size:13.5px;color:var(--ink2);margin-right:6px}
+.d-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:44px}
+.lb{display:inline-grid;place-items:center;width:28px;height:22px;border-radius:4px;background:var(--c);color:var(--on);font:700 11.5px/1 'Barlow',sans-serif;letter-spacing:.02em;flex:none}
+.lb.np{background:transparent;color:var(--ink3);box-shadow:inset 0 0 0 1.5px var(--ink3)}
+.rl{position:relative;height:22px;margin:0 4px;--rlh:8px;--stop:11px}
+.rl.l{height:30px;--rlh:12px;--stop:15px}
+.rl.s{height:16px;--rlh:6px;--stop:9px}
+.rl.has-ticks{margin-bottom:22px}
+.rl.has-now{margin-top:26px}
+.rl-track{position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;border-radius:1px;background:var(--rule2)}
+.rl.axis-only .rl-track{background:transparent}
+.rl-seg{position:absolute;top:calc(50% - var(--rlh) / 2);height:var(--rlh);border-radius:999px;background:var(--c);transform-origin:left center}
+.rl-seg.dim{opacity:.28}
+.rl-stop{position:absolute;top:50%;width:var(--stop);height:var(--stop);margin:calc(var(--stop) / -2) 0 0 calc(var(--stop) / -2);border-radius:50%;background:var(--canvas);border:2.5px solid var(--ink);box-shadow:0 0 0 2px var(--canvas)}
+.rl.s .rl-stop{border-width:2px}
+.rl-now{position:absolute;top:-7px;bottom:-7px;width:2px;margin-left:-1px;border-radius:1px;background:var(--sig)}
+.rl-now b{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);padding:3px 6px;border-radius:4px;background:var(--sig);color:var(--on-sig);font:600 11.5px/1.1 'Barlow',sans-serif;white-space:nowrap}
+.rl-ticks{position:absolute;left:0;right:0;top:calc(100% + 6px);height:14px}
+.rl-ticks span{position:absolute;transform:translateX(-50%);font:500 11.5px/1 'Barlow Condensed',sans-serif;color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){
+  .anim .rl-seg{transform:scaleX(0);transition:transform .55s cubic-bezier(.25,.8,.25,1) calc(var(--i,0) * 110ms)}
+  .anim.in .rl-seg{transform:none}
+}
+.wk{display:grid;grid-template-columns:62px minmax(0,1fr) 62px;align-items:center;gap:14px;height:42px;border-bottom:1px solid var(--rule)}
+.wk.axis{height:34px;border-bottom:0;align-items:start;padding-top:2px}
+.wk .rl{margin:0}
+.wk-d{font:500 16px/1 'Barlow Condensed',sans-serif;color:var(--ink2)}
+.wk-d.today{color:var(--ink);font-weight:600}
+.wk-t{text-align:right;font:600 17px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.rb{display:grid;grid-template-columns:28px 104px minmax(0,1fr) 62px 34px;align-items:center;gap:10px;height:40px;border-bottom:1px solid var(--rule)}
+.rb-n{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb-bar{position:relative;height:12px}
+.rb-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0;background:var(--c)}
+.rb-v{text-align:right;font:600 17px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.rb-p{text-align:right;font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.qa{display:flex;align-items:center;gap:12px;height:54px;padding:0 8px 0 12px;border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.qa-p{display:inline-flex;align-items:center;gap:8px;font-weight:500;padding-right:12px;border-right:1px solid var(--rule)}
+.qa-p .i{width:15px;height:15px;color:var(--ink3)}
+.qa-in{flex:1;color:var(--ink3);font-size:15px}
+.qa-t{font:600 19px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.qa-t.ph{color:var(--ink3);font-weight:500}
+.qa-x{color:var(--ink3)}
+.dg-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:4px 0 6px;border-bottom:2px solid var(--ink)}
+.dg-h h3{display:flex;align-items:center;gap:10px;font-size:22px}
+.dg-tag{font:600 11.5px/1 'Barlow',sans-serif;padding:4px 7px;border-radius:4px;background:var(--sig-soft);color:var(--sig-ink)}
+.dg-total{font:600 22px/1 'Barlow Condensed',sans-serif}
+.dg-route{padding:12px 2px 2px;border-bottom:1px solid var(--rule)}
+.tr{display:grid;grid-template-columns:50px 28px minmax(0,1fr) 128px 62px 18px;align-items:center;column-gap:14px;min-height:54px;padding:7px 0;border-bottom:1px solid var(--rule)}
+.tr-time{display:flex;flex-direction:column;gap:2px;font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;line-height:1}
+.tr-time b{font-size:18px;font-weight:600}
+.tr-time span{font-size:14px;font-weight:500;color:var(--ink3)}
+.tr-main{min-width:0}
+.tr-title{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-meta{display:flex;align-items:center;gap:10px;margin-top:2px;font-size:13px;color:var(--ink3);white-space:nowrap;overflow:hidden}
+.tr-note{overflow:hidden;text-overflow:ellipsis}
+.tr-files{display:inline-flex;align-items:center;gap:3px;flex:none}
+.tr-files .i{width:14px;height:14px}
+.tr-proj{font-size:13.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-dur{text-align:right;font:600 18px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.tr-more{display:flex;justify-content:flex-end;color:var(--ink3)}
+.tr.ph{grid-template-columns:44px 28px minmax(0,1fr) 58px;column-gap:12px;min-height:58px}
+.scrim{position:absolute;inset:0;background:var(--scrim)}
+.panel{position:absolute;top:0;right:0;bottom:0;width:460px;display:flex;flex-direction:column;background:var(--canvas);border-left:1px solid var(--rule)}
+.pn-h{display:flex;align-items:flex-start;justify-content:space-between;padding:22px 24px 16px;border-bottom:1px solid var(--rule)}
+.pn-h h2{font-size:28px}
+.pn-h p{margin-top:3px;font-size:13.5px;color:var(--ink3)}
+.ib{display:grid;place-items:center;width:38px;height:38px;border-radius:8px;color:var(--ink2);box-shadow:inset 0 0 0 1px var(--rule2);flex:none}
+.pn-b{flex:1;padding:18px 24px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
+.fld label{display:block;margin-bottom:6px;font-size:13px;font-weight:600}
+.inp{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--rule2);background:var(--canvas);font-size:15px;color:var(--ink);white-space:nowrap;overflow:hidden}
+.inp .chev{margin-left:auto;width:16px;height:16px;color:var(--ink3)}
+.inp .i{color:var(--ink3);width:17px;height:17px}
+.inp.t{font:600 19px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.inp.focus{box-shadow:inset 0 0 0 2px var(--sig)}
+.inp.err{box-shadow:inset 0 0 0 2px var(--danger)}
+.inp.ta{height:64px;align-items:flex-start;padding-top:10px;white-space:normal}
+.fhelp{margin-top:6px;color:var(--ink3);font-size:13px}
+.ferr{display:flex;align-items:center;gap:6px;margin-top:6px;color:var(--danger);font-size:13px;font-weight:500}
+.ferr .i{width:16px;height:16px}
+.fld-row{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:12px}
+.pn-dur{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding-top:2px}
+.pn-dur b{font:600 44px/.95 'Barlow Condensed',sans-serif}
+.okm{display:inline-flex;align-items:center;gap:6px;color:var(--ok);font-size:13.5px;font-weight:600}
+.okm .i{width:17px;height:17px}
+.files{display:flex;align-items:stretch;gap:10px}
+.thumb{display:grid;place-items:center;width:64px;height:54px;border-radius:6px;background:var(--surface-2);color:var(--ink3)}
+.drop{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--rule2);color:var(--ink2);font-size:13.5px;font-weight:500}
+.pn-f{display:flex;align-items:center;gap:8px;padding:14px 24px;border-top:1px solid var(--rule)}
+.pn-f .sp{flex:1}
+.nts{display:grid;grid-template-columns:330px minmax(0,1fr);flex:1;min-height:0;border-top:2px solid var(--ink)}
+.nl{border-right:1px solid var(--rule);overflow:hidden}
+.nl-f{display:flex;flex-wrap:wrap;gap:6px;padding:12px 12px 12px 0;border-bottom:1px solid var(--rule)}
+.pill{display:inline-flex;align-items:center;height:30px;padding:0 11px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--rule2);font-size:13px;font-weight:500;color:var(--ink2)}
+.pill.on{background:var(--ink);color:var(--canvas);box-shadow:none}
+.ni{padding:14px 16px 14px 12px;border-bottom:1px solid var(--rule)}
+.ni.on{background:var(--surface)}
+.ni h4{font:600 15.5px/1.3 'Barlow',sans-serif}
+.ni-m{display:flex;gap:10px;margin:3px 0 5px;font-size:12.5px;color:var(--ink3)}
+.ni-m .src{font-weight:600;color:var(--ink2)}
+.ni p{font-size:13.5px;line-height:1.45;color:var(--ink2)}
+.nr{padding:18px 0 0 32px;overflow:hidden}
+.nr-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.nr-m{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--ink3)}
+.src-tag{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--rule2);font-size:12.5px;font-weight:600;color:var(--ink)}
+.nr-a{display:flex;gap:2px}
+.nr h2{font-size:34px;margin-bottom:6px}
+.nr h4{font:600 16px/1.3 'Barlow',sans-serif;margin:18px 0 6px}
+.nr p,.nr li{font-size:15px;line-height:1.55;color:var(--ink)}
+.nr ul{margin:0;padding-left:18px}
+.nr li{margin:3px 0}
+.tabs{display:flex;gap:26px;margin-top:-6px;border-bottom:1px solid var(--rule)}
+.tab{padding:10px 0 11px;font-size:15px;font-weight:500;color:var(--ink3)}
+.tab.on{color:var(--ink);font-weight:600;box-shadow:inset 0 -3px 0 var(--ink)}
+.adm{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:28px;flex:1;min-height:0}
+.adm-l{display:flex;flex-direction:column;gap:16px;min-width:0}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{text-align:left;padding:0 12px 8px 0;border-bottom:2px solid var(--ink);font-size:12.5px;font-weight:600;color:var(--ink2)}
+.tbl td{height:58px;padding:0 12px 0 0;border-bottom:1px solid var(--rule);vertical-align:middle}
+.tbl tr.sel td{background:var(--surface)}
+.tbl tr.sel td:first-child{padding-left:8px}
+.tbl td.num{text-align:right;font:600 16px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.tbl th.num{text-align:right}
+.who{display:flex;align-items:center;gap:10px;min-width:0}
+.who b{display:block;font-size:14.5px}
+.who small{display:block;font-size:12.5px;color:var(--ink3)}
+.av2{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);color:var(--ink2);font-weight:700;font-size:12px;flex:none}
+.av2.lg{width:48px;height:48px;font-size:15px}
+.role{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--rule2);font-size:12.5px;font-weight:600;color:var(--ink2)}
+.role.admin{background:var(--ink);color:var(--canvas);box-shadow:none}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:500}
+.st .i{width:16px;height:16px}
+.st.ok{color:var(--ok)}
+.st.off{color:var(--ink3)}
+.adm-d{display:flex;flex-direction:column;gap:18px;padding-left:28px;border-left:1px solid var(--rule)}
+.ad-h{display:flex;align-items:center;gap:14px}
+.ad-h h2{font-size:26px}
+.ad-h p{font-size:13px;color:var(--ink3)}
+.ad-dl{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;margin:0}
+.ad-dl dt{font-size:12.5px;font-weight:500;color:var(--ink3)}
+.ad-dl dd{margin:2px 0 0;font-size:15px;font-weight:600}
+.adm-d h3{font-size:18px}
+.ad-log div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.ad-log span{font:500 15px/1.2 'Barlow Condensed',sans-serif;color:var(--ink3);font-variant-numeric:tabular-nums}
+.ad-act{display:flex;gap:8px}
+.set{display:grid;grid-template-columns:230px minmax(0,1fr);gap:32px;align-items:center;padding:16px 0;border-bottom:1px solid var(--rule)}
+.set h3{font:600 15.5px/1.3 'Barlow',sans-serif}
+.set p{margin-top:2px;font-size:13px;color:var(--ink3)}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--surface-2)}
+.seg>span{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:7px;font-size:14px;font-weight:500;color:var(--ink2)}
+.seg>span.on{background:var(--canvas);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--rule2)}
+.seg .i{width:16px;height:16px}
+.swr{display:flex;flex-wrap:wrap;gap:12px}
+.swc{display:flex;flex-direction:column;align-items:center;gap:6px;width:56px;font-size:12px;color:var(--ink2)}
+.swc i{width:30px;height:30px;border-radius:50%;background:var(--sd)}
+.tt[data-mode="night"] .swc i{background:var(--sn)}
+.swc.on{color:var(--ink);font-weight:600}
+.swc.on i{box-shadow:0 0 0 2px var(--canvas),0 0 0 4px var(--ink)}
+.pairs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pair{display:flex;flex-direction:column;gap:2px;padding:12px 12px 10px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--rule2)}
+.pair.on{box-shadow:inset 0 0 0 2px var(--ink)}
+.pair b{font-size:26px;font-weight:600;line-height:1.1}
+.pair em{font-style:normal;font-size:14px;font-weight:600}
+.pair small{font-size:12px;color:var(--ink3)}
+.tt.phone{border:10px solid #0b0d0e;border-radius:52px;display:flex;flex-direction:column}
+.ph-status{display:flex;align-items:center;justify-content:space-between;height:48px;padding:6px 28px 0;flex:none}
+.ph-status b{font:600 15px/1 'Barlow',sans-serif}
+.ph-sys{display:flex;align-items:center;gap:6px}
+.ph-sys svg{fill:currentColor}
+.ph-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:16px;padding:8px 20px 96px;overflow:hidden}
+.ph-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.ph-h h1{font-size:32px}
+.ph-h p{margin-top:3px;font-size:14px;color:var(--ink3)}
+.av.sm{width:38px;height:38px;background:var(--ink);color:var(--canvas)}
+.ph-hero{display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:2px solid var(--ink)}
+.ph-hero b{font:600 60px/.95 'Barlow Condensed',sans-serif}
+.ph-hero span{font-size:13.5px;color:var(--ink3)}
+.ph-r{padding:0 4px}
+.ph-sum{display:flex;align-items:baseline;justify-content:space-between;padding-top:10px;border-top:1px solid var(--rule);font-size:14px;font-weight:500;color:var(--ink2)}
+.ph-sum b{font:600 24px/1 'Barlow Condensed',sans-serif;color:var(--ink)}
+.ph-f{display:flex;gap:8px}
+.ph-dg .dg-h h3,.ph-dg .dg-total{font-size:20px}
+.ph-dg .ph-r{padding:14px 4px 6px}
+.ph-tab{position:absolute;left:0;right:0;bottom:0;height:86px;display:grid;grid-template-columns:repeat(5,1fr);padding:8px 4px 0;border-top:1px solid var(--rule);background:var(--canvas)}
+.pt{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11.5px;font-weight:500;color:var(--ink3)}
+.pt .i{width:24px;height:24px}
+.pt.on{color:var(--ink);font-weight:700}
+.pt.log{color:var(--ink);font-weight:600}
+.pt.log i{display:grid;place-items:center;width:54px;height:34px;margin-top:-4px;border-radius:10px;background:var(--sig);color:var(--on-sig)}
+.pt.log i .i{width:22px;height:22px}
+.ph-home{position:absolute;left:50%;bottom:8px;width:128px;height:5px;margin-left:-64px;border-radius:3px;background:var(--ink)}
+.sheet{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:14px;padding:10px 20px 32px;border-radius:16px 16px 0 0;background:var(--canvas)}
+.grab{width:42px;height:5px;margin:0 auto 2px;border-radius:3px;background:var(--rule2)}
+.sheet-h{display:flex;align-items:center;justify-content:space-between}
+.sheet-h h2{font-size:28px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 12px 0 6px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--rule2);font-size:14px;font-weight:500}
+.chip.on{box-shadow:inset 0 0 0 2px var(--ink);font-weight:600}
+.tboxes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tbox{position:relative;padding:10px 12px 12px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--rule2)}
+.tbox.on{box-shadow:inset 0 0 0 2px var(--sig)}
+.tbox small{display:block;font-size:12.5px;font-weight:600;color:var(--ink2)}
+.tbox b{font:600 38px/1.05 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.stp{position:absolute;right:8px;bottom:10px;display:flex;flex-direction:column;gap:4px}
+.stp i{display:grid;place-items:center;width:28px;height:24px;border-radius:6px;background:var(--surface-2);font-style:normal;font-weight:600;font-size:16px;line-height:1;color:var(--ink)}
+.ph-dur{display:flex;align-items:center;justify-content:space-between}
+.ph-dur b{font:600 34px/1 'Barlow Condensed',sans-serif}
+.pv{display:flex;flex-direction:column;height:100%;padding:18px 20px}
+.tc{height:100%;padding:18px 20px;background:#ffffff;color:#22262b;font-family:'IBM Plex Sans Condensed',sans-serif}
+.tc-h{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:8px;border-bottom:2px solid var(--a700);font-size:15px;font-weight:600}
+.tc-h span:last-child{font-size:13px;font-weight:400;color:#5a6068}
+.tc table{width:100%;border-collapse:collapse;margin-top:4px}
+.tc th{text-align:left;padding:7px 0 5px;border-bottom:1px solid var(--a300);font-size:12px;font-weight:600;color:var(--a800)}
+.tc td{padding:8px 0;border-bottom:1px solid var(--a200);font:500 16px/1 'IBM Plex Mono',monospace;color:#2b3036}
+.tc td.d{font:600 14px/1 'IBM Plex Sans Condensed',sans-serif}
+.tc .r{text-align:right}
+.tc .x{color:#c4320a;font-weight:600}
+.tc-tot{display:flex;align-items:baseline;justify-content:space-between;margin-top:12px;font-size:14px;font-weight:600}
+.tc-tot b{font:600 24px/1 'IBM Plex Mono',monospace}
+.chr{height:100%;display:flex;align-items:center;gap:18px;padding:16px 18px;background:#ffffff;color:#1d2125;font-family:'Red Hat Display',sans-serif}
+.chr svg{width:200px;height:200px;flex:none}
+.chr-s{display:flex;flex-direction:column;gap:18px}
+.chr-s span{display:block;font-size:12.5px;font-weight:500;color:#5d646b}
+.chr-s b{font-size:24px;font-weight:700;letter-spacing:-.01em}
+.spec{padding:clamp(18px,3vw,30px);border:1px solid var(--rule2);border-radius:10px}
+.ts{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:6px 24px;align-items:center;padding:14px 0;border-bottom:1px solid var(--rule)}
+.ts:first-child{padding-top:0}
+.ts:last-child{padding-bottom:0;border-bottom:0}
+.ts-d{font-size:13.5px;line-height:1.45;color:var(--ink3)}
+.ts-d b{display:block;font-size:14.5px;color:var(--ink)}
+@media (max-width:560px){.ts{grid-template-columns:1fr}}
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1px;background:var(--rule);border:1px solid var(--rule2);border-radius:10px}
+.tile{display:flex;flex-direction:column;gap:14px;min-width:0;padding:22px 22px 26px;background:var(--canvas)}
+.cap{font-size:13px;font-weight:600;color:var(--ink2)}
+.row-b{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.al{display:flex;gap:12px;padding:12px 14px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--danger);font-size:14px}
+.al>.i{width:20px;height:20px;margin-top:1px;color:var(--danger)}
+.al b{display:block}
+.al p{margin-top:2px;color:var(--ink2)}
+.al .b{margin-top:10px;height:32px}
+.toast{display:flex;align-items:center;gap:12px;align-self:flex-start;height:48px;padding:0 6px 0 16px;border-radius:8px;background:var(--ink);color:var(--canvas);font-size:14.5px;font-weight:500}
+.toast .u{display:inline-flex;align-items:center;gap:6px;padding:0 8px;color:var(--inv-sig);font-weight:700}
+.toast .x{display:grid;place-items:center;width:32px;height:32px;color:color-mix(in srgb,var(--canvas) 70%,transparent)}
+.empty{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.empty b{font:600 21px/1.1 'Barlow Condensed',sans-serif}
+.empty p{font-size:13.5px;color:var(--ink3)}
+</style>
+</head>
+<body>
+<a class="skip" href="#problem">Skip to the proposal</a>
+
+<nav class="rnav" aria-label="Sections">
+  <div class="wrap">
+    <a class="rnav-title" href="#top">Tracker redesign</a>
+    <ol>
+      <li><a href="#problem"><i></i>Problem</a></li>
+      <li><a href="#directions"><i></i>Directions</a></li>
+      <li><a href="#system"><i></i>System</a></li>
+      <li><a href="#screens"><i></i>Screens</a></li>
+      <li><a href="#build"><i></i>Build</a></li>
+      <li><a href="#decisions"><i></i>Decisions</a></li>
+    </ol>
+  </div>
+</nav>
+
+<main>
+<header class="hero wrap" id="top">
+  <div class="hero-top">
+    <h1>Redesign Tracker as a timetable for your working day</h1>
+    <div class="hero-copy">
+      <p>Today every screen is soft cards, gradients and shadows that all look equally important. I propose one timetable-style system for the whole app: start times in their own column, durations lined up on the right, and each day drawn as a route line in your project colours.</p>
+      <p class="ask"><b>What I need from you:</b> a call on five open questions, starting with the direction. They are listed under <a href="#decisions">Decisions</a>.</p>
+    </div>
+  </div>
+  <div class="hero-art">
+    <figure class="ha-desk"><div class="fit" data-w="1180" data-h="740" role="img" aria-label="Mockup of the redesigned dashboard in day mode: a dark navigation rail, today's 5h 15m as one large figure, today's route line with a Now marker, the week as four route lines, and the last 30 days ranked by project."><div class="tt desk" data-mode="day" id="m-hero-desk"></div></div></figure>
+    <figure class="ha-phone"><div class="fit bare" data-w="380" data-h="800" role="img" aria-label="Mockup of the phone Today screen in night mode: 5h 15m, today's route line, three entries in time order and a bottom bar with a Log button."><div class="tt phone" data-mode="night" id="m-hero-phone"></div></div></figure>
+  </div>
+  <dl class="facts">
+    <div><dt>Keeps</dt><dd>Every page, feature and role, your 8 colour palettes, and the PHP API and database as they are</dd></div>
+    <div><dt>Adds</dt><dd>Night mode, a phone layout built around logging time, and one shared set of components</dd></div>
+    <div><dt>Build</dt><dd>Five stages, front end only, each one shippable on its own</dd></div>
+  </dl>
+</header>
+
+<section class="sec" id="problem" aria-labelledby="problem-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="problem-h">Today's design spends its contrast on decoration instead of your hours</h2>
+      <p>I ran the current front end, unmodified, against fictional sample data and read through its styles. The app works; the visual system is what holds it back.</p>
+    </div>
+    <div class="before">
+      <figure><img src="before-dashboard.jpg" width="1600" height="1000" loading="lazy" decoding="async" alt="Current dashboard: filters, four stat cards with decorative circles, and charts in white cards on a tinted background."><figcaption>Dashboard today at 1440 × 900: stat cards with decorative circles and four charts, each in its own card.</figcaption></figure>
+      <figure class="bf-mobile"><img src="before-mobile.jpg" width="640" height="1385" loading="lazy" decoding="async" alt="Current phone dashboard: a heading, a report picker and four filters fill the screen; the first figure, 5.25h, sits at the bottom edge."><figcaption>Phone today: a heading, a report picker and four filters. The first figure, 5.25h, starts at the bottom edge.</figcaption></figure>
+      <figure><img src="before-tasks.jpg" width="1600" height="1000" loading="lazy" decoding="async" alt="Current Tasks page: filters above task cards with a coloured left edge; about three entries are visible."><figcaption>Tasks today: each entry is a card, so about three fit on a laptop screen.</figcaption></figure>
+    </div>
+    <div class="findings">
+      <div class="finding"><h3>Every block is framed the same way</h3><p>Pages sit on a tinted background inside white cards with borders and shadows. The stylesheet holds 15 gradients, and stat cards add decorative circles. When everything is framed, nothing leads, and the hours you logged get no more weight than the chrome around them.</p></div>
+      <div class="finding"><h3>Phones open on controls, not on your day</h3><p>On Dashboard and Tasks, the whole first phone screen is a heading, report pickers and filters. The first logged hour appears only after scrolling.</p></div>
+      <div class="finding"><h3>Times are hard to scan</h3><p>Within a day, entries run newest first, so 12:00 sits above 08:30. Durations are decimals (1.75h) next to clock times (12:00–13:45), and each entry is a tall card.</p></div>
+      <div class="finding"><h3>Colour and type carry little meaning</h3><p>A project's colour shows as a 3px edge and as text on a pale tint of itself, which often falls below readable contrast. In the colour picker, Blue and Indigo are hard to tell apart even with full colour vision, and Blue and Violet look the same with the most common colour blindness. Nine font families load on every page, and the chosen one sets headings, text and numbers alike.</p></div>
+      <div class="finding"><h3>The same parts are rebuilt in many places</h3><p>There are four separate focus traps, six browser <code>confirm()</code> dialogs, about 15 copies of the same error banner, 21 hard-coded <code>bg-white</code> classes and five corner radii. Classes such as <code>teal-700</code> now mean "accent", so they render purple under Iris. Adding night mode today would mean editing every page.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="directions" aria-labelledby="directions-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="directions-h">Of three directions, Timetable reads a day fastest</h2>
+      <p>Each direction is a complete visual language, not a colour swap. All three show the same day: Thursday 3 December, three entries, 5h 15m.</p>
+    </div>
+    <div class="dirs">
+      <div class="dir">
+        <figure><div class="fit" data-w="400" data-h="320" role="img" aria-label="Timetable sketch: the day's heading and total, a route line with a Now marker, and three rows with start and end times on the left and durations on the right."><div class="tt" data-mode="day" id="m-dir-tt"></div></div></figure>
+        <h3>Timetable</h3>
+        <p><span class="tag">Recommended</span> Railway-timetable discipline. Start times hang in their own column, rules are hairlines, durations line up on the right, and each day is a route line in project colours. Set in Barlow and Barlow Condensed.</p>
+      </div>
+      <div class="dir">
+        <figure><div class="fit" data-w="400" data-h="320" role="img" aria-label="Time card sketch: a week grid with In, Out and Total columns, times stamped in a monospace face, and Thursday's open shift marked in red."><div class="tt" data-mode="day" id="m-dir-tc"></div></div></figure>
+        <h3>Time card</h3>
+        <p>A punch-card week. Times are stamped in IBM Plex Mono on lines ruled in your signal colour, with In, Out and Total columns. Clear for weekly totals; charts and phones fit it poorly.</p>
+      </div>
+      <div class="dir">
+        <figure><div class="fit" data-w="400" data-h="320" role="img" aria-label="Chronograph sketch: a 24-hour dial with project arcs from 08:30 to 13:45, a hand at 14:10 and 5h 15m in the centre, with week and month totals beside it."><div class="tt" data-mode="day" id="m-dir-ch"></div></div></figure>
+        <h3>Chronograph</h3>
+        <p>A watch-face dashboard. Today is a 24-hour dial with project arcs, set in Red Hat Display. Striking at a glance, but lists and history do not fit a dial.</p>
+      </div>
+    </div>
+    <h3 class="crit-h">How the three compare</h3>
+    <table class="crit">
+      <thead><tr><th scope="col">What matters</th><th scope="col" class="rec">Timetable</th><th scope="col">Time card</th><th scope="col">Chronograph</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Scanning a day's entries</th><td class="rec" data-l="Timetable">Best: times in one column, durations in another</td><td data-l="Time card">Good: a stamped grid</td><td data-l="Chronograph">Weak: arcs need hovering to read</td></tr>
+        <tr><th scope="row">Dashboards and reports</th><td class="rec" data-l="Timetable">Strong: route lines and ranked bars</td><td data-l="Time card">Limited: grids suit weekly totals only</td><td data-l="Chronograph">Striking for today, weak for trends</td></tr>
+        <tr><th scope="row">Phones</th><td class="rec" data-l="Timetable">Strong: rows stack naturally</td><td data-l="Time card">Cramped: columns need width</td><td data-l="Chronograph">Good for today, poor for history</td></tr>
+        <tr><th scope="row">Night mode</th><td class="rec" data-l="Timetable">Natural</td><td data-l="Time card">Awkward: the look depends on paper</td><td data-l="Chronograph">Natural</td></tr>
+        <tr><th scope="row">Build effort</th><td class="rec" data-l="Timetable">Medium: one new chart type</td><td data-l="Time card">Medium</td><td data-l="Chronograph">High: custom dial charts throughout</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="sec" id="system" aria-labelledby="system-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="system-h">One system: ink, hairline rules and your signal colour</h2>
+      <p>Timetable keeps your eight palettes exactly as they are. The accent becomes the signal colour, used only for actions, selection and the Now marker; the neutral ramp becomes text and rules. Every role has a day and a night value, so night mode comes from the same palette.</p>
+    </div>
+
+    <div class="ctrl" role="group" aria-label="Preview colours">
+      <div class="ctrl-g"><span class="ctrl-l">Palette</span><span class="ctrl-g" id="pchips"></span></div>
+      <div class="ctrl-g"><span class="ctrl-l">Components in</span><span class="segd mode-seg"></span></div>
+    </div>
+
+    <div class="sub two" style="margin-top:32px">
+      <div>
+        <h3>Colour roles come from the palette you pick</h3>
+        <p style="color:var(--ink-2)">Contrast is measured against each mode's canvas, or against the signal colour for text that sits on it. Text roles stay at 4.5:1 or better in every palette.</p>
+        <table class="tbl-doc" aria-label="Colour roles for the selected palette">
+          <thead><tr><th scope="col">Role</th><th scope="col">Day</th><th scope="col">Night</th><th scope="col" class="use">Used for</th></tr></thead>
+          <tbody id="roles-body"></tbody>
+        </table>
+      </div>
+      <div>
+        <h3>Project badges stay readable whatever colour a project gets</h3>
+        <p style="color:var(--ink-2)">Today the project colour is used as text on a pale tint of itself. The redesign puts a two-letter code on a solid badge and picks white or black text for contrast, so identity never depends on colour alone. The colour picker gets presets chosen to stay distinct for colour-blind users, each with a night value, and warns when two projects look alike.</p>
+        <table class="tbl-doc" aria-label="Badge contrast, today and redesigned">
+          <thead><tr><th scope="col">Colour</th><th scope="col">Today</th><th scope="col">Redesign</th></tr></thead>
+          <tbody id="badge-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>Type: one family in two widths</h3>
+      <p>Barlow sets text and controls. Barlow Condensed sets headings, times and figures, so numbers can be large without taking more room. Times and durations in columns use tabular figures so they align.</p>
+      <div class="tt follow spec anim" data-mode="day" id="type-spec"></div>
+    </div>
+
+    <div class="sub">
+      <h3>Shared components replace copied markup</h3>
+      <p>Each of these exists once, in <code>src/components/ui</code>, and every page uses it. Switch the palette or mode above to see them change.</p>
+      <div class="tt follow board anim" data-mode="day" id="board"></div>
+    </div>
+
+    <div class="sub">
+      <h3>Shape, spacing and motion</h3>
+      <dl class="specs">
+        <div><dt>Corners</dt><dd>4px for badges and chips, 8px for buttons, fields and menus, 14px for dialogs and sheets.</dd></div>
+        <div><dt>Spacing</dt><dd>A 4px grid. Page gutters of 32px on desktop and 16px on phones.</dd></div>
+        <div><dt>Rows</dt><dd>52px comfortable or 40px compact, chosen in Appearance.</dd></div>
+        <div><dt>Lines</dt><dd>1px hairlines between rows and a 2px ink rule opening each table and day. No shadows, no gradients.</dd></div>
+        <div><dt>Motion</dt><dd>Route lines draw in once; panels slide in over 200ms. Both switch off with reduced motion.</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="screens" aria-labelledby="screens-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="screens-h">Every screen follows the same rules</h2>
+      <p>These are the main screens in the new style, with the same sample data throughout. Sign in and the viewer's People page follow the same patterns.</p>
+    </div>
+    <div class="mock-bar">
+      <div class="ctrl" role="group" aria-label="Mockup settings">
+        <div class="ctrl-g"><span class="ctrl-l">Show mockups in</span><span class="segd mode-seg"></span></div>
+        <div class="ctrl-g"><span class="ctrl-l">Palette</span><span class="swb" id="swb"></span><span class="pal-name" aria-live="polite"></span></div>
+      </div>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head"><h3>Dashboard leads with today, then the week</h3><p>One large figure, then today as a route line with a Now marker. The week becomes four route lines instead of a stacked chart, and a ranked list replaces the donut.</p></div>
+      <figure><div class="fit" data-w="1180" data-h="740" role="img" aria-label="Dashboard mockup: metrics strip with today's 5h 15m, today's route line, this week as route lines per day, and hours by project for the last 30 days."><div class="tt desk follow" data-mode="day" id="m-dash"></div></div></figure>
+      <ul class="what">
+        <li><b>One hero figure</b>Today's total is the only large number; week, month and 30 days sit beside it as smaller values.</li>
+        <li><b>Hours by time of day</b>Week route lines show when you worked, which the stacked bar chart could not.</li>
+        <li><b>Ranked, labelled bars</b>Every project is named next to its bar, with the hours and share in aligned columns.</li>
+      </ul>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head"><h3>Tasks read like a timetable</h3><p>Entries run in the order they happened, start times hang in their own column, and durations line up on the right. Filters sit in one row, and a quick-add row logs time without opening a form.</p></div>
+      <figure><div class="fit" data-w="1180" data-h="780" role="img" aria-label="Tasks mockup: search and filters in one row, a quick-add row, and Thursday and Wednesday as route lines above rows of entries in time order."><div class="tt desk follow" data-mode="day" id="m-tasks"></div></div></figure>
+      <ul class="what">
+        <li><b>Rows instead of cards</b>A 52px row replaces each card, so about three times as many entries fit on a laptop screen.</li>
+        <li><b>Times you can scan</b>Start above end, in tabular figures; durations read 1h 45m, matching the clock.</li>
+        <li><b>Each day has its shape</b>The route line shows gaps and overlaps before you read a single row.</li>
+      </ul>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head"><h3>Logging and editing happen in a side panel</h3><p>The panel keeps the list in view, checks the times against the rest of the day and shows the duration as you type. One Dialog component handles focus for this panel and every other overlay.</p></div>
+      <figure><div class="fit" data-w="1180" data-h="780" role="img" aria-label="Edit entry panel mockup over the dimmed Tasks page: project, description, date, start and end, a 1h 45m duration with a no-overlap check, the day's route line, notes and attachments."><div class="tt desk follow" data-mode="day" id="m-log"></div></div></figure>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head"><h3>Notes open in a reader</h3><p>A list on the left and the whole note on the right. Where a note came from (Claude Code, Codex or typed by hand) is a plain label and a filter.</p></div>
+      <figure><div class="fit" data-w="1180" data-h="660" role="img" aria-label="Notes mockup: filter pills and four notes on the left, the Checkout QA summary open on the right."><div class="tt desk follow" data-mode="day" id="m-notes"></div></div></figure>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head"><h3>Administration is plain tables with clear status</h3><p>People, projects and viewer access share one table style, with details beside the list instead of in a pop-up. Status always pairs a label with an icon, never colour alone.</p></div>
+      <figure><div class="fit" data-w="1180" data-h="640" role="img" aria-label="Administration mockup: a people table with roles and status, and Marta Okafor's details and recent sign-ins in a side column."><div class="tt desk follow" data-mode="day" id="m-admin"></div></div></figure>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head"><h3>Appearance offers choices that change how the app reads</h3><p>Mode, signal colour, a type pairing, density and duration format. Four tested pairings replace the menu of nine fonts.</p></div>
+      <figure><div class="fit" data-w="1180" data-h="780" role="img" aria-label="Account Appearance mockup: mode, signal colour swatches, four type pairings, density and duration format, with a preview row."><div class="tt desk follow" data-mode="day" id="m-account"></div></div></figure>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head"><h3>On a phone, Tracker opens on today and logging is one tap away</h3><p>A bottom bar replaces the slide-out menu, with Log in the middle. Filters fold behind one button, so entries start on the first screen.</p></div>
+      <div class="phones">
+        <figure><div class="fit bare" data-w="380" data-h="800" role="img" aria-label="Phone Today screen mockup."><div class="tt phone follow" data-mode="day" id="m-ph-today"></div></div><figcaption>Today</figcaption></figure>
+        <figure><div class="fit bare" data-w="380" data-h="800" role="img" aria-label="Phone Tasks screen mockup with two days of entries."><div class="tt phone follow" data-mode="day" id="m-ph-tasks"></div></div><figcaption>Tasks</figcaption></figure>
+        <figure><div class="fit bare" data-w="380" data-h="800" role="img" aria-label="Phone Log time sheet mockup with project chips, description, start and end times and a Save button."><div class="tt phone follow" data-mode="day" id="m-ph-log"></div></div><figcaption>Log time</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="build" aria-labelledby="build-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="build-h">Build it in five stages, each one shippable</h2>
+      <p>The redesign is front end only: no API, database or route changes. Each stage merges on its own and leaves the app working, so you can stop after any of them.</p>
+    </div>
+    <div class="two">
+      <div>
+        <h3 style="margin-bottom:16px">Colour flows from your palette to every page through one token layer</h3>
+        <div class="flow" role="list" aria-label="How colour reaches the pages">
+          <div class="fstep" role="listitem"><code>themes.js</code><span>Your 8 palettes, unchanged</span></div>
+          <div class="farrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>
+          <div class="fstep" role="listitem"><code>applyTheme()</code><span>Writes the palette ramps as today, plus the mode: day or night</span></div>
+          <div class="farrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>
+          <div class="fstep" role="listitem"><code>tokens.css</code><span>Maps ramps to roles for each mode: canvas, surface, ink, rule, rail, signal</span></div>
+          <div class="farrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>
+          <div class="fstep" role="listitem"><code>tailwind.config.js</code><span>Exposes the roles as classes such as <code>bg-canvas</code>, <code>text-ink</code> and <code>border-rule</code></span></div>
+          <div class="farrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>
+          <div class="fstep" role="listitem"><code>components/ui/</code><span>Button, Field, Dialog, ConfirmDialog, Alert, Toast, FilterBar, LineBadge, RouteLine, TimetableRow</span></div>
+          <div class="farrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>
+          <div class="fstep" role="listitem"><code>pages/</code><span>Use only the components and role classes, never raw colours</span></div>
+        </div>
+      </div>
+      <div>
+        <h3 style="margin-bottom:16px">Old classes map to roles</h3>
+        <table class="tbl-doc">
+          <thead><tr><th scope="col">Today</th><th scope="col">Redesign</th></tr></thead>
+          <tbody>
+            <tr><td><code>bg-white</code> (21 uses)</td><td><code>bg-canvas</code>, or <code>bg-surface</code> for selected and raised areas</td></tr>
+            <tr><td>Tinted page background</td><td><code>bg-canvas</code></td></tr>
+            <tr><td><code>text-slate-*</code> shades</td><td><code>text-ink</code>, <code>text-ink-2</code>, <code>text-ink-3</code></td></tr>
+            <tr><td><code>border-slate-*</code></td><td><code>border-rule</code></td></tr>
+            <tr><td><code>bg-teal-700</code>, <code>text-teal-700</code></td><td><code>bg-signal</code>, <code>text-signal</code></td></tr>
+            <tr><td><code>shadow-card</code> and 15 gradients</td><td>Removed; hairline rules separate content</td></tr>
+            <tr><td><code>rounded-md</code>, <code>-lg</code>, <code>-xl</code>, <code>-2xl</code></td><td>4px, 8px and 14px, named by use</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3 style="margin-bottom:28px">The stages</h3>
+      <ol class="stages">
+        <li class="stage">
+          <h3>Stage 1: Lay the foundations, with no visible change</h3>
+          <ul>
+            <li>Add <code>tokens.css</code> with day and night roles built from the ramps <code>applyTheme</code> already writes, and map them in <code>tailwind.config.js</code> next to the old names.</li>
+            <li>Self-host Barlow and the pairing fonts with <code>@fontsource</code>, instead of loading nine families from Google Fonts on every page.</li>
+            <li>Extend appearance settings with mode, type pairing, density and duration format. Saved <code>tracker:appearance</code> choices carry over.</li>
+            <li>Add a mock API and Playwright screenshots of every page as the baseline for later stages.</li>
+          </ul>
+          <p class="done"><b>Done when</b> screenshots match the baseline and the existing tests pass.</p>
+        </li>
+        <li class="stage">
+          <h3>Stage 2: Re-skin the shared parts, so every page changes at once</h3>
+          <ul>
+            <li>Restyle the shared classes in <code>index.css</code> (<code>surface-card</code>, the <code>btn-*</code> family, <code>input-field</code>, <code>field-label</code>, <code>badge</code>) on the new tokens, and remove gradients, shadows and decorative circles.</li>
+            <li>Add Alert, Dialog, ConfirmDialog and Toast with Undo, replacing the copied banners, the four focus traps and the six <code>confirm()</code> calls.</li>
+            <li>Night mode works on every page from here.</li>
+          </ul>
+          <p class="done"><b>Done when</b> every page uses the new look in day and night and the screenshot changes are reviewed.</p>
+        </li>
+        <li class="stage">
+          <h3>Stage 3: Rebuild the shell and navigation</h3>
+          <ul>
+            <li>The ink rail on desktop; the breadcrumb bar goes.</li>
+            <li>A phone bottom bar with Log in the middle, replacing the slide-out menu.</li>
+            <li>One FilterBar shared by Dashboard and Tasks, folding behind a Filters button on phones.</li>
+            <li>The Appearance panel in Account.</li>
+          </ul>
+          <p class="done"><b>Done when</b> admins, employees and viewers can reach every page they could before, on desktop and phone.</p>
+        </li>
+        <li class="stage">
+          <h3>Stage 4: Build the signature screens</h3>
+          <ul>
+            <li>RouteLine, TimetableRow and the metrics strip.</li>
+            <li>Entries in time order within a day, and durations as 1h 45m.</li>
+            <li>A Recharts theme with thin bars, hairline grids, hover and keyboard tooltips and a table view for every chart. Ranked bars replace the donut; week route lines replace the stacked chart.</li>
+            <li>Quick add and the side panel on Tasks.</li>
+          </ul>
+          <p class="done"><b>Done when</b> Dashboard and Tasks match the mockups and pass the accessibility check.</p>
+        </li>
+        <li class="stage">
+          <h3>Stage 5: Finish the remaining pages, then remove the old system</h3>
+          <ul>
+            <li>Notes, Administration, Account, Sign in and the viewer's People page.</li>
+            <li>The new project colour presets and the warning for look-alike colours.</li>
+            <li>Remove the <code>teal</code> and <code>slate</code> aliases and the old classes once nothing uses them.</li>
+            <li>Contrast tests for all 8 palettes in day and night.</li>
+          </ul>
+          <p class="done"><b>Done when</b> no old class or alias remains and all 16 palette and mode combinations pass.</p>
+        </li>
+      </ol>
+    </div>
+
+    <div class="sub">
+      <h3>Risks, and how the plan handles them</h3>
+      <table class="tbl-doc risks">
+        <thead><tr><th scope="col">Risk</th><th scope="col">Handling</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">A palette's accent is too light or too dark for its role</th><td>Contrast tests check every role in all 16 palette and mode combinations, and a failing role uses the next ramp step.</td></tr>
+          <tr><th scope="row">Custom project colours are too light, too dark or too alike</th><td>Badges pick white or black text automatically, night values are derived, and the picker warns about look-alikes.</td></tr>
+          <tr><th scope="row">People lose the font they picked</th><td>Each of the nine fonts maps to the nearest pairing; Editorial keeps a serif and Technical keeps a monospace option.</td></tr>
+          <tr><th scope="row">Charts look wrong at night</th><td>Charts already read <code>--chart-*</code> variables; stage 1 adds night values and the screenshot run covers both modes.</td></tr>
+          <tr><th scope="row">A change this size causes regressions</th><td>Each stage merges alone, checked against the screenshot baseline from stage 1.</td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:20px;color:var(--ink-2);max-width:820px"><b style="color:var(--ink)">Testing:</b> keep the <code>node --test</code> suite and add tests for duration formatting, contrast picking and the settings migration. Playwright captures every page at phone and desktop widths in day and night, and runs an axe accessibility check on each.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="decisions" aria-labelledby="decisions-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="decisions-h">Five decisions to make before stage 1</h2>
+      <p>My recommendation is marked in each. Everything else in this proposal follows from these answers.</p>
+    </div>
+    <div class="decs">
+      <div class="dec">
+        <h3>Which direction?</h3>
+        <ul class="opts">
+          <li class="rec"><b>Timetable</b> <span class="tag">Recommended</span></li>
+          <li>Time card</li>
+          <li>Chronograph</li>
+        </ul>
+        <p>Timetable reads a day fastest and works on every screen, phones included.</p>
+      </div>
+      <div class="dec">
+        <h3>Night mode in the first release?</h3>
+        <ul class="opts">
+          <li class="rec"><b>Yes, from stage 2</b> <span class="tag">Recommended</span></li>
+          <li>Later, after stage 5</li>
+        </ul>
+        <p>Once the tokens exist, night mode is mostly testing. Adding it later means a second pass over every page.</p>
+      </div>
+      <div class="dec">
+        <h3>What happens to the nine fonts?</h3>
+        <ul class="opts">
+          <li class="rec"><b>Four tested pairings</b> <span class="tag">Recommended</span>
+            <div class="fpairs">
+              <span><b style="font-family:'Barlow Condensed',sans-serif">1h 45m</b><small>Timetable: Barlow</small></span>
+              <span><b style="font-family:'Atkinson Hyperlegible Next',sans-serif">1h 45m</b><small>Hyperlegible: Atkinson Hyperlegible Next</small></span>
+              <span><b style="font-family:'Source Serif 4',serif">1h 45m</b><small>Editorial: Source Serif 4 and Source Sans 3</small></span>
+              <span><b style="font-family:'IBM Plex Mono',monospace;font-weight:500">1h 45m</b><small>Technical: IBM Plex Sans and Plex Mono</small></span>
+            </div>
+          </li>
+          <li>Keep all nine, for headings only</li>
+        </ul>
+        <p>Pairings keep times and tables legible whatever someone picks, and four families load faster than nine.</p>
+      </div>
+      <div class="dec">
+        <h3>How should durations read?</h3>
+        <ul class="opts">
+          <li class="rec"><b>1h 45m in the app, decimals in exports</b> <span class="tag">Recommended</span></li>
+          <li>A setting, starting at 1h 45m</li>
+          <li>Keep 1.75h everywhere</li>
+        </ul>
+        <p>Hours and minutes match the clock times beside them; invoices and payroll still get decimals.</p>
+      </div>
+      <div class="dec">
+        <h3>How much to build?</h3>
+        <ul class="opts">
+          <li class="rec"><b>All five stages</b> <span class="tag">Recommended</span></li>
+          <li>Stages 1 and 2 only: the new look and night mode on today's layouts</li>
+        </ul>
+        <p>Stages 1 and 2 change the look. The gains in reading and on phones come from stages 3 and 4.</p>
+      </div>
+    </div>
+    <div class="next">
+      <h3>If you approve</h3>
+      <p>Stage 1 starts with the token layer, the fonts and the screenshot baseline. Nothing changes on screen until stage 2, and each stage after that can be reviewed as it lands.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>Every person, project, note and hour in the mockups and screenshots is invented sample data. The screenshots of today's design come from the unmodified front end running against a mock API that serves the same data. Prepared on 3 December 2026.</p>
+  </div>
+</footer>
+
+<script>
+(() => {
+const SH = [50,100,200,300,400,500,600,700,800,900,950];
+const PAL = {
+  sage:{name:'Sage',a:['#f0faf7','#dff3eb','#bee5d6','#8dceba','#56b397','#29947d','#167d6b','#0f6b5c','#105549','#10463d','#072a24'],n:['#f8faf9','#eff3f1','#dfe6e2','#c0ccc6','#87978f','#64766c','#4e6057','#374b40','#24372d','#182a21','#0e1a14']},
+  ocean:{name:'Ocean',a:['#eff7ff','#deedfd','#bddafb','#8ac0f5','#519ee8','#2c7bcb','#2164ad','#1e528f','#1e4576','#1d3b62','#12263f'],n:['#f8fafc','#eef3f8','#dce5ef','#becddb','#8498ae','#5e7289','#495e75','#35495f','#25364a','#18283a','#0e1926']},
+  iris:{name:'Iris',a:['#f7f4ff','#eee7fb','#ded1f5','#c5afeb','#a68bdc','#8968c6','#7351ac','#60418f','#503775','#432f61','#291b3e'],n:['#faf9fc','#f2eff7','#e5e0ee','#cdc4db','#9b8fab','#766887','#5f526f','#493d58','#352b42','#251d31','#17121f']},
+  terracotta:{name:'Terracotta',a:['#fff6f1','#fbe9df','#f3d0be','#e8ae92','#d98665','#c26645','#a84e32','#8e3e29','#733526','#602e23','#35180f'],n:['#fcfaf8','#f5f0eb','#e9e0d7','#d3c5b8','#a89788','#7d6c5e','#655548','#4e4035','#392e25','#281f19','#19130f']},
+  rosewood:{name:'Rosewood',a:['#fff4f7','#fce7ef','#f7ccdc','#eda5c0','#dc739b','#c34f7d','#a93b64','#8e2e52','#742744','#5c2037','#3a1222'],n:['#fcf9fa','#f5eff2','#eadfe4','#d3c3cb','#a28d98','#74616d','#63515c','#503e49','#3c2c36','#2a1e26','#1b1318']},
+  amber:{name:'Amber',a:['#fffaed','#fff1d0','#f9df9f','#efc76d','#dfa840','#c58925','#a86d17','#86530d','#704511','#5b3711','#352009'],n:['#fcfaf5','#f5f1e8','#e8e0d0','#cfc3ac','#9f927a','#726855','#5e5544','#494031','#373023','#282218','#17140e']},
+  pine:{name:'Pine',a:['#f0f8ef','#e1efdf','#c5dec0','#9cc698','#76ab73','#57924f','#42783c','#356135','#2d502d','#244024','#142a14'],n:['#f8faf7','#f0f3ed','#e0e7dc','#c2ccbd','#8d9b88','#63725e','#51614d','#3b4c38','#293927','#1d2b1b','#101c0f']},
+  graphite:{name:'Graphite',a:['#f5f6f8','#e8ebef','#d5dbe2','#b1bbc8','#8d99aa','#6e7b8d','#526074','#414d60','#343e4e','#28313f','#171e29'],n:['#f9fafb','#f0f2f4','#e1e4e8','#c4c9d0','#919aa5','#626d79','#505b66','#3d4751','#29333d','#1c252e','#111920']}
+};
+// Project colours: day and night steps, checked for colour-blind separation on the pairs that meet in this sample week.
+const PROJ = {
+  CP:{name:'Client portal',d:'#257de0',n:'#338ced',c:'Blue'},
+  DP:{name:'Data pipeline',d:'#f47230',n:'#e76624',c:'Orange'},
+  BR:{name:'Brand refresh',d:'#00b894',n:'#00a888',c:'Aqua'},
+  RE:{name:'Research',d:'#6a4ce2',n:'#9887ef',c:'Violet'},
+  OA:{name:'Ops &amp; admin',d:'#f2a600',n:'#d28e05',c:'Yellow'},
+  NP:{name:'No project'}
+};
+const DAYS = [
+  {label:'Thursday 3 December',short:'Thu 3',today:true,entries:[
+    {s:'08:30',e:'10:30',p:'DP',t:'Query performance tuning'},
+    {s:'10:30',e:'12:00',p:'CP',t:'API pagination review'},
+    {s:'12:00',e:'13:45',p:'CP',t:'Accessibility pass on forms',note:'Blocked 20 min on the staging deploy.',files:2}]},
+  {label:'Wednesday 2 December',short:'Wed 2',entries:[
+    {s:'09:00',e:'10:00',p:'OA',t:'Inbox and planning'},
+    {s:'10:00',e:'11:45',p:'CP',t:'Checkout flow QA',note:'Three issues found; see the QA summary note.'},
+    {s:'12:30',e:'14:00',p:'BR',t:'Logo concepts review',files:4},
+    {s:'14:00',e:'15:30',p:'DP',t:'Backfill November data'},
+    {s:'15:45',e:'17:15',p:'RE',t:'Interview synthesis'}]},
+  {label:'Tuesday 1 December',short:'Tue 1',entries:[
+    {s:'08:45',e:'10:15',p:'OA',t:'Sprint planning'},
+    {s:'10:15',e:'12:30',p:'CP',t:'Search results API'},
+    {s:'13:30',e:'15:00',p:'DP',t:'Pipeline monitoring alerts'},
+    {s:'15:00',e:'16:30',p:'RE',t:'Usability test prep'}]},
+  {label:'Monday 30 November',short:'Mon 30',entries:[
+    {s:'13:00',e:'14:30',p:'NP',t:'Release notes draft'},
+    {s:'14:30',e:'16:00',p:'BR',t:'Brand colour audit'}]}
+];
+
+const toMin = t => { const [h,m] = t.split(':').map(Number); return h*60+m; };
+const fmt = m => { const h = Math.floor(m/60), r = m%60; return h ? (r ? `${h}h ${String(r).padStart(2,'0')}m` : `${h}h`) : `${r}m`; };
+const total = d => d.entries.reduce((s,e) => s + toMin(e.e) - toMin(e.s), 0);
+const rgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
+const lin = c => { c /= 255; return c <= 0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4); };
+const lum = h => { const [r,g,b] = rgb(h).map(lin); return 0.2126*r + 0.7152*g + 0.0722*b; };
+const ratio = (a,b) => { const x = lum(a), y = lum(b); return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); };
+const onColor = h => ratio(h,'#ffffff') >= ratio(h,'#000000') ? '#ffffff' : '#000000';
+const mix = (a,b,t) => '#' + rgb(a).map((v,i) => Math.round(v + (rgb(b)[i]-v)*t).toString(16).padStart(2,'0')).join('');
+
+const IC = {
+  dashboard:'<rect x="3.5" y="3.5" width="7" height="8" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="14.5" width="7" height="6" rx="1.5"/>',
+  tasks:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  notes:'<path d="M6.5 3.5h8l4 4v13h-12z"/><path d="M14 3.5V8h4.5M9.5 12.5h5M9.5 16h5"/>',
+  admin:'<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.7-3.2 3-5 6-5s5.3 1.8 6 5"/><path d="M15.5 5.4a3.2 3.2 0 0 1 0 6.2M17.6 14.8c1.7.6 2.9 2.2 3.4 4.7"/>',
+  account:'<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-3.8 3.8-6 7.5-6s6.6 2.2 7.5 6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  search:'<circle cx="11" cy="11" r="6"/><path d="m15.5 15.5 4.5 4.5"/>',
+  cal:'<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+  chev:'<path d="m7 10 5 5 5-5"/>',
+  clip:'<path d="m19.5 11.5-7.8 7.8a4.6 4.6 0 0 1-6.5-6.5l8.2-8.2a3 3 0 0 1 4.3 4.3l-8.1 8.1a1.5 1.5 0 0 1-2.2-2.2l7.4-7.4"/>',
+  more:'<circle cx="6" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.3" fill="currentColor" stroke="none"/>',
+  close:'<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  download:'<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/>',
+  upload:'<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 20h14"/>',
+  checkc:'<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/>',
+  alert:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.8v5M12 16.2v.1"/>',
+  minus:'<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7"/>',
+  trash:'<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
+  sun:'<circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  moon:'<path d="M19.5 14.2A7.8 7.8 0 1 1 9.8 4.5a6.3 6.3 0 0 0 9.7 9.7z"/>',
+  monitor:'<rect x="3.5" y="4.5" width="17" height="12" rx="1.5"/><path d="M9 20h6M12 16.5V20"/>',
+  filter:'<path d="M4 6.5h16M7 12h10M10 17.5h4"/>',
+  copy:'<rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/><path d="M15.5 8.5v-3a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3"/>',
+  edit:'<path d="M4.5 19.5h4l10-10-4-4-10 10z"/><path d="m13 7 4 4"/>',
+  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+  undo:'<path d="M9 7 5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/>',
+  image:'<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4.5 3.5"/>'
+};
+const icon = (k, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
+const btn = (label, kind='sec', o={}) => `<span class="b ${kind}">${o.icon ? icon(o.icon) : ''}${label}${o.chev ? icon('chev','chev') : ''}</span>`;
+const badge = k => `<span class="lb${k==='NP' ? ' np' : ''}" style="--c:var(--p-${k});--on:var(--p-${k}-on)">${k==='NP' ? '–' : k}</span>`;
+const logo = () => `<svg viewBox="0 0 34 22" aria-hidden="true"><rect x="4" y="8" width="26" height="6" rx="3" fill="var(--rail-sig)"/><circle cx="8" cy="11" r="5" fill="var(--rail)" stroke="var(--rail-ink)" stroke-width="2.6"/><circle cx="26" cy="11" r="5" fill="var(--rail)" stroke="var(--rail-ink)" stroke-width="2.6"/></svg>`;
+
+function route(entries, o={}) {
+  const f = o.from ?? 8, t = o.to ?? 18, from = f*60, span = (t-f)*60;
+  const x = m => ((m-from)/span*100);
+  const cls = ['rl', o.size||'', o.ticks ? 'has-ticks' : '', o.now ? 'has-now' : '', o.cls||''].join(' ');
+  let h = `<div class="${cls}"><span class="rl-track"></span>`;
+  entries.forEach((e,i) => {
+    const a = x(toMin(e.s)), b = x(toMin(e.e));
+    const dim = o.focus != null && o.focus !== i ? ' dim' : '';
+    h += `<span class="rl-seg${dim}" style="left:calc(${a.toFixed(3)}% + 1px);width:calc(${(b-a).toFixed(3)}% - 2px);--c:var(--p-${e.p});--i:${i}"></span>`;
+  });
+  [...new Set(entries.flatMap(e => [toMin(e.s), toMin(e.e)]))].forEach(m => { h += `<span class="rl-stop" style="left:${x(m).toFixed(3)}%"></span>`; });
+  if (o.now) h += `<span class="rl-now" style="left:${x(toMin(o.now)).toFixed(3)}%"><b>Now ${o.now}</b></span>`;
+  if (o.ticks) {
+    h += '<span class="rl-ticks">';
+    for (let k = f; k <= t; k += (o.step || 2)) h += `<span style="left:${x(k*60).toFixed(3)}%">${String(k).padStart(2,'0')}:00</span>`;
+    h += '</span>';
+  }
+  return h + '</div>';
+}
+
+function row(e, o={}) {
+  const d = toMin(e.e) - toMin(e.s);
+  const files = e.files ? `<span class="tr-files">${icon('clip')}${e.files}</span>` : '';
+  const time = `<div class="tr-time"><b>${e.s}</b><span>${e.e}</span></div>`;
+  if (o.phone) return `<div class="tr ph">${time}${badge(e.p)}<div class="tr-main"><div class="tr-title">${e.t}</div><div class="tr-meta">${PROJ[e.p].name}${files}</div></div><div class="tr-dur">${fmt(d)}</div></div>`;
+  const meta = (e.note ? `<span class="tr-note">${e.note}</span>` : '') + files;
+  return `<div class="tr">${time}${badge(e.p)}<div class="tr-main"><div class="tr-title">${e.t}</div>${meta ? `<div class="tr-meta">${meta}</div>` : ''}</div><div class="tr-proj">${PROJ[e.p].name}</div><div class="tr-dur">${fmt(d)}</div><div class="tr-more">${icon('more')}</div></div>`;
+}
+
+function dayGroup(day) {
+  return `<section><header class="dg-h"><h3>${day.label}${day.today ? '<span class="dg-tag">Today</span>' : ''}</h3><span class="dg-total">${fmt(total(day))}</span></header>
+  <div class="dg-route">${route(day.entries, {ticks:true, now: day.today ? '14:10' : null})}</div>${day.entries.map(e => row(e)).join('')}</section>`;
+}
+
+const NAV = [['dashboard','Dashboard'],['tasks','Tasks'],['notes','Notes'],['admin','Administration'],['account','Account']];
+function shell(active, main) {
+  return `<aside class="rail"><div class="brand">${logo()}<span>Tracker</span></div><nav>${NAV.map(([k,l]) => `<span class="nv${k===active ? ' on' : ''}">${icon(k)}${l}</span>`).join('')}</nav><div class="rail-foot"><span class="av">AR</span><span class="who-t"><b>Alex Rivera</b><small>Admin</small></span></div></aside><div class="m">${main}</div>`;
+}
+
+function dashMain() {
+  const W = [26,26,33,27,25,25,22.25];
+  const spark = `<span class="spark" aria-hidden="true">${W.map((v,i) => `<i style="height:${(v/33*100).toFixed(1)}%"${i===W.length-1 ? ' class="cur"' : ''}></i>`).join('')}</span>`;
+  const P30 = [['CP',3060],['DP',2010],['BR',705],['RE',570],['NP',555],['OA',435]];
+  const all = P30.reduce((s,[,v]) => s+v, 0);
+  const bars = P30.map(([k,v]) => `<div class="rb">${badge(k)}<span class="rb-n">${PROJ[k].name}</span><span class="rb-bar"><i style="width:${(v/3060*100).toFixed(1)}%;--c:var(--p-${k})"></i></span><span class="rb-v">${fmt(v)}</span><span class="rb-p">${Math.round(v/all*100)}%</span></div>`).join('');
+  const week = [DAYS[3],DAYS[2],DAYS[1],DAYS[0]].map(d => `<div class="wk"><span class="wk-d${d.today ? ' today' : ''}">${d.short}</span>${route(d.entries,{size:'s'})}<span class="wk-t">${fmt(total(d))}</span></div>`).join('')
+    + `<div class="wk axis"><span></span>${route([],{size:'s',ticks:true,cls:'axis-only'})}<span></span></div>`;
+  return `<header class="m-h"><div><h1>Thursday 3 December</h1><p>Week 49, 2026</p></div><div class="m-actions">${btn('Last 30 days','sec',{icon:'cal',chev:1})}${btn('All projects','sec',{chev:1})}${btn('Log time','pri',{icon:'plus'})}</div></header>
+  <div class="metrics">
+    <div class="mt hero"><span class="mt-l">Today</span><b class="mt-v">5h 15m</b><span class="mt-s">3 entries, last ended 13:45</span></div>
+    <div class="mt"><span class="mt-l">This week</span><b class="mt-v">22h 15m</b><span class="mt-s">${spark}Last 7 weeks</span></div>
+    <div class="mt"><span class="mt-l">This month</span><b class="mt-v">19h 15m</b><span class="mt-s">3 days logged</span></div>
+    <div class="mt"><span class="mt-l">Last 30 days</span><b class="mt-v">122h 15m</b><span class="mt-s">Client portal leads at 42%</span></div>
+  </div>
+  <section><div class="sh"><h2>Today</h2><span class="lg"><span>${badge('DP')}Data pipeline 2h</span><span>${badge('CP')}Client portal 3h 15m</span></span></div>${route(DAYS[0].entries,{size:'l',ticks:true,now:'14:10',step:1})}</section>
+  <div class="d-cols">
+    <section><div class="sh"><h2>This week</h2><span class="sh-n">When you worked, day by day</span></div>${week}</section>
+    <section><div class="sh"><h2>Last 30 days by project</h2><span class="sh-n">122h 15m in all</span></div>${bars}</section>
+  </div>`;
+}
+
+function tasksMain() {
+  return `<header class="m-h"><div><h1>Tasks</h1><p>30 November to 6 December</p></div><div class="m-actions">${btn('Import','q',{icon:'upload'})}${btn('Export','q',{icon:'download'})}${btn('Log time','pri',{icon:'plus'})}</div></header>
+  <div class="fbar"><span class="search">${icon('search')}<span>Search entries</span></span>${btn('This week','sec',{icon:'cal',chev:1})}${btn('All projects','sec',{chev:1})}${btn('Group by day','sec',{chev:1})}<span class="fbar-total"><b>22h 15m</b>this week</span></div>
+  <div class="qa">${badge('CP')}<span class="qa-p">Client portal${icon('chev')}</span><span class="qa-in">What are you working on?</span><span class="qa-t">14:10</span><span class="qa-x">to</span><span class="qa-t ph">End</span>${btn('Add','pri')}</div>
+  ${dayGroup(DAYS[0])}${dayGroup(DAYS[1])}`;
+}
+
+function logPanel() {
+  return `<div class="scrim"></div><aside class="panel">
+  <header class="pn-h"><div><h2>Edit entry</h2><p>Thursday 3 December</p></div><span class="ib">${icon('close')}</span></header>
+  <div class="pn-b">
+    <div class="fld"><label>Project</label><div class="inp">${badge('CP')}Client portal${icon('chev','chev')}</div></div>
+    <div class="fld"><label>Description</label><div class="inp">Accessibility pass on forms</div></div>
+    <div class="fld-row">
+      <div class="fld"><label>Date</label><div class="inp">${icon('cal')}Thu 3 Dec 2026</div></div>
+      <div class="fld"><label>Start</label><div class="inp t">12:00</div></div>
+      <div class="fld"><label>End</label><div class="inp t focus">13:45</div></div>
+    </div>
+    <div class="pn-dur"><b>1h 45m</b><span class="okm">${icon('checkc')}No overlap with other entries</span></div>
+    ${route(DAYS[0].entries,{ticks:true,focus:2})}
+    <div class="fld"><label>Notes</label><div class="inp ta">Blocked 20 min on the staging deploy.</div></div>
+    <div class="fld"><label>Attachments</label><div class="files"><span class="thumb">${icon('image')}</span><span class="thumb">${icon('image')}</span><span class="drop">${icon('upload')}Drop images or browse</span></div></div>
+  </div>
+  <footer class="pn-f">${btn('Delete','dan',{icon:'trash'})}<span class="sp"></span>${btn('Cancel','q')}${btn('Save changes','pri')}</footer>
+  </aside>`;
+}
+
+function notesMain() {
+  const notes = [
+    ['Checkout QA summary','Claude Code','Today, 11:52','Ran the checkout flow on staging in Chrome and Safari. Three issues, one blocking.'],
+    ['Pipeline incident follow-up','Codex','Yesterday, 16:40','The November backfill failed on a time zone mismatch. Fix and rerun plan inside.'],
+    ['Design review notes','Manual','Tue 1 Dec, 15:10','Logo concepts B and D go forward. The wordmark spacing needs another pass.'],
+    ['Weekly planning','Manual','Mon 30 Nov, 09:05','This week: checkout QA, API pagination and the November backfill.']
+  ];
+  return `<header class="m-h"><div><h1>Notes</h1><p>4 notes, 2 written by AI tools</p></div><div class="m-actions"><span class="search sm">${icon('search')}<span>Search notes</span></span>${btn('New note','pri',{icon:'plus'})}</div></header>
+  <div class="nts">
+    <div class="nl"><div class="nl-f"><span class="pill on">All 4</span><span class="pill">Claude Code 1</span><span class="pill">Codex 1</span><span class="pill">Manual 2</span></div>
+      ${notes.map(([t,s,d,x],i) => `<div class="ni${i===0 ? ' on' : ''}"><h4>${t}</h4><div class="ni-m"><span class="src">${s}</span><span>${d}</span></div><p>${x}</p></div>`).join('')}
+    </div>
+    <article class="nr">
+      <div class="nr-top"><div class="nr-m"><span class="src-tag">Claude Code</span><span>Today, 11:52</span></div><div class="nr-a">${btn('Copy','q',{icon:'copy'})}${btn('Edit','q',{icon:'edit'})}${btn('Delete','q',{icon:'trash'})}</div></div>
+      <h2>Checkout QA summary</h2>
+      <h4>What was tested</h4><p>The full checkout flow on staging: cart, address, payment and confirmation, in Chrome and Safari.</p>
+      <h4>Issues found</h4><ul><li><b>Blocking:</b> the card form loses focus after a validation error.</li><li>The address step accepts a postcode made only of spaces.</li><li>The confirmation email shows the total without a currency.</li></ul>
+      <h4>Next steps</h4><p>Fix the focus issue before Friday's release. The other two can ship the week after.</p>
+    </article>
+  </div>`;
+}
+
+function adminMain() {
+  const people = [
+    ['AR','Alex Rivera','alex.rivera@example.com','Admin',true,'19h 15m'],
+    ['MO','Marta Okafor','marta.okafor@example.com','Employee',true,'24h 30m',true],
+    ['SC','Sam Chen','sam.chen@example.com','Viewer',true,'–'],
+    ['PN','Priya Natarajan','priya.natarajan@example.com','Employee',false,'–']
+  ];
+  const rows = people.map(([i,n,e,r,on,h,sel]) => `<tr${sel ? ' class="sel"' : ''}><td><span class="who"><span class="av2">${i}</span><span><b>${n}</b><small>${e}</small></span></span></td><td><span class="role${r==='Admin' ? ' admin' : ''}">${r}</span></td><td>${on ? `<span class="st ok">${icon('checkc')}Active</span>` : `<span class="st off">${icon('minus')}Inactive</span>`}</td><td class="num">${h}</td><td><span class="tr-more">${icon('more')}</span></td></tr>`).join('');
+  return `<header class="m-h"><div><h1>Administration</h1><p>4 people, 5 projects</p></div><div class="m-actions">${btn('Add person','pri',{icon:'plus'})}</div></header>
+  <div class="tabs"><span class="tab on">People</span><span class="tab">Projects</span><span class="tab">Viewer access</span></div>
+  <div class="adm">
+    <div class="adm-l">
+      <div class="fbar"><span class="search">${icon('search')}<span>Search people</span></span>${btn('All roles','sec',{chev:1})}${btn('All statuses','sec',{chev:1})}</div>
+      <table class="tbl"><thead><tr><th>Name</th><th>Role</th><th>Status</th><th class="num">This month</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    </div>
+    <aside class="adm-d">
+      <div class="ad-h"><span class="av2 lg">MO</span><div><h2>Marta Okafor</h2><p>marta.okafor@example.com</p></div></div>
+      <dl class="ad-dl"><div><dt>Role</dt><dd>Employee</dd></div><div><dt>Status</dt><dd><span class="st ok">${icon('checkc')}Active</span></dd></div><div><dt>This month</dt><dd>24h 30m</dd></div><div><dt>Viewers</dt><dd>Sam Chen</dd></div></dl>
+      <h3>Recent sign-ins</h3>
+      <div class="ad-log"><div>Yesterday<span>17:02</span></div><div>Tuesday 1 December<span>08:51</span></div><div>Monday 30 November<span>09:12</span></div></div>
+      <div class="ad-act">${btn('Edit','sec',{icon:'edit'})}${btn('Deactivate','dan')}</div>
+    </aside>
+  </div>`;
+}
+
+function accountMain() {
+  const sw = Object.entries(PAL).map(([k,p]) => `<span class="swc" data-k="${k}"><i style="--sd:${p.a[7]};--sn:${p.a[3]}"></i>${p.name}</span>`).join('');
+  return `<header class="m-h"><div><h1>Account</h1><p>Alex Rivera, Admin</p></div></header>
+  <div class="tabs"><span class="tab">Profile</span><span class="tab on">Appearance</span><span class="tab">Integrations</span></div>
+  <div>
+    <div class="set"><div><h3>Mode</h3><p>Follow your device, or choose one</p></div><div><span class="seg"><span class="on">${icon('monitor')}System</span><span>${icon('sun')}Day</span><span>${icon('moon')}Night</span></span></div></div>
+    <div class="set"><div><h3>Signal colour</h3><p>Used for actions and selection</p></div><div class="swr">${sw}</div></div>
+    <div class="set"><div><h3>Type</h3><p>Every pairing keeps times aligned</p></div><div class="pairs">
+      <span class="pair on"><b style="font-family:'Barlow Condensed',sans-serif">1h 45m</b><em style="font-family:'Barlow',sans-serif">Timetable</em><small>Barlow</small></span>
+      <span class="pair"><b style="font-family:'Atkinson Hyperlegible Next',sans-serif">1h 45m</b><em style="font-family:'Atkinson Hyperlegible Next',sans-serif">Hyperlegible</em><small>Atkinson Hyperlegible</small></span>
+      <span class="pair"><b style="font-family:'Source Serif 4',serif">1h 45m</b><em style="font-family:'Source Sans 3',sans-serif">Editorial</em><small>Source Serif and Sans</small></span>
+      <span class="pair"><b style="font-family:'IBM Plex Mono',monospace;font-size:23px">1h 45m</b><em style="font-family:'IBM Plex Sans',sans-serif">Technical</em><small>IBM Plex Sans and Mono</small></span>
+    </div></div>
+    <div class="set"><div><h3>Density</h3><p>Row height in lists and tables</p></div><div><span class="seg"><span class="on">Comfortable</span><span>Compact</span></span></div></div>
+    <div class="set"><div><h3>Durations</h3><p>Exports always use decimals</p></div><div><span class="seg"><span class="on">1h 45m</span><span>1.75 h</span></span></div></div>
+  </div>
+  <section><div class="sh"><h2>Preview</h2><span class="sh-n">How a row looks with these settings</span></div>${row(DAYS[0].entries[2])}</section>`;
+}
+
+const statusBar = () => `<div class="ph-status"><b>14:10</b><span class="ph-sys"><svg viewBox="0 0 18 12" width="18" height="12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 27 12" width="27" height="12" aria-hidden="true"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.5"/><rect x="24" y="4" width="2" height="4" rx="1"/></svg></span></div>`;
+function tabbar(active) {
+  const items = [['today','Today','dashboard'],['tasks','Tasks','tasks'],['log','Log','plus'],['notes','Notes','notes'],['more','More','menu']];
+  return `<nav class="ph-tab">${items.map(([k,l,ic]) => k==='log' ? `<span class="pt log"><i>${icon('plus')}</i>${l}</span>` : `<span class="pt${k===active ? ' on' : ''}">${icon(ic)}${l}</span>`).join('')}</nav>`;
+}
+function phoneToday() {
+  const d = DAYS[0];
+  return `${statusBar()}<div class="ph-body">
+  <header class="ph-h"><div><h1>Today</h1><p>Thursday 3 December</p></div><span class="av sm">AR</span></header>
+  <div class="ph-hero"><b>5h 15m</b><span>3 entries, last ended 13:45</span></div>
+  <div class="ph-r">${route(d.entries,{to:16,ticks:true,now:'14:10'})}</div>
+  <div>${d.entries.map(e => row(e,{phone:true})).join('')}</div>
+  <div class="ph-sum"><span>This week</span><b>22h 15m</b></div>
+  </div>${tabbar('today')}<span class="ph-home"></span>`;
+}
+function phoneTasks() {
+  return `${statusBar()}<div class="ph-body">
+  <header class="ph-h"><div><h1>Tasks</h1><p>This week, 22h 15m</p></div><span class="ib">${icon('search')}</span></header>
+  <div class="ph-f">${btn('This week','sec',{icon:'cal',chev:1})}${btn('Filters','sec',{icon:'filter'})}</div>
+  ${[DAYS[0],DAYS[1]].map(d => `<section class="ph-dg"><header class="dg-h"><h3>${d.short} Dec${d.today ? '<span class="dg-tag">Today</span>' : ''}</h3><span class="dg-total">${fmt(total(d))}</span></header><div class="ph-r">${route(d.entries,{size:'s'})}</div>${d.entries.map(e => row(e,{phone:true})).join('')}</section>`).join('')}
+  </div>${tabbar('tasks')}<span class="ph-home"></span>`;
+}
+function phoneLog() {
+  return phoneToday() + `<div class="scrim"></div><div class="sheet">
+  <span class="grab"></span>
+  <div class="sheet-h"><h2>Log time</h2><span class="ib">${icon('close')}</span></div>
+  <div class="chips">${['CP','DP','BR','RE','OA'].map(k => `<span class="chip${k==='CP' ? ' on' : ''}">${badge(k)}${PROJ[k].name}</span>`).join('')}</div>
+  <div class="inp">Accessibility pass on forms</div>
+  <div class="tboxes"><div class="tbox"><small>Start</small><b>12:00</b><span class="stp"><i>+</i><i>−</i></span></div><div class="tbox on"><small>End</small><b>13:45</b><span class="stp"><i>+</i><i>−</i></span></div></div>
+  <div class="ph-dur"><span class="okm">${icon('checkc')}No overlap</span><b>1h 45m</b></div>
+  ${btn('Save entry','pri full')}
+  </div><span class="ph-home"></span>`;
+}
+
+function dirTT() {
+  const d = DAYS[0];
+  return `<div class="pv"><header class="dg-h"><h3>Thursday 3 December</h3><span class="dg-total">5h 15m</span></header><div style="padding:0 2px">${route(d.entries,{to:16,ticks:true,now:'14:10'})}</div>${d.entries.map(e => row(e,{phone:true})).join('')}</div>`;
+}
+function dirTC() {
+  const r = [['Mon 30','13:00','16:00','3:00'],['Tue 1','08:45','16:30','6:45'],['Wed 2','09:00','17:15','7:15'],['Thu 3','08:30','<span class="x">open</span>','5:15'],['Fri 4','','','']];
+  return `<div class="tc"><div class="tc-h"><span>Alex Rivera</span><span>Week 49, 2026</span></div><table><thead><tr><th>Day</th><th>In</th><th>Out</th><th class="r">Total</th></tr></thead><tbody>${r.map(([d,a,b,t]) => `<tr><td class="d">${d}</td><td>${a}</td><td>${b}</td><td class="r">${t}</td></tr>`).join('')}</tbody></table><div class="tc-tot"><span>Week total</span><b>22:15</b></div></div>`;
+}
+function dirCH() {
+  const c = 130, R = 100, pt = (deg,r) => [c + r*Math.cos(deg*Math.PI/180), c + r*Math.sin(deg*Math.PI/180)];
+  const ang = m => m/1440*360 - 90;
+  const arc = (a1,a2,r) => { const [x1,y1] = pt(a1,r), [x2,y2] = pt(a2,r); return `M${x1.toFixed(2)} ${y1.toFixed(2)}A${r} ${r} 0 ${a2-a1 > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`; };
+  let s = `<svg viewBox="0 0 260 260" aria-hidden="true"><circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="#e4e7ea" stroke-width="18"/>`;
+  for (let h = 0; h < 24; h++) { const a = ang(h*60), big = h % 6 === 0; const [x1,y1] = pt(a, 118), [x2,y2] = pt(a, big ? 128 : 123); s += `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#8a9096" stroke-width="${big ? 2 : 1}"/>`; }
+  DAYS[0].entries.forEach(e => { s += `<path d="${arc(ang(toMin(e.s))+0.8, ang(toMin(e.e))-0.8, R)}" fill="none" stroke="var(--p-${e.p})" stroke-width="18"/>`; });
+  const [hx,hy] = pt(ang(toMin('14:10')), 86);
+  s += `<line x1="${c}" y1="${c}" x2="${hx.toFixed(2)}" y2="${hy.toFixed(2)}" stroke="var(--a700)" stroke-width="3" stroke-linecap="round"/><circle cx="${c}" cy="${c}" r="5" fill="var(--a700)"/>`;
+  s += `<text x="${c}" y="${c-46}" text-anchor="middle" font-family="Red Hat Display" font-size="13" fill="#5d646b">Today</text><text x="${c}" y="${c-14}" text-anchor="middle" font-family="Red Hat Display" font-weight="700" font-size="30" fill="#1d2125">5h 15m</text></svg>`;
+  return `<div class="chr">${s}<div class="chr-s"><div><span>Week</span><b>22h 15m</b></div><div><span>Month</span><b>19h 15m</b></div><div><span>Now</span><b>14:10</b></div></div></div>`;
+}
+
+function typeSpec() {
+  const rows = [
+    [`<span style="font:600 64px/1 'Barlow Condensed',sans-serif">5h 15m</span>`,'Hero figure','Barlow Condensed SemiBold, 64px. One per screen.'],
+    [`<span style="font:600 36px/1 'Barlow Condensed',sans-serif">22h 15m</span>`,'Stat values','Barlow Condensed SemiBold, 36px'],
+    [`<span style="font:600 28px/1.1 'Barlow Condensed',sans-serif">Thursday 3 December</span>`,'Page and day headings','Barlow Condensed SemiBold, 21 to 34px'],
+    [`<span style="font:600 18px/1.2 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums">12:00 to 13:45, 1h 45m</span>`,'Times and durations','Barlow Condensed with tabular figures'],
+    [`<span style="font:500 16px/1.35 'Barlow',sans-serif">Accessibility pass on forms</span>`,'Entry titles and controls','Barlow Medium, 14 to 16px'],
+    [`<span style="font:400 14px/1.45 'Barlow',sans-serif;color:var(--ink2)">Blocked 20 min on the staging deploy.</span>`,'Notes, help and captions','Barlow Regular, 13 to 14px']
+  ];
+  return rows.map(([s,t,d]) => `<div class="ts"><div>${s}</div><div class="ts-d"><b>${t}</b>${d}</div></div>`).join('');
+}
+
+function board() {
+  return `<div class="tile"><span class="cap">Buttons</span><div class="row-b">${btn('Log time','pri',{icon:'plus'})}${btn('Export','sec',{icon:'download'})}${btn('Cancel','q')}${btn('Delete','dan',{icon:'trash'})}</div></div>
+  <div class="tile"><span class="cap">Text field, focused</span><div class="fld"><label>Description</label><div class="inp focus">Accessibility pass on forms</div><p class="fhelp">Shown in reports and exports</p></div></div>
+  <div class="tile"><span class="cap">Field with an error</span><div class="fld"><label>End time</label><div class="inp t err">11:30</div><p class="ferr">${icon('alert')}End time is before the start time, 12:00</p></div></div>
+  <div class="tile"><span class="cap">Segmented control</span><span class="seg" style="align-self:flex-start"><span>Day</span><span class="on">Week</span><span>Month</span></span></div>
+  <div class="tile"><span class="cap">Alert, replacing the copied banners</span><div class="al">${icon('alert')}<div><b>Couldn't save the entry</b><p>Check your connection and try again.</p>${btn('Try again','sec')}</div></div></div>
+  <div class="tile"><span class="cap">Toast with Undo, instead of confirm()</span><div class="toast">Entry deleted<span class="u">${icon('undo')}Undo</span><span class="x">${icon('close')}</span></div></div>
+  <div class="tile"><span class="cap">Line badges</span><div class="row-b">${['CP','DP','BR','RE','OA','NP'].map(k => `<span class="lgi">${badge(k)}${PROJ[k].name}</span>`).join('')}</div></div>
+  <div class="tile"><span class="cap">Status and roles</span><div class="row-b"><span class="st ok">${icon('checkc')}Active</span><span class="st off">${icon('minus')}Inactive</span><span class="role admin">Admin</span><span class="role">Employee</span><span class="role">Viewer</span></div></div>
+  <div class="tile"><span class="cap">Route line</span>${route(DAYS[0].entries,{to:16,ticks:true,now:'14:10'})}</div>
+  <div class="tile"><span class="cap">ConfirmDialog, for what can't be undone</span><div class="dlg"><b>Deactivate Marta Okafor?</b><p>Marta can no longer sign in. Logged hours stay in reports.</p><div class="row-b" style="justify-content:flex-end">${btn('Cancel','q')}${btn('Deactivate','dang')}</div></div></div>
+  <div class="tile"><span class="cap">Timetable row</span><div>${row(DAYS[0].entries[2],{phone:true})}</div></div>
+  <div class="tile"><span class="cap">Empty state</span><div class="empty"><b>Nothing logged on Friday yet</b><p>Entries you log appear here in time order.</p>${btn('Log time','pri',{icon:'plus'})}</div></div>`;
+}
+
+// Project colours as CSS, with the badge text colour picked for contrast in each mode.
+(() => {
+  let d = '', n = '';
+  for (const [k,p] of Object.entries(PROJ)) if (p.d) { d += `--p-${k}:${p.d};--p-${k}-on:${onColor(p.d)};`; n += `--p-${k}:${p.n};--p-${k}-on:${onColor(p.n)};`; }
+  const st = document.createElement('style');
+  st.textContent = `.tt{${d}}.tt[data-mode="night"]{${n}}`;
+  document.head.appendChild(st);
+})();
+
+const MOUNTS = {
+  'm-hero-desk': () => shell('dashboard', dashMain()),
+  'm-hero-phone': phoneToday,
+  'm-dir-tt': dirTT, 'm-dir-tc': dirTC, 'm-dir-ch': dirCH,
+  'type-spec': typeSpec, 'board': board,
+  'm-dash': () => shell('dashboard', dashMain()),
+  'm-tasks': () => shell('tasks', tasksMain()),
+  'm-log': () => shell('tasks', tasksMain()) + logPanel(),
+  'm-notes': () => shell('notes', notesMain()),
+  'm-admin': () => shell('admin', adminMain()),
+  'm-account': () => shell('account', accountMain()),
+  'm-ph-today': phoneToday, 'm-ph-tasks': phoneTasks, 'm-ph-log': phoneLog
+};
+for (const [id, fn] of Object.entries(MOUNTS)) { const el = document.getElementById(id); if (el) el.innerHTML = fn(); }
+
+// Colour roles for the selected palette.
+const ROLES = [
+  {r:'Canvas', d:p => '#ffffff', n:p => p.n[10], use:'Page background'},
+  {r:'Surface', d:p => p.n[0], n:p => p.n[9], use:'Selected rows, panels'},
+  {r:'Ink', d:p => p.n[10], n:p => p.n[0], use:'Headings, figures, text', vs:'canvas'},
+  {r:'Ink 2', d:p => p.n[7], n:p => p.n[3], use:'Secondary text', vs:'canvas'},
+  {r:'Ink 3', d:p => p.n[5], n:p => p.n[4], use:'Times, help, captions', vs:'canvas'},
+  {r:'Rule', d:p => p.n[2], n:p => p.n[8], use:'Hairlines between rows'},
+  {r:'Rail', d:p => p.n[10], n:p => mix(p.n[10],'#000000',.45), use:'Navigation rail'},
+  {r:'Signal', d:p => p.a[7], n:p => p.a[3], use:'Actions, selection, Now', vs:'canvas'},
+  {r:'On signal', d:p => '#ffffff', n:p => p.n[10], use:'Text on the signal colour', vs:'signal'}
+];
+function renderRoles(p) {
+  const bg = {canvas:{d:'#ffffff', n:p.n[10]}, signal:{d:p.a[7], n:p.a[3]}};
+  const cell = (hex, role, m) => {
+    const cr = role.vs ? `<span class="cr">${ratio(hex, bg[role.vs][m]).toFixed(1)}:1</span>` : '';
+    return `<td><span class="swt" style="background:${hex}"></span><span class="hex">${hex}</span>${cr}</td>`;
+  };
+  document.getElementById('roles-body').innerHTML = ROLES.map(role => `<tr><th scope="row">${role.r}</th>${cell(role.d(p), role, 'd')}${cell(role.n(p), role, 'n')}<td class="use">${role.use}</td></tr>`).join('');
+}
+// Badge contrast: today's text-on-tint versus the solid line badge.
+(() => {
+  const demo = [['Sky preset','#0284c7'],['Amber preset','#b45309'],['Custom yellow','#facc15'],['Custom mint','#5eead4']];
+  document.getElementById('badge-body').innerHTML = demo.map(([name, c]) => {
+    const tint = mix('#ffffff', c, .1), r1 = ratio(c, tint), on = onColor(c), r2 = ratio(c, on);
+    const v = r => `<span class="cr${r < 4.5 ? ' fail' : ''}">${r.toFixed(1)}:1${r < 4.5 ? ', below 4.5:1' : ''}</span>`;
+    return `<tr><th scope="row">${name}<span class="cr hex">${c}</span></th><td><span class="old-wrap"><span class="old-b" style="--c:${c};--tint:${tint}">Client portal</span></span>${v(r1)}</td><td><span class="new-b" style="--c:${c};--on:${on}">CP</span>${v(r2)}</td></tr>`;
+  }).join('');
+})();
+
+// Controls: palette and mode, shared by every control group on the page.
+const state = {palette:'sage', mode:'day'};
+const pchips = document.getElementById('pchips'), swb = document.getElementById('swb');
+for (const [k,p] of Object.entries(PAL)) {
+  pchips.insertAdjacentHTML('beforeend', `<button type="button" class="pchip" data-pal="${k}" aria-pressed="false"><i style="--sw:${p.a[7]}"></i>${p.name}</button>`);
+  swb.insertAdjacentHTML('beforeend', `<button type="button" data-pal="${k}" aria-pressed="false" aria-label="${p.name}" title="${p.name}"><i style="--sw:${p.a[7]}"></i></button>`);
+}
+document.querySelectorAll('.mode-seg').forEach(g => {
+  g.setAttribute('role','group'); g.setAttribute('aria-label','Mode');
+  g.innerHTML = `<button type="button" data-mode-btn="day" aria-pressed="true">${icon('sun')}Day</button><button type="button" data-mode-btn="night" aria-pressed="false">${icon('moon')}Night</button>`;
+});
+function setPalette(id) {
+  state.palette = id;
+  const p = PAL[id], st = document.documentElement.style;
+  SH.forEach((s,i) => { st.setProperty('--a'+s, p.a[i]); st.setProperty('--n'+s, p.n[i]); });
+  document.querySelectorAll('[data-pal]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pal === id)));
+  document.querySelectorAll('.pal-name').forEach(e => { e.textContent = p.name; });
+  document.querySelectorAll('.swc').forEach(e => e.classList.toggle('on', e.dataset.k === id));
+  renderRoles(p);
+}
+function setMode(m) {
+  state.mode = m;
+  document.querySelectorAll('.tt.follow').forEach(el => { el.dataset.mode = m; });
+  document.querySelectorAll('[data-mode-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.modeBtn === m)));
+}
+document.addEventListener('click', ev => {
+  const pal = ev.target.closest('[data-pal]'); if (pal) setPalette(pal.dataset.pal);
+  const md = ev.target.closest('[data-mode-btn]'); if (md) setMode(md.dataset.modeBtn);
+});
+setPalette('sage'); setMode('day');
+
+// Scale each fixed-size mockup to the width of its column.
+const fitObserver = new ResizeObserver(entries => entries.forEach(en => fit(en.target)));
+function fit(box) {
+  const w = +box.dataset.w, h = +box.dataset.h, inner = box.firstElementChild;
+  inner.style.width = w + 'px'; inner.style.height = h + 'px';
+  const s = box.clientWidth / w;
+  inner.style.transform = `scale(${s})`;
+  box.style.height = (h * s + (box.offsetHeight - box.clientHeight)) + 'px';
+}
+document.querySelectorAll('.fit').forEach(b => { fit(b); fitObserver.observe(b); });
+
+// The one motion: route lines draw in when their mockup comes into view.
+const drawObserver = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  drawObserver.unobserve(e.target);
+  requestAnimationFrame(() => requestAnimationFrame(() => e.target.classList.add('in')));
+}), {threshold:0.2});
+document.querySelectorAll('.fit, .board, .spec').forEach(el => { el.classList.add('anim'); drawObserver.observe(el); });
+
+// Section nav: mark the station for the section in view.
+const stations = [...document.querySelectorAll('.rnav ol a')];
+const navObserver = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  stations.forEach(a => a.hash === '#' + e.target.id ? a.setAttribute('aria-current','location') : a.removeAttribute('aria-current'));
+}), {rootMargin:'-45% 0px -50% 0px'});
+document.querySelectorAll('main > section[id]').forEach(s => navObserver.observe(s));
+})();
+</script>
+</body>
+</html>

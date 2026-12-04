@@ -1,8 +1,18 @@
+import { isoDate, relativeDay } from './format.js';
+
 export function loginTimestamp(value) {
   if (!value) return null;
   const iso = value.includes('T') ? value : value.replace(' ', 'T') + 'Z';
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+// A sign-in as a day and a time on this device's clock, such as Yesterday and 17:40, beside today.
+export function signInParts(value, today, locale) {
+  const date = loginTimestamp(value);
+  if (!date) return null;
+  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+  return { day: relativeDay(isoDate(date), today, { locale }), time };
 }
 
 export function formatLoginTime(value) {

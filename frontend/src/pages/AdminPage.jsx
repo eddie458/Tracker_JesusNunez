@@ -1,64 +1,117 @@
-import { useEffect, useState } from 'react';
-import { listUsers, deactivateUser } from '../api/users.js';
-import UserTable from '../components/admin/UserTable.jsx';
-import CreateUserForm from '../components/admin/CreateUserForm.jsx';
-import ViewerAssignments from '../components/admin/ViewerAssignments.jsx';
-import ProjectManager from '../components/admin/ProjectManager.jsx';
+import { useCallback, useEffect, useState } from 'react';
+import { deactivateUser, deleteProject, listProjects, listUsers } from '../api/users.js';
+import AccessTab, { AccessPanel } from '../components/admin/AccessTab.jsx';
+import AddPersonPanel from '../components/admin/AddPersonPanel.jsx';
 import EditUserDialog from '../components/admin/EditUserDialog.jsx';
-import UserLoginHistory from '../components/admin/UserLoginHistory.jsx';
+import PeopleTab from '../components/admin/PeopleTab.jsx';
+import ProjectsTab, { ProjectPanel } from '../components/admin/ProjectsTab.jsx';
+import Icon from '../components/Icon.jsx';
+import Alert from '../components/ui/Alert.jsx';
+import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
+import PageHeader from '../components/ui/PageHeader.jsx';
+import Tabs, { useTab } from '../components/ui/Tabs.jsx';
+import { useToast } from '../components/ui/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
+const TABS = [
+  { id: 'people', label: 'People' },
+  { id: 'projects', label: 'Projects' },
+  { id: 'access', label: 'Viewer access' },
+];
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// People, projects and viewer access, each a plain table. Details sit beside the people, and
+// adding or changing anything happens in the side panel.
 export default function AdminPage() {
   const { user } = useAuth();
+  const [tab, setTab] = useTab(TABS);
   const [users, setUsers] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [history, setHistory] = useState(null);
+  // The side panel open, if any: { kind: 'person' | 'edit' | 'project' | 'access', ... }.
+  const [panel, setPanel] = useState(null);
+  // Bumped after a change that Viewer access shows, so it reloads.
   const [revision, setRevision] = useState(0);
+  const confirm = useConfirm();
+  const { show } = useToast();
 
-  const load = async () => {
-    setLoading(true); setError('');
-    try { setUsers(await listUsers()); }
-    catch (err) { setError(err.message); }
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [people, list] = await Promise.all([listUsers(), listProjects()]);
+      setUsers(people);
+      setProjects(list);
+    } catch (err) { setError(err.message); }
     finally { setLoading(false); }
-  };
-  useEffect(() => { load(); }, []);
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
-  const deactivate = async (u) => {
-    if (!confirm(`Deactivate ${u.name}? They will no longer be able to sign in.`)) return;
-    try { await deactivateUser(u.id); setNotice(`${u.name} was deactivated.`); setRevision(value => value + 1); await load(); }
-    catch (err) { setError(err.message); }
+  // After a panel saves: close it, say what happened and show the change.
+  const done = async (message) => {
+    setPanel(null);
+    show(message);
+    setRevision(value => value + 1);
+    await load();
   };
+
+  const deactivate = async (person) => {
+    if (!(await confirm({
+      title: `Deactivate ${person.name}?`,
+      message: `${person.name.split(' ')[0]} can no longer sign in. Logged hours stay in reports.`,
+      confirmLabel: 'Deactivate',
+    }))) return;
+    try { await deactivateUser(person.id); await done(`${person.name} was deactivated.`); }
+    catch (err) { show(err.message, { tone: 'error' }); }
+  };
+
+  const removeProject = async (project) => {
+    if (!(await confirm({
+      title: `Delete ${project.name}?`,
+      message: 'Its entries keep their hours but lose this project. This can’t be undone.',
+      confirmLabel: 'Delete project',
+    }))) return;
+    try { await deleteProject(project.id); await done(`${project.name} was deleted.`); }
+    catch (err) { show(err.message, { tone: 'error' }); }
+  };
+
+  const action = {
+    people: <button type="button" className="btn-primary" onClick={() => setPanel({ kind: 'person', role: 'employee' })}><Icon name="plus" className="h-4 w-4" />Add person</button>,
+    projects: <button type="button" className="btn-primary" onClick={() => setPanel({ kind: 'project', project: null })}><Icon name="plus" className="h-4 w-4" />Add project</button>,
+    access: <button type="button" className="btn-primary" onClick={() => setPanel({ kind: 'person', role: 'viewer' })}><Icon name="plus" className="h-4 w-4" />Add viewer</button>,
+  }[tab];
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="page-heading">Administration</h1>
-        <p className="page-description">Manage your workspace, people, and permissions.</p>
-      </div>
-      {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-          {error}
-        </div>
+      <PageHeader title="Administration" meta={loading && !users.length ? 'Loading…' : `${count(users.length, 'person', 'people')}, ${count(projects.length, 'project', 'projects')}`} actions={action} />
+      {error && <Alert action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={load}>Try again</button>}>{error}</Alert>}
+      <Tabs label="Administration" tabs={TABS} current={tab} onSelect={setTab}>
+        {tab === 'people' && (
+          <PeopleTab users={users} currentUserId={user.id} onEdit={person => setPanel({ kind: 'edit', person })} onDeactivate={deactivate} />
+        )}
+        {tab === 'projects' && (
+          <ProjectsTab projects={projects} onEdit={project => setPanel({ kind: 'project', project })} onDelete={removeProject} />
+        )}
+        {tab === 'access' && (
+          <AccessTab users={users} revision={revision} onChange={(viewer, current) => setPanel({ kind: 'access', viewer, current })} />
+        )}
+      </Tabs>
+
+      {panel?.kind === 'person' && (
+        <AddPersonPanel role={panel.role} onClose={() => setPanel(null)} onCreated={person => done(`${person.name} was added.`)} />
       )}
-      {notice && <p role="status" className="break-words rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm text-teal-800">{notice}</p>}
-
-      <CreateUserForm onCreated={async account => { setNotice(`${account.name} was created.`); setRevision(value => value + 1); await load(); }} />
-
-      <div>
-        <div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-base font-semibold text-slate-800">Users <span className="ml-2 rounded-md bg-slate-200/60 px-2 py-0.5 text-xs font-medium text-slate-600">{users.length}</span></h2><button type="button" disabled={loading} onClick={load} className="btn-outline">{loading ? 'Refreshing…' : 'Refresh users'}</button></div>
-        <p className="mb-3 text-xs leading-relaxed text-slate-500">Sign-in uses email and password. Login tracking starts with this update; earlier logins are unavailable.</p>
-        <UserTable users={users} currentUserId={user.id} onDeactivate={deactivate} onEdit={setEditing} onHistory={setHistory} />
-      </div>
-
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        <ViewerAssignments key={revision} users={users} />
-        <ProjectManager />
-      </div>
-      {editing && <EditUserDialog account={editing} users={users} onClose={() => setEditing(null)} onSaved={async account => { setNotice(`Settings saved for ${account.name}.`); setRevision(value => value + 1); await load(); }} />}
-      {history && <UserLoginHistory account={history} onClose={() => setHistory(null)} />}
+      {panel?.kind === 'edit' && (
+        <EditUserDialog account={panel.person} users={users} onClose={() => setPanel(null)} onSaved={person => done(`Saved changes to ${person.name}.`)} />
+      )}
+      {panel?.kind === 'project' && (
+        <ProjectPanel project={panel.project} projects={projects} onClose={() => setPanel(null)}
+          onSaved={project => done(panel.project ? `Saved ${project.name}.` : `${project.name} was added.`)} />
+      )}
+      {panel?.kind === 'access' && (
+        <AccessPanel viewer={panel.viewer} users={users} current={panel.current} onClose={() => setPanel(null)}
+          onSaved={viewer => done(`Saved what ${viewer.name} can view.`)} />
+      )}
     </div>
   );
 }

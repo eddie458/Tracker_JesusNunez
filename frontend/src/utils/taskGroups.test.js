@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupTasksByDay, paginateTaskDays, pagerItems, taskDayLabel } from './taskGroups.js';
+import { groupTasksByDay, paginateTaskDays, pagerItems } from './taskGroups.js';
 
 const days = (...sizes) => sizes.map((size, index) => ({
   day: `2026-10-${String(30 - index).padStart(2, '0')}`,
@@ -8,7 +8,7 @@ const days = (...sizes) => sizes.map((size, index) => ({
   totalMinutes: 0,
 }));
 
-test('task groups use newest-day-first ordering, correct counts and hour totals', () => {
+test('task groups put the newest day first and each day in time order, with correct totals', () => {
   const tasks = [
     { id: 1, start_datetime: '2026-10-05 09:00:00', duration_minutes: '30' },
     { id: 2, start_datetime: '2026-10-07 14:00:00', duration_minutes: 90 },
@@ -19,7 +19,7 @@ test('task groups use newest-day-first ordering, correct counts and hour totals'
   const groups = groupTasksByDay(tasks);
   assert.deepEqual(groups.map(group => group.day), ['2026-10-07', '2026-10-05']);
   assert.deepEqual(groups.map(group => group.totalMinutes), [105, 90]);
-  assert.deepEqual(groups.map(group => group.tasks.map(task => task.id)), [[2, 4], [1, 3]]);
+  assert.deepEqual(groups.map(group => group.tasks.map(task => task.id)), [[4, 2], [3, 1]]);
   assert.deepEqual(tasks, snapshot);
 });
 
@@ -28,9 +28,8 @@ test('overnight entries are grouped once by start date, including across years',
   assert.deepEqual(groupTasksByDay([task]), [{ day: '2026-12-31', tasks: [task], totalMinutes: 120 }]);
 });
 
-test('empty filtered ranges are supported and dates have readable day headings', () => {
+test('empty filtered ranges are supported', () => {
   assert.deepEqual(groupTasksByDay([]), []);
-  assert.equal(taskDayLabel('2026-10-07', 'en-US'), 'Wednesday, October 7, 2026');
 });
 
 test('pages fill up to the limit without splitting a day', () => {

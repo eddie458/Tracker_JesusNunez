@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Icon from '../components/Icon.jsx';
-import ThemeMenu from '../components/layout/ThemeMenu.jsx';
+import { Wordmark } from '../components/layout/Logo.jsx';
 import { homePathForRole } from '../utils/workspaceNavigation.js';
+import Alert from '../components/ui/Alert.jsx';
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -30,61 +31,48 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-[100dvh] items-center justify-center px-4 py-8 sm:py-12">
-      <div className="w-full max-w-[420px]">
-        <div className="mb-8 flex items-center justify-center gap-2.5">
-          <span className="brand-mark grid h-9 w-9 place-items-center rounded-lg text-white"><Icon name="clock" /></span>
-          <span className="text-base font-semibold tracking-tight text-slate-900">Time Tracker</span>
-        </div>
-        <div className="surface-card welcome-card p-6 sm:p-9">
-          <div className="mb-7">
-            <h1 className="text-2xl font-semibold text-slate-900">Welcome back</h1>
-            <p className="mt-2 text-sm leading-relaxed text-slate-500">Sign in to manage your time and keep your work on track.</p>
+    <main className="flex min-h-[100dvh] justify-center px-5 py-10 sm:items-center sm:py-12">
+      <div className="w-full max-w-[380px]">
+        <Wordmark className="text-ink" />
+        <h1 className="page-heading mt-12 sm:mt-14">Sign in</h1>
+        <p className="mt-1 text-sm text-ink-3">Log your time and see where it goes.</p>
+
+        <form onSubmit={submit} className="mt-7 space-y-4 border-t-2 border-ink pt-6">
+          {error && <Alert>{error}</Alert>}
+          <div>
+            <label htmlFor="login-email" className="field-label">Email address</label>
+            <input
+              id="login-email"
+              type="email"
+              autoComplete="username"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="input-field"
+              placeholder="you@company.com"
+            />
           </div>
-          {error && (
-            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-              {error}
-            </div>
-          )}
+          <div>
+            <label htmlFor="login-password" className="field-label">Password</label>
+            <input
+              id="login-password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="input-field"
+            />
+          </div>
+          <button type="submit" disabled={busy} className="btn-primary w-full">
+            {busy ? 'Signing in…' : 'Sign in'} <Icon name="arrow" className="h-4 w-4" />
+          </button>
+        </form>
 
-          <form onSubmit={submit} className="space-y-4">
-            <div>
-              <label htmlFor="login-email" className="field-label">Email address</label>
-              <input
-                id="login-email"
-                type="email"
-                autoComplete="username"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="input-field"
-                placeholder="you@company.com"
-              />
-            </div>
-            <div>
-              <label htmlFor="login-password" className="field-label">Password</label>
-              <input
-                id="login-password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="input-field"
-                placeholder="••••••••"
-              />
-            </div>
-            <button type="submit" disabled={busy} className="btn-primary w-full">
-              {busy ? 'Signing in…' : 'Sign in'} <Icon name="arrow" className="h-4 w-4" />
-            </button>
-          </form>
-        </div>
-
-        <p className="mt-6 text-center text-xs text-slate-500">
-          Accounts are created by an administrator.
+        <p className="mt-6 border-t border-rule pt-4 text-[13px] text-ink-3">
+          Accounts are created by an administrator. Ask yours if you can’t sign in.
         </p>
-        <div className="mx-auto mt-6 max-w-[280px]"><ThemeMenu /></div>
       </div>
-    </div>
+    </main>
   );
 }

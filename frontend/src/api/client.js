@@ -17,6 +17,8 @@ async function request(method, path, body, options = {}) {
     credentials: 'include',
     headers,
     body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined,
+    // Lets a request finish after the page is closed, such as a delete still waiting for Undo.
+    keepalive: !!options.keepalive,
   });
 
   if (options.raw) return res;
@@ -42,6 +44,6 @@ export const api = {
   post: (p, b) => request('POST', p, b ?? {}),
   upload: (p, form) => request('POST', p, form),
   put: (p, b) => request('PUT', p, b ?? {}),
-  del: (p) => request('DELETE', p),
+  del: (p, options) => request('DELETE', p, undefined, options),
   raw: (p) => request('GET', p, undefined, { raw: true }),
 };
