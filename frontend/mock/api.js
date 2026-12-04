@@ -95,13 +95,17 @@ export function createFixtures(today) {
     { id: 1, label: 'Old GPT action', scopes: ['notes:create'], projects_restricted: false, projects: [], created_at: timestamp(addDays(today, -90), '10:00:00'), expires_at: timestamp(addDays(today, -60), '10:00:00'), last_used_at: null, revoked_at: timestamp(addDays(today, -61), '10:00:00'), status: 'revoked' },
   ];
 
-  // Alex's latest sign-ins, for the login history dialog in Administration.
-  const logins = [
-    { id: 2, logged_in_at: `${today} 08:02:11` },
-    { id: 1, logged_in_at: `${addDays(today, -1)} 08:11:40` },
-  ];
+  // Recent sign-ins by person, newest first, for the details beside the people in Administration.
+  const logins = {
+    1: [{ id: 9, logged_in_at: `${today} 08:02:11` }, { id: 6, logged_in_at: `${addDays(today, -1)} 08:11:40` }],
+    2: [{ id: 8, logged_in_at: `${addDays(today, -1)} 17:40:05` }, { id: 5, logged_in_at: `${addDays(today, -2)} 08:51:20` }, { id: 3, logged_in_at: `${addDays(today, -3)} 09:12:02` }],
+    3: [{ id: 4, logged_in_at: `${addDays(today, -6)} 10:15:44` }],
+  };
 
-  return { today, users, projects, tasks, notes, tokens, logins };
+  // Sam, the viewer, can read Marta's dashboard.
+  const assignments = [{ id: 1, viewer_id: 3, target_user_id: 2 }];
+
+  return { today, users, projects, tasks, notes, tokens, logins, assignments };
 }
 
 function tasksInRange(data, query) {
@@ -190,18 +194,21 @@ export function respond(data, method, url, role, body) {
   if (path === '/api/notes') return json(200, { notes: data.notes, next_cursor: null, projects: data.projects });
   if (path === '/api/integrations/tokens') return json(200, { tokens: data.tokens, projects: data.projects });
   if (path === '/api/users') return json(200, { users: data.users });
-  if (path === '/api/viewer-assignments/mine') {
-    const targets = data.users.filter((u) => u.role === 'employee' && u.is_active)
-      .map((u, i) => ({ id: i + 1, target_user_id: u.id, target_name: u.name, target_email: u.email }));
-    return json(200, { targets });
-  }
+  const person = (id) => data.users.find((u) => u.id === id);
+  const targetsOf = (viewerId) => data.assignments.filter((a) => a.viewer_id === viewerId)
+    .map((a) => ({ id: a.id, target_user_id: a.target_user_id, target_name: person(a.target_user_id).name, target_email: person(a.target_user_id).email }));
+  if (path === '/api/viewer-assignments/mine') return json(200, { targets: targetsOf(signedIn.id) });
   const userPath = /^\/api\/users\/(\d+)(?:\/(logins|viewers|viewer-targets))?$/.exec(path);
   if (userPath) {
     const user = data.users.find((u) => u.id === Number(userPath[1]));
     if (!user) return json(404, { error: 'User not found' });
-    if (userPath[2] === 'logins') return json(200, { logins: user.id === 1 ? data.logins : [], next_cursor: null });
-    if (userPath[2] === 'viewers') return json(200, { viewers: [] });
-    if (userPath[2] === 'viewer-targets') return json(200, { targets: [] });
+    if (userPath[2] === 'logins') return json(200, { logins: data.logins[user.id] ?? [], next_cursor: null });
+    if (userPath[2] === 'viewers') {
+      const viewers = data.assignments.filter((a) => a.target_user_id === user.id)
+        .map((a) => ({ id: a.id, viewer_id: a.viewer_id, viewer_name: person(a.viewer_id).name, viewer_email: person(a.viewer_id).email }));
+      return json(200, { viewers });
+    }
+    if (userPath[2] === 'viewer-targets') return json(200, { targets: targetsOf(user.id) });
     return json(200, { user });
   }
   return json(404, { error: `Not in the mock API: ${method} ${path}` });

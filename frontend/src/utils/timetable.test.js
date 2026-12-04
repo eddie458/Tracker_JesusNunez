@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  badgeInks, contrastRatio, dayLabel, inkOn, isoWeek, liftColor, overlapping, projectCode, rangeLabel, routeTicks,
+  dayLabel, isoWeek, overlapping, projectCode, rangeLabel, routeTicks,
   routeWindow, shortDayLabel, spansAround, suggestTimes, taskSpan, thinStops, weekSoFar,
 } from './timetable.js';
 
@@ -91,23 +91,3 @@ test('project codes take the first letters of two words, or two letters of one',
   assert.equal(projectCode(''), '?');
 });
 
-test('the night lift matches CSS color-mix in OKLab', () => {
-  // color-mix(in oklab, black, white 50%) is a mid grey of OKLab lightness 0.5.
-  assert.equal(liftColor('#000000', 0.5), '#636363');
-  assert.equal(liftColor('#ffffff', 0.32), '#ffffff');
-  assert.equal(liftColor('#0f766e', 0), '#0f766e');
-});
-
-test('badge text is white or black, whichever has more contrast, in day and night', () => {
-  for (const hex of ['#0f766e', '#c2410c', '#4338ca', '#a16207', '#be185d', '#f2a600', '#257de0', '#ffffff', '#000000']) {
-    const inks = badgeInks(hex);
-    const other = (ink) => (ink === '#ffffff' ? '#000000' : '#ffffff');
-    assert.ok(contrastRatio(hex, inks.day) >= contrastRatio(hex, other(inks.day)), `${hex} by day`);
-    const night = liftColor(hex, 0.32);
-    assert.ok(contrastRatio(night, inks.night) >= contrastRatio(night, other(inks.night)), `${hex} at night`);
-  }
-  assert.equal(inkOn('#0f766e'), '#ffffff');
-  assert.equal(inkOn('#f2a600'), '#000000');
-  assert.equal(badgeInks(null), null);
-  assert.equal(badgeInks('teal'), null);
-});

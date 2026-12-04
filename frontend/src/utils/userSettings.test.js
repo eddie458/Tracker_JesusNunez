@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatLoginTime, loginTimestamp, userSettingsPayload } from './userSettings.js';
+import { isoDate } from './format.js';
+import { formatLoginTime, loginTimestamp, signInParts, userSettingsPayload } from './userSettings.js';
 
 test('login timestamps are interpreted as UTC and missing history is not called never logged in', () => {
   assert.equal(loginTimestamp('2026-10-07 03:04:05').toISOString(), '2026-10-07T03:04:05.000Z');
@@ -19,4 +20,12 @@ test('unchanged passwords are omitted and viewer targets are normalized without 
   const employee = userSettingsPayload({ ...form, role: 'employee' }, [2]);
   assert.ok(!('viewer_target_ids' in employee));
   assert.ok(!('password' in employee));
+});
+
+test('a sign-in reads as a day near today and a 24-hour time on this device', () => {
+  const at = loginTimestamp('2026-12-02 17:40:05');
+  const today = isoDate(new Date(at.getTime() + 86400000));
+  const pad = (n) => String(n).padStart(2, '0');
+  assert.deepEqual(signInParts('2026-12-02 17:40:05', today, 'en-US'), { day: 'Yesterday', time: `${pad(at.getHours())}:${pad(at.getMinutes())}` });
+  assert.equal(signInParts(null, today), null);
 });

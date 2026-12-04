@@ -94,11 +94,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
     }
   }
 
-  /* A section of a page, framed by a hairline on the canvas. */
-  .surface-card {
-    @apply relative min-w-0 rounded-control border border-rule bg-canvas;
-  }
-
   .btn-primary {
     @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-control bg-signal px-4 py-2 text-sm font-semibold text-on-signal transition-colors hover:bg-signal-hover disabled:cursor-not-allowed disabled:opacity-50;
   }
@@ -134,35 +129,45 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
     @apply mb-1.5 block text-[13px] font-semibold text-ink;
   }
 
-  .badge {
-    @apply inline-flex max-w-full items-center gap-1.5 rounded-chip px-2 py-0.5 text-xs font-semibold;
-    overflow-wrap: anywhere;
+  /*
+   * A plain table, for people, projects and viewer access: a heavy rule under the headings and
+   * hairlines between rows. A selected row sits on the surface; .num cells hold figures.
+   */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
   }
 
-  .icon-tile {
-    @apply grid h-9 w-9 shrink-0 place-items-center rounded-control bg-surface-2 text-ink-2;
+  .data-table th {
+    padding: 0 12px 8px 0;
+    border-bottom: 2px solid var(--ink);
+    text-align: left;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+
+  .data-table td {
+    height: calc(var(--row) + 6px);
+    padding: 8px 12px 8px 0;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: middle;
+  }
+
+  .data-table :is(th, td):first-child { padding-left: 4px; }
+  .data-table :is(th, td):last-child { padding-right: 4px; }
+  .data-table tr.is-selected td { background: var(--surface); }
+
+  .data-table .num {
+    text-align: right;
+    font-family: var(--font-figures);
+    font-variant-numeric: tabular-nums;
   }
 
   .page-heading {
     @apply font-heading text-3xl font-semibold leading-tight text-ink sm:text-4xl;
-  }
-
-  .page-description {
-    @apply mt-1.5 text-sm leading-relaxed text-ink-2;
-  }
-
-  /* A section title in the heading face. */
-  .section-title {
-    @apply font-heading text-xl font-semibold leading-tight text-ink;
-  }
-
-  /* A small label above a heading. */
-  .eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-signal-ink;
-  }
-
-  .empty-icon {
-    @apply mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-surface-2 text-ink-2;
   }
 
   /*

@@ -66,3 +66,16 @@ export function dateOnly(dt) {
   if (!dt) return '';
   return dt.split(' ')[0];
 }
+
+const calendarDay = (day) => new Date(`${day}T00:00:00Z`);
+
+// A date near today as Today or Yesterday, and otherwise as a short date such as "Tue, Dec 1",
+// with the year when it isn't this year's. `long` spells the date out: "Tuesday, December 1".
+export function relativeDay(day, today, { long = false, locale } = {}) {
+  const difference = Math.round((calendarDay(today) - calendarDay(day)) / 86400000);
+  if (difference === 0) return 'Today';
+  if (difference === 1) return 'Yesterday';
+  const year = day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' };
+  const style = long ? { weekday: 'long', month: 'long' } : { weekday: 'short', month: 'short' };
+  return new Intl.DateTimeFormat(locale, { ...style, day: 'numeric', timeZone: 'UTC', ...year }).format(calendarDay(day));
+}

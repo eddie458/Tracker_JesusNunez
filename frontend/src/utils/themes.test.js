@@ -24,8 +24,7 @@ test('unique color schemes supply complete accent and neutral palettes', () => {
       for (const color of Object.values(colors)) assert.match(color, /^#[0-9a-f]{6}$/);
     }
     const vars = themeVariables(theme.id);
-    assert.equal(Object.keys(vars).length, 25);
-    assert.deepEqual([1, 2, 3].map(i => vars[`--companion-${i}`]), theme.companions);
+    assert.equal(Object.keys(vars).length, 22);
   }
   assert.equal(getTheme('invalid').id, DEFAULT_THEME);
 });
@@ -74,8 +73,7 @@ test('applying a scheme updates root tokens for components and portal dialogs', 
     assert.equal(root.dataset.theme, theme.id);
     assert.equal(values.get('--accent-700'), hexRgb(theme.accent[700]).join(' '));
     assert.equal(values.get('--neutral-800'), hexRgb(theme.neutral[800]).join(' '));
-    assert.equal(values.get('--companion-1'), theme.companions[0]);
-    assert.equal(values.size, 25);
+    assert.equal(values.size, 22);
   }
 });
 
@@ -168,7 +166,7 @@ test('applying the appearance sets the attributes tokens.css reads, and the pale
   applyAppearance(root, { themeId: 'iris', mode: 'system', pairingId: 'technical', density: 'compact' }, true);
   assert.deepEqual({ ...root.dataset }, { theme: 'iris', mode: 'night', pairing: 'technical', density: 'compact' });
   assert.equal(values.get('--accent-700'), hexRgb(getTheme('iris').accent[700]).join(' '));
-  assert.equal(values.size, 25);
+  assert.equal(values.size, 22);
 
   applyAppearance(root, { themeId: 'x', mode: 'day', pairingId: 'x', density: 'x' }, true);
   assert.deepEqual({ ...root.dataset }, { theme: DEFAULT_THEME, mode: 'day', pairing: DEFAULT_PAIRING, density: DEFAULT_DENSITY });

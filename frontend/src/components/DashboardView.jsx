@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { getSummary } from '../api/stats.js';
 import { listTasks, updateTask } from '../api/tasks.js';
 import { createProject, listProjects } from '../api/users.js';
+import { suggestColour } from '../utils/projectColours.js';
 import { HoursChart, WeeklyTrend } from './charts/Charts.jsx';
 import MetricsStrip from './dashboard/MetricsStrip.jsx';
 import ProjectRanking from './dashboard/ProjectRanking.jsx';
@@ -113,7 +114,7 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
 
   const { remove: handleDelete, withoutPending } = useTaskDelete(() => load({ background: true }));
   const handleCreateProject = async (name) => {
-    const project = await createProject({ name });
+    const project = await createProject({ name, color: suggestColour(projects) });
     setProjects(list => [...list, project]);
     return project;
   };

@@ -1,8 +1,9 @@
-// Accessibility checks with axe: the WCAG 2.1 A and AA rules on the dashboards, the Tasks page and
-// the panels and dialogs they open, on desktop and phone, in day and night. A failure lists each
-// rule broken and the elements that break it.
+// Accessibility checks with axe: the WCAG 2.1 A and AA rules on every page and the panels and
+// dialogs they open, on desktop and phone, in day and night. A failure lists each rule broken and
+// the elements that break it. A last sweep checks text contrast with each of the 8 palettes.
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { THEMES } from '../src/utils/themes.js';
 import { open } from './support.js';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -26,7 +27,28 @@ const CHECKS = [
   { name: 'person dashboard', path: '/users/2', role: 'admin' },
   { name: 'read-only person dashboard', path: '/users/2', role: 'viewer' },
   { name: 'read-only entry', path: '/users/2', role: 'viewer', act: page => page.getByRole('button', { name: FIRST_ENTRY }).first().click(), dialog: 'Entry' },
-  { name: 'appearance settings', path: '/account', role: 'admin' },
+  { name: 'sign in', path: '/login' },
+  { name: 'notes', path: '/notes', role: 'admin' },
+  { name: 'note reader', path: '/notes?note=6', role: 'admin' },
+  { name: 'new note panel', path: '/notes', role: 'admin', act: page => page.getByRole('button', { name: 'New note' }).click(), dialog: 'New note' },
+  { name: 'people in administration', path: '/admin', role: 'admin' },
+  { name: 'add person panel', path: '/admin', role: 'admin', act: page => page.getByRole('button', { name: 'Add person' }).click(), dialog: 'Add person' },
+  { name: 'edit person panel', path: '/admin', role: 'admin', act: page => page.getByRole('button', { name: 'Edit Alex Rivera' }).click(), dialog: 'Edit person' },
+  { name: 'projects in administration', path: '/admin?tab=projects', role: 'admin' },
+  {
+    name: 'project panel with a warning', path: '/admin?tab=projects', role: 'admin', dialog: 'Edit project',
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Edit Client portal' }).click();
+      await page.getByRole('dialog', { name: 'Edit project' }).getByText('Cobalt', { exact: true }).click();
+    },
+  },
+  { name: 'viewer access', path: '/admin?tab=access', role: 'admin' },
+  { name: 'viewer access panel', path: '/admin?tab=access', role: 'admin', act: page => page.getByRole('button', { name: 'Change access for Sam Chen' }).click(), dialog: 'Viewer access' },
+  { name: 'profile settings', path: '/account', role: 'admin' },
+  { name: 'appearance settings', path: '/account?tab=appearance', role: 'admin' },
+  { name: 'integration tokens', path: '/account?tab=integrations', role: 'admin' },
+  { name: 'new token panel', path: '/account?tab=integrations', role: 'admin', act: page => page.getByRole('button', { name: 'New token' }).click(), dialog: 'New token' },
+  { name: 'viewer people', path: '/viewer', role: 'viewer' },
 ];
 
 for (const { name, path, role, act, dialog } of CHECKS) {
@@ -40,3 +62,23 @@ for (const { name, path, role, act, dialog } of CHECKS) {
     expect(problems).toEqual([]);
   });
 }
+
+// Text contrast in the rendered app with each palette, in day and night through the night projects:
+// all 16 combinations. Each page shows a different set of roles: the rail, the timetable and charts,
+// statuses and chips, and the source pills.
+const SWEEP = ['/', '/admin', '/account?tab=integrations', '/notes'];
+
+test.describe('palette contrast', { tag: '@desktop-only' }, () => {
+  for (const theme of THEMES) {
+    test(`${theme.name} palette has readable text`, async ({ page, baseURL }) => {
+      const found = [];
+      for (const path of SWEEP) {
+        const problems = await open(page, baseURL, path, { role: 'admin', theme: theme.id });
+        const { violations } = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+        found.push(...violations.flatMap(({ nodes }) => nodes.map(node => `${path}: ${node.target.join(' ')} ${node.any[0]?.message ?? ''}`)));
+        found.push(...problems);
+      }
+      expect(found).toEqual([]);
+    });
+  }
+});

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { initials } from '../../utils/roleStyles.js';
+import { initials } from '../../utils/people.js';
 import { canLogTime, isInSection, phoneNavigation, workspaceNavigation } from '../../utils/workspaceNavigation.js';
 import Icon from '../Icon.jsx';
 import Dialog, { DialogBody } from '../ui/Dialog.jsx';

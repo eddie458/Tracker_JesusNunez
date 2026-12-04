@@ -1,53 +1,51 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { myTargets } from '../api/users.js';
-import { initials } from '../utils/roleStyles.js';
 import Icon from '../components/Icon.jsx';
 import Alert from '../components/ui/Alert.jsx';
+import PageHeader from '../components/ui/PageHeader.jsx';
+import { PersonName } from '../components/ui/Person.jsx';
 
-// Landing page for viewers: the users they're allowed to see.
+// A viewer's home: the people whose work they can read, each opening that person's dashboard.
 export default function ViewerPage() {
-  const [targets, setTargets] = useState([]);
+  const [targets, setTargets] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    myTargets().then(setTargets).catch((e) => setError(e.message));
+  const load = useCallback(() => {
+    setError('');
+    myTargets().then(setTargets).catch(err => setError(err.message));
   }, []);
+  useEffect(() => { load(); }, [load]);
+
+  let meta = 'Loading…';
+  if (targets) meta = targets.length ? `${targets.length} ${targets.length === 1 ? 'person' : 'people'}, read-only` : 'Read-only dashboards';
+  else if (error) meta = 'Read-only dashboards';
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="page-heading">People you can view</h1>
-        <p className="page-description">Read-only dashboards for the users assigned to you.</p>
-      </div>
-      {error && <Alert>{error}</Alert>}
-
-      {!targets.length ? (
-        <div className="surface-card p-10 text-center">
-          <span className="empty-icon"><Icon name="users" /></span>
-          <p className="mt-2 text-sm font-medium text-ink-3">You haven't been assigned to anyone yet.</p>
+      <PageHeader title="People" meta={meta} />
+      {error && <Alert action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={load}>Try again</button>}>{error}</Alert>}
+      {targets?.length === 0 && (
+        <div className="border-y border-rule py-10 text-center">
+          <p className="font-medium text-ink-2">No one yet</p>
+          <p className="mt-1 text-sm text-ink-3">An administrator chooses whose work you can read. They’ll appear here.</p>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {targets.map((t, i) => (
-            <Link
-              key={t.target_user_id}
-              to={`/users/${t.target_user_id}`}
-              className="surface-card group p-5 transition-all duration-300 hover:border-ink-3"
-            >
-              <div
-                className="grid h-12 w-12 place-items-center rounded-full bg-signal-soft text-lg font-semibold text-signal-ink"
-              >
-                {initials(t.target_name)}
-              </div>
-              <p className="mt-3 font-semibold text-ink-2">{t.target_name}</p>
-              <p className="break-all text-sm text-ink-3">{t.target_email}</p>
-              <p className="mt-3 text-xs font-bold text-signal-ink transition group-hover:translate-x-0.5">
-                <span className="flex items-center gap-2">View dashboard <Icon name="arrow" className="h-4 w-4" /></span>
-              </p>
-            </Link>
+      )}
+      {!!targets?.length && (
+        <ul aria-label="People you can view" className="border-t-2 border-ink">
+          {targets.map(target => (
+            <li key={target.target_user_id} className="border-b border-rule">
+              <Link to={`/users/${target.target_user_id}`}
+                className="group flex min-h-[calc(var(--row)+14px)] items-center justify-between gap-4 rounded-control py-2.5 pl-1 pr-2 transition-colors hover:bg-surface">
+                <PersonName name={target.target_name} email={target.target_email} />
+                <span className="flex shrink-0 items-center gap-1 text-[13px] font-semibold text-signal-ink">
+                  <span className="max-sm:sr-only">Open dashboard</span>
+                  <Icon name="arrow" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

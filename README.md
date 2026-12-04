@@ -34,17 +34,30 @@ read-only but does not itself grant access to other accounts. **Viewer access**
 assigns one or more specific users whose dashboards, tasks, reports, and evidence
 that viewer can read. Those users need not be the administrator making the grant.
 
-In **Administration → Users**, use **Edit** to change a user's name, email, role,
-active status, or password. Leave the new-password fields blank to keep the
-existing password. For viewer accounts, select the allowed accounts in the same
-editor. Settings and permissions save atomically; incompatible assignments are
-removed when roles change. Administrators cannot deactivate themselves or remove
-their own admin role. Password resets invalidate other sessions; the current
-session is retained when an administrator changes their own password.
-Sessions from before credential tracking was installed must sign in again once.
+**Administration** has three tabs, each a plain table:
 
-The Users list shows each user's last recorded sign-in and a **Login history**
-button. History is admin-only, records successful sign-ins (not page refreshes or
+- **People** lists everyone with their role, status and last sign-in, with a
+  search and filters for role and status. Choose someone to see their details
+  beside the table (below it on phones): their role, status, sign-in count, who
+  can view their work (or, for a viewer, whose work they can view), and their
+  recent sign-ins. **Add person** opens a side panel for a new account.
+- **Projects** lists each project's badge, colour and creator, and flags a
+  colour that looks like another project's or is hard to see. See
+  [Project colours](#project-colours).
+- **Viewer access** lists each viewer and the people whose work they can read.
+  **Change access** chooses them in a side panel; **Add viewer** adds a viewer
+  account.
+
+In **People**, use **Edit** to change someone's name, email, role, active
+status, or password. Leave the new-password fields blank to keep the existing
+password. For viewer accounts, select the allowed accounts in the same panel.
+Settings and permissions save atomically; incompatible assignments are removed
+when roles change. Administrators cannot deactivate themselves or remove their
+own admin role. Password resets invalidate other sessions; the current session
+is retained when an administrator changes their own password. Sessions from
+before credential tracking was installed must sign in again once.
+
+Sign-in history is admin-only, records successful sign-ins (not page refreshes or
 failed attempts), and starts when this feature is installed—earlier login times
 cannot be recovered. The database stores UTC timestamps; the UI displays them in
 the device's local time zone. History loads in pages of 50 with older entries
@@ -216,10 +229,41 @@ the bottom bar opens the panel instead.
 Durations read as hours and minutes, such as 1h 45m, and screen readers say
 "1 hour 45 minutes". The weekly report keeps decimal hours, such as 1.75h.
 
+## Project colours
+
+A project's colour marks its badge and its stretches of the route line. Choose
+one of seven presets, **Raspberry**, **Gold**, **Olive**, **Sky**, **Cobalt**,
+**Violet** and **Plum**, which stay distinct from one another for full colour
+vision and for red-green colour blindness, by day and at night. A custom colour
+works too, by picker or hex code.
+
+The project panel previews the badge and line by day and at night. It warns
+when a colour looks like another project's, for everyone or only with red-green
+colour blindness, and when its line would be hard to see on the day or night
+page. Badges pick white or black text for contrast, and night mode lightens dark
+colours so they still show. A project added from **Tasks** or the dashboard gets
+the preset that stands furthest from the colours already in use.
+
+Colour tests check every preset against each palette's canvas in day and night,
+and every pair of presets for each kind of colour vision:
+
+```bash
+cd frontend && npm test
+```
+
+## Account
+
+**Account** has tabs for **Profile**, **Appearance** and, for employees and
+administrators, **Integrations**. On a phone or tablet, **Account** is under
+**More**. Viewers can open it too.
+
+**Profile** changes your name and the email you sign in with, and your
+password. Changing the password asks for the current one and signs you out
+everywhere else. Only an administrator can change your role.
+
 ## Appearance
 
-Open **Account** and use its **Appearance** section. On a phone or tablet,
-**Account** is under **More**. Viewers can open it too.
+Open **Account → Appearance**.
 
 - **Mode:** **System** follows the device's light or dark setting; **Day** and
   **Night** fix it.
@@ -234,7 +278,8 @@ Open **Account** and use its **Appearance** section. On a phone or tablet,
 - **Density:** **Comfortable** or **Compact** sets the row height in lists and
   tables.
 
-Every choice applies throughout the app as soon as you select it.
+Every choice applies throughout the app as soon as you select it, and the
+**Preview** below the settings shows a timetable entry with them.
 
 Each account's selections are saved in the current browser and sync between its
 tabs. The sign-in page and accounts without saved preferences use the most recent
@@ -328,17 +373,21 @@ php api/tests/task_import.php
 
 ## AI integrations and Notes
 
-Open **Account → Integration tokens → New token** and name the client. Choose
+Open **Account → Integrations**, choose **New token** and name the client. Choose
 **Read notes**, **Save notes**, **Read tasks**, **Log tasks**, or **List projects**
-as needed. Set the token’s lifetime and project access, then copy it into the
-client’s credential settings when Tracker displays it. You can see when the
-token was last used and revoke it from **Account**. Tokens act on behalf of the
+as needed. Set the token’s lifetime and project access, then copy the secret
+from the panel into the client’s credential settings; it is shown only once.
+Each token shows its status, permissions and projects, when it expires and when
+it was last used, and **Revoke** ends its access. Tokens act on behalf of the
 account that issued them, including administrator accounts. The project list
 contains active projects owned by that account.
 
 A signed-in employee or administrator can use **Notes → New note** to save a
 work date, title, text, and optional project. Notes also shows summaries from
-connected clients with the name of the integration that sent them. For
+connected clients with the name of the integration that sent them. The list
+sits beside the note you're reading, or before it on phones; search it, or
+show only the notes from one source, such as **Manual** or a client. **Copy**
+puts a note's text on the clipboard. For
 confirmed hours, the client can log a time entry on **Tasks**, including its
 own notes. Tasks count toward dashboard and report totals.
 

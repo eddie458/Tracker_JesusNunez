@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listTasks, updateTask } from '../api/tasks.js';
 import { listProjects, createProject } from '../api/users.js';
+import { suggestColour } from '../utils/projectColours.js';
 import FilterBar, { useFilters } from '../components/FilterBar.jsx';
 import Icon from '../components/Icon.jsx';
 import ExportDialog from '../components/tasks/ExportDialog.jsx';
@@ -66,7 +67,7 @@ export default function TasksPage() {
   const shown = search ? visibleTasks.filter(task => matches(task, search)) : visibleTasks;
   const totalMinutes = shown.reduce((sum, task) => sum + Number(task.duration_minutes || 0), 0);
   const handleCreateProject = async (name) => {
-    const project = await createProject({ name });
+    const project = await createProject({ name, color: suggestColour(projects) });
     setProjects((prev) => [...prev, project]);
     return project;
   };

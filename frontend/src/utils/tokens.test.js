@@ -118,14 +118,17 @@ const PAIRS = [
   ['ink-3', 'canvas', TEXT], ['ink-3', 'surface', TEXT],
   ['signal-ink', 'canvas', TEXT], ['signal-ink', 'surface', TEXT], ['signal-ink', 'signal-soft', TEXT],
   ['on-signal', 'signal', TEXT], ['on-signal', 'signal-hover', TEXT],
+  // Statuses and alerts, on the canvas and on a selected table row.
   ['danger', 'canvas', TEXT], ['danger', 'surface', TEXT], ['danger', 'danger/10', TEXT], ['on-danger', 'danger', TEXT],
-  ['warn', 'canvas', TEXT], ['warn', 'warn/10', TEXT],
-  ['ok', 'canvas', TEXT], ['ok', 'ok/10', TEXT],
-  // The toast is ink with canvas text, and Undo in the inverse signal colour.
+  ['warn', 'canvas', TEXT], ['warn', 'surface', TEXT], ['warn', 'warn/10', TEXT],
+  ['ok', 'canvas', TEXT], ['ok', 'surface', TEXT],
+  // The toast is ink with canvas text, and Undo in the inverse signal colour. A chosen pill is the same.
   ['canvas', 'ink', TEXT], ['signal-inverse', 'ink', TEXT],
-  // Focus rings, selected borders and chart marks.
-  ['signal', 'canvas', GRAPHIC], ['chart-0', 'canvas', GRAPHIC], ['chart-1', 'canvas', GRAPHIC],
-  ['chart-2', 'canvas', GRAPHIC], ['chart-3', 'canvas', GRAPHIC], ['no-project', 'canvas', GRAPHIC],
+  // The rail: names, the signed-in person's role, and the current page on the signal colour.
+  ['rail-ink', 'rail', TEXT], ['rail-ink-2', 'rail', TEXT], ['on-rail-signal', 'rail-signal', TEXT],
+  // Focus rings, selected borders and chart marks, and the rail's current page against the rail.
+  ['signal', 'canvas', GRAPHIC], ['signal', 'surface', GRAPHIC], ['chart', 'canvas', GRAPHIC],
+  ['no-project', 'canvas', GRAPHIC], ['rail-signal', 'rail', GRAPHIC], ['rail-ink', 'rail', GRAPHIC],
 ];
 
 test('every palette meets WCAG AA for text and marks in day and night', () => {

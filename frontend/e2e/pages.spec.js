@@ -16,8 +16,13 @@ const PAGES = [
   { name: 'dashboard', path: '/', role: 'admin' },
   { name: 'tasks', path: '/tasks', role: 'admin' },
   { name: 'notes', path: '/notes', role: 'admin' },
+  { name: 'note', path: '/notes?note=6', role: 'admin' },
   { name: 'account', path: '/account', role: 'admin' },
+  { name: 'account-appearance', path: '/account?tab=appearance', role: 'admin' },
+  { name: 'account-integrations', path: '/account?tab=integrations', role: 'admin' },
   { name: 'administration', path: '/admin', role: 'admin' },
+  { name: 'administration-projects', path: '/admin?tab=projects', role: 'admin' },
+  { name: 'administration-access', path: '/admin?tab=access', role: 'admin' },
   { name: 'person', path: '/users/2', role: 'admin' },
   { name: 'employee-dashboard', path: '/', role: 'employee' },
   { name: 'viewer-people', path: '/viewer', role: 'viewer' },
@@ -194,11 +199,102 @@ test('chart tables', { tag: '@desktop-only' }, async ({ page, baseURL }) => {
   expect(problems).toEqual([]);
 });
 
+// Choosing someone in Administration shows their details beside the table, or below it on phones,
+// where the details take focus. You can't deactivate yourself, so Marta is chosen first.
 test('confirmation dialog', async ({ page, baseURL }) => {
   const problems = await open(page, baseURL, '/admin', { role: 'admin' });
-  await page.getByRole('button', { name: 'Deactivate', exact: true }).first().click();
-  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Deactivate Alex Rivera' })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Marta Okafor/ }).click();
+  await expect(page.getByRole('heading', { name: 'Marta Okafor', level: 2 })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Marta Okafor' }).getByText('Sam Chen', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Deactivate Marta Okafor' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Deactivate Marta Okafor?' })).toBeVisible();
   await expect(page).toHaveScreenshot('dialog-confirm.png');
+  expect(problems).toEqual([]);
+});
+
+test('person details on phones', { tag: '@phone-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin', { role: 'admin' });
+  await page.getByRole('button', { name: /^Marta Okafor/ }).click();
+  await expect(page.getByRole('heading', { name: 'Marta Okafor', level: 2 })).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
+// A preset that looks like another project's colour is flagged before saving.
+test('project colour warning', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=projects', { role: 'admin' });
+  await page.getByRole('button', { name: 'Edit Client portal' }).click();
+  const panel = page.getByRole('dialog', { name: 'Edit project' });
+  await panel.getByText('Cobalt', { exact: true }).click();
+  await expect(panel.getByRole('radio', { name: 'Cobalt' })).toBeChecked();
+  await expect(panel.getByRole('status')).toContainText('Looks like Data pipeline.');
+  await expect(panel.getByRole('textbox', { name: 'Colour, hex code' })).toHaveValue('#0021b9');
+  await expect(page).toHaveScreenshot('panel-project.png');
+  expect(problems).toEqual([]);
+});
+
+test('viewer access panel', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=access', { role: 'admin' });
+  await page.getByRole('button', { name: 'Change access for Sam Chen' }).click();
+  const panel = page.getByRole('dialog', { name: 'Viewer access' });
+  await expect(panel.getByRole('checkbox', { name: /Marta Okafor/ })).toBeChecked();
+  await expect(page).toHaveScreenshot('panel-viewer-access.png');
+  expect(problems).toEqual([]);
+});
+
+// On phones the notes list and the reader are separate views; the reader takes focus and links back.
+test('note reader on phones', { tag: '@phone-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/notes', { role: 'admin' });
+  await page.getByRole('link', { name: 'Checkout QA summary' }).click();
+  await expect(page).toHaveURL(/\/notes\?note=6$/);
+  await expect(page.getByRole('heading', { name: 'Checkout QA summary', level: 2 })).toBeFocused();
+  await page.getByRole('link', { name: 'All notes' }).click();
+  await expect(page.getByRole('link', { name: 'Checkout QA summary' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('notes by source', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/notes', { role: 'admin' });
+  const sources = page.getByRole('radiogroup', { name: 'Show notes from' });
+  await sources.getByText('Manual', { exact: false }).click();
+  await expect(page.getByRole('link', { name: 'Checkout QA summary' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Weekly planning' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// A new token's secret is shown once, in the panel. The mock API is read-only, so the save is
+// answered here.
+test('new token panel', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/account?tab=integrations', { role: 'admin' });
+  await page.route('**/api/integrations/tokens', route => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 201, json: { secret: 'ttk_sample_0f3a9c2e7b5d41e8a6c0' } })
+    : route.fallback()));
+  await page.getByRole('button', { name: 'New token' }).click();
+  const panel = page.getByRole('dialog', { name: 'New token' });
+  await panel.getByRole('textbox', { name: 'Name' }).fill('Claude Work');
+  await panel.getByRole('checkbox', { name: 'Read tasks' }).check();
+  await expect(page).toHaveScreenshot('panel-token.png');
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/integrations/tokens') && request.method() === 'POST'),
+    panel.getByRole('button', { name: 'Create token' }).click(),
+  ]);
+  expect(request.postDataJSON()).toEqual({ label: 'Claude Work', scopes: ['notes:create', 'tasks:read'], expires_in_days: 30, project_ids: null });
+  const created = page.getByRole('dialog', { name: 'Token created' });
+  await expect(created.getByRole('textbox', { name: 'Secret' })).toBeFocused();
+  await expect(created.getByRole('textbox', { name: 'Secret' })).toHaveValue('ttk_sample_0f3a9c2e7b5d41e8a6c0');
+  await created.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('button', { name: 'New token' })).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
+// The new passwords must match before anything is sent.
+test('password change', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/account', { role: 'admin' });
+  await page.getByLabel('Current password').fill('fictional-old');
+  await page.getByLabel('New password', { exact: true }).fill('fictional-new-1');
+  await page.getByLabel('New password again').fill('fictional-new-2');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByRole('alert')).toHaveText('The new passwords don’t match.');
   expect(problems).toEqual([]);
 });
 

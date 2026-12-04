@@ -1,5 +1,3 @@
-const themePalette = (name) => Object.fromEntries([50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map(shade => [shade, `rgb(var(--${name}-${shade}) / <alpha-value>)`]));
-
 // A role from src/tokens.css. color-mix keeps opacity modifiers such as bg-signal/10 working.
 const role = (name) => `color-mix(in srgb, var(--${name}) calc(<alpha-value> * 100%), transparent)`;
 
@@ -18,9 +16,6 @@ export default {
         brand: ['Barlow Condensed', 'Barlow', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       colors: {
-        // Old names for the palette ramps. Pages use the roles below; stage 5 removes these.
-        slate: themePalette('neutral'),
-        teal: themePalette('accent'),
         // Colour roles, which follow the palette and day or night mode.
         canvas: role('canvas'),
         surface: { DEFAULT: role('surface'), 2: role('surface-2') },

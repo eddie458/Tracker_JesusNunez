@@ -105,7 +105,7 @@ export function HoursChart({ rows, from, to, period = 'day' }) {
             <XAxis dataKey="label" tick={AXIS_TICK} tickFormatter={value => formatChartDate(value)} tickLine={false} axisLine={{ stroke: 'var(--rule-2)' }} minTickGap={24} tickMargin={8} height={28} />
             {hourAxis(data)}
             <Tooltip content={<ChartTooltip week={week} />} cursor={{ fill: 'var(--surface-2)' }} wrapperStyle={{ zIndex: 20 }} isAnimationActive={false} />
-            <Bar dataKey="hours" name="Hours" fill="var(--chart-0)" radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
+            <Bar dataKey="hours" name="Hours" fill="var(--chart)" radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -132,9 +132,9 @@ export function WeeklyTrend({ rows, from, to, today }) {
             <XAxis dataKey="label" tick={AXIS_TICK} tickFormatter={value => formatChartDate(value)} tickLine={false} axisLine={{ stroke: 'var(--rule-2)' }} minTickGap={24} tickMargin={8} height={28} />
             {hourAxis(data)}
             <Tooltip content={<ChartTooltip week />} cursor={{ stroke: 'var(--rule-2)' }} wrapperStyle={{ zIndex: 20 }} isAnimationActive={false} />
-            <Line type="linear" dataKey="hours" name="Hours" stroke="var(--chart-0)" strokeWidth={2}
-              dot={{ r: 4, fill: 'var(--chart-0)', stroke: 'var(--canvas)', strokeWidth: 2 }}
-              activeDot={{ r: 5, fill: 'var(--chart-0)', stroke: 'var(--canvas)', strokeWidth: 2 }} isAnimationActive={false} />
+            <Line type="linear" dataKey="hours" name="Hours" stroke="var(--chart)" strokeWidth={2}
+              dot={{ r: 4, fill: 'var(--chart)', stroke: 'var(--canvas)', strokeWidth: 2 }}
+              activeDot={{ r: 5, fill: 'var(--chart)', stroke: 'var(--canvas)', strokeWidth: 2 }} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>

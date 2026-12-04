@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createTask } from '../../api/tasks.js';
 import { createProject, listProjects } from '../../api/users.js';
+import { suggestColour } from '../../utils/projectColours.js';
 import TaskForm from './TaskForm.jsx';
 import { TaskLogContext } from './taskLogContext.js';
 
@@ -33,7 +34,7 @@ export function TaskLogProvider({ children }) {
   }, [changed]);
 
   const addProject = async (name) => {
-    const project = await createProject({ name });
+    const project = await createProject({ name, color: suggestColour(projects) });
     setProjects(list => [...list, project]);
     return project;
   };

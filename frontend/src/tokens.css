@@ -2,8 +2,8 @@
  * Roles for the Timetable design: colour for day and night, type pairings and row density.
  *
  * utils/themes.js writes the chosen palette on <html> as two 11-step ramps, --accent-50 … --accent-950
- * and --neutral-50 … --neutral-950 ("r g b" values), plus three chart companions, and sets data-mode,
- * data-pairing and data-density from the Appearance settings. This file turns those into roles, and
+ * and --neutral-50 … --neutral-950 ("r g b" values), and sets data-mode, data-pairing and data-density
+ * from the Appearance settings. This file turns those into roles, and
  * tailwind.config.js exposes the roles as classes such as bg-canvas, text-ink-2, border-rule and
  * font-figures. Pages use roles rather than ramp steps, so a palette, mode or pairing change restyles
  * every page at once. The attribute selectors also work on any element, for previews.
@@ -42,11 +42,8 @@
   --scrim: rgb(10 14 13 / 0.42);
   /* Projects without a colour: dark enough to read as a mark on the canvas in day and night. */
   --no-project: rgb(var(--neutral-500));
-  /* Chart series: the accent, then the palette's three companions. */
-  --chart-0: rgb(var(--accent-700));
-  --chart-1: var(--companion-1);
-  --chart-2: var(--companion-2);
-  --chart-3: var(--companion-3);
+  /* Bars and lines in the dashboard's charts: the palette's accent. */
+  --chart: rgb(var(--accent-700));
   /* How far project colours are lightened, so dark ones still show at night. */
   --project-lift: 0%;
 }
@@ -78,10 +75,7 @@
   --warn: #fdb022;
   --ok: #47cd89;
   --scrim: rgb(0 0 0 / 0.55);
-  --chart-0: rgb(var(--accent-300));
-  --chart-1: color-mix(in oklab, var(--companion-1) 62%, #fff);
-  --chart-2: color-mix(in oklab, var(--companion-2) 62%, #fff);
-  --chart-3: color-mix(in oklab, var(--companion-3) 62%, #fff);
+  --chart: rgb(var(--accent-300));
   --project-lift: 32%;
 }
 

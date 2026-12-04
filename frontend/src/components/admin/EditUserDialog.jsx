@@ -43,7 +43,7 @@ export default function EditUserDialog({ account, users, onClose, onSaved }) {
     finally { setBusy(false); }
   };
 
-  return <Dialog size="lg" title="Edit user" description={`${account.name} · ${account.email}`} onClose={onClose} busy={busy} closeLabel="Close user dialog" footer={<>
+  return <Dialog size="panel" title="Edit person" description={`${account.name} · ${account.email}`} onClose={onClose} busy={busy} closeLabel="Close user dialog" footer={<>
     <button type="button" onClick={onClose} disabled={busy} className="btn-outline">Cancel</button>
     <button type="submit" form="edit-user-form" disabled={busy || !accessReady} className="btn-primary">{busy ? 'Saving…' : 'Save changes'}</button>
   </>}>
@@ -51,7 +51,7 @@ export default function EditUserDialog({ account, users, onClose, onSaved }) {
       {error && <Alert>{error}</Alert>}
       <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <label><span className="field-label">Full name</span><input required maxLength={120} autoComplete="off" value={form.name} onChange={set('name')} className="input-field" /></label>
-        <label><span className="field-label">Email address</span><input required type="email" maxLength={190} autoComplete="off" value={form.email} onChange={set('email')} className="input-field" /><span className="mt-1 block text-xs text-ink-3">Used to sign in, not the display name.</span></label>
+        <div><label><span className="field-label">Email address</span><input required type="email" maxLength={190} autoComplete="off" value={form.email} onChange={set('email')} className="input-field" aria-describedby="edit-user-email-hint" /></label><p id="edit-user-email-hint" className="mt-1 text-xs text-ink-3">Used to sign in, not the display name.</p></div>
         <label><span className="field-label">Role</span><select disabled={self} value={form.role} onChange={set('role')} className="input-field disabled:opacity-60"><option value="employee">Employee</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select></label>
         <label><span className="field-label">Account status</span><select disabled={self} value={form.is_active ? 'active' : 'inactive'} onChange={event => setForm(previous => ({ ...previous, is_active: event.target.value === 'active' }))} className="input-field disabled:opacity-60"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
       </fieldset>

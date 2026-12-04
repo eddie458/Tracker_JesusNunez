@@ -4,6 +4,7 @@ import { downloadTasks, parseTaskFile, TEMPLATE_TASKS, validateTaskFileSize } fr
 import Icon from '../Icon.jsx';
 import Alert from '../ui/Alert.jsx';
 import Dialog from '../ui/Dialog.jsx';
+import Status from '../ui/Status.jsx';
 
 export default function TaskImportDialog({ onClose, onImported }) {
   const [rows, setRows] = useState(null);
@@ -57,7 +58,11 @@ export default function TaskImportDialog({ onClose, onImported }) {
             {busy === 'preview' && <p className="text-sm text-signal-ink">Checking your file…</p>}
             {error && <Alert>{error}</Alert>}
             {preview && <div className="space-y-3">
-              <div className="flex flex-wrap gap-2"><span className="badge bg-signal-soft text-signal-ink">{preview.ready} ready</span><span className="badge bg-warn/10 text-warn">{preview.duplicates} duplicates skipped</span><span className={`badge ${preview.errors ? 'bg-danger/10 text-danger' : 'bg-surface-2 text-ink-3'}`}>{preview.errors} errors</span></div>
+              <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+                <Status tone={preview.ready ? 'ok' : 'off'} icon="checkCircle">{preview.ready} ready</Status>
+                <Status tone={preview.duplicates ? 'warn' : 'off'} icon="minusCircle">{preview.duplicates} {preview.duplicates === 1 ? 'duplicate' : 'duplicates'} skipped</Status>
+                <Status tone={preview.errors ? 'danger' : 'off'} icon="alert">{preview.errors} {preview.errors === 1 ? 'error' : 'errors'}</Status>
+              </div>
               {preview.errors > 0 && <p className="text-sm text-danger">Fix the errors in your file and select it again. Nothing will be saved until every row is valid.</p>}
               {errorRows.length > 0 && <section aria-labelledby="import-errors-title" className="rounded-control border border-danger p-3">
                 <h3 id="import-errors-title" className="flex items-center gap-2 text-sm font-semibold text-danger"><Icon name="alert" className="h-4 w-4" />All import errors ({errorRows.length})</h3>
