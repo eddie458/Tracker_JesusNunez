@@ -44,6 +44,12 @@ const CHECKS = [
   },
   { name: 'viewer access', path: '/admin?tab=access', role: 'admin' },
   { name: 'viewer access panel', path: '/admin?tab=access', role: 'admin', act: page => page.getByRole('button', { name: 'Change access for Sam Chen' }).click(), dialog: 'Viewer access' },
+  { name: 'time off in administration', path: '/admin?tab=time-off', role: 'admin' },
+  { name: 'time off details panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Edit details for Marta Okafor' }).click(), dialog: 'Edit time off details' },
+  { name: 'adjust vacation panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Adjust vacation days for Alex Rivera' }).click(), dialog: 'Adjust vacation days' },
+  { name: 'vacation rule panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Change when vacation days start' }).click(), dialog: 'When vacation days start' },
+  { name: 'time off', path: '/time-off', role: 'admin' },
+  { name: 'employee time off', path: '/time-off', role: 'employee' },
   { name: 'profile settings', path: '/account', role: 'admin' },
   { name: 'appearance settings', path: '/account?tab=appearance', role: 'admin' },
   { name: 'integration tokens', path: '/account?tab=integrations', role: 'admin' },
@@ -65,8 +71,8 @@ for (const { name, path, role, act, dialog } of CHECKS) {
 
 // Text contrast in the rendered app with each palette, in day and night through the night projects:
 // all 16 combinations. Each page shows a different set of roles: the rail, the timetable and charts,
-// statuses and chips, and the source pills.
-const SWEEP = ['/', '/admin', '/account?tab=integrations', '/notes'];
+// statuses and chips, the source pills, and the time off calendar's labels.
+const SWEEP = ['/', '/admin', '/account?tab=integrations', '/notes', '/time-off'];
 
 test.describe('palette contrast', { tag: '@desktop-only' }, () => {
   for (const theme of THEMES) {

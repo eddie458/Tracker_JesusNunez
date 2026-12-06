@@ -34,7 +34,7 @@ read-only but does not itself grant access to other accounts. **Viewer access**
 assigns one or more specific users whose dashboards, tasks, reports, and evidence
 that viewer can read. Those users need not be the administrator making the grant.
 
-**Administration** has three tabs, each a plain table:
+**Administration** has four tabs, each a plain table:
 
 - **People** lists everyone with their role, status and last sign-in, with a
   search and filters for role and status. Choose someone to see their details
@@ -47,6 +47,9 @@ that viewer can read. Those users need not be the administrator making the grant
 - **Viewer access** lists each viewer and the people whose work they can read.
   **Change access** chooses them in a side panel; **Add viewer** adds a viewer
   account.
+- **Time off** lists everyone's start date, working days, rule and vacation
+  days left, and the company's rule for when vacation days start. See
+  [Time off](#time-off).
 
 In **People**, use **Edit** to change someone's name, email, role, active
 status, or password. Leave the new-password fields blank to keep the existing
@@ -149,10 +152,11 @@ Screenshot tests open every page against the mock API, on port 5179 in your
 installed Google Chrome, at desktop and phone sizes in day and night. They also
 open the entry panel (new, editing and read-only), quick add, search, compact
 density, the weekly report, the charts as tables, a confirmation, the undo
-toast, custom dates and, on phones, the More and Filters sheets, and compare
-each screen with the saved screenshots in `frontend/e2e/__screenshots__`. The
-same run checks the dashboards, Tasks, Appearance and the panels and dialogs
-they open with axe, against the WCAG 2.1 A and AA rules:
+toast, custom dates, the time off panels and, on phones, the More and Filters
+sheets, and compare each screen with the saved screenshots in
+`frontend/e2e/__screenshots__`. The same run checks the dashboards, Tasks, Time
+off, Appearance and the panels and dialogs they open with axe, against the WCAG
+2.1 A and AA rules:
 
 ```bash
 npm run test:visual          # compare every page with the saved screenshots
@@ -169,8 +173,8 @@ tolerance. To rewrite every screenshot, run
 On a desktop, the dark rail on the left lists your pages, with your name and
 **Log out** at the bottom. On phones and tablets a bar along the bottom holds
 **Today** (your dashboard), **Tasks**, **Log**, **Notes** and **More**. **Log**
-opens a new entry from any page. **More** holds **Administration** (admins
-only), **Account** and **Log out**. Viewers have **People** and **More**.
+opens a new entry from any page. **More** holds **Time off**,
+**Administration** (admins only), **Account** and **Log out**. Viewers have **People** and **More**.
 
 **Dashboard** and **Tasks** share one filter bar: a date range (**Today**,
 **This week**, **This month**, **Last 30 days** or **Custom dates**), a project
@@ -249,6 +253,56 @@ and every pair of presets for each kind of colour vision:
 
 ```bash
 cd frontend && npm test
+```
+
+## Time off
+
+**Time off**, for administrators and employees, counts your vacation days from
+your start date as the Ley Federal del Trabajo sets them out, and shows a month
+calendar with Mexico's official rest days.
+
+- **Vacation days (article 76).** 12 days for the first year of service and 2
+  more for each year after, up to 20 in the fifth. From then on, 2 more every
+  five years: 22 from the sixth year, 24 from the eleventh, and so on.
+- **When they start.** By default, as the law says: each year's days arrive when
+  that year is complete, so the first 12 come on the first anniversary. Instead,
+  they can come a year ahead, from the first day: 12 on the start date, 14 on the
+  first anniversary, and so on. Administration sets the company's rule, and
+  anyone can have their own.
+- **Use by (article 81).** Each year's days are due within six months of the
+  anniversary that completes that year. Days left over are kept, not lost; the
+  page warns as the date nears and once it has passed.
+- **Official rest days (article 74).** January 1, the first Monday of February,
+  the third Monday of March, May 1, September 16, the third Monday of November,
+  December 25, and October 1 every six years when a president takes office
+  (next in 2030). Election days aren't listed, since electoral law sets each one.
+
+The page shows the days you have left, when the oldest are due and when the next
+ones arrive. A statement lists each year's days as they arrived and each
+adjustment with its reason, with a running total. The calendar marks official
+rest days, the days you don't work, your anniversaries and use-by dates; on
+phones it lists the month's days that have something on them. Dates are counted
+in Mexico City time.
+
+In **Administration → Time off**, administrators set each person's start date
+(their fecha de ingreso), working days and rule, and the company's rule.
+**Adjust** adds days, takes them away, or sets what's left (Tracker records the
+difference). Each adjustment has a date and a reason the person sees; use one,
+for example, for days taken before Tracker. Adjustments can't be changed or
+removed; to undo one, add the opposite.
+
+For an **existing database**, back it up, then add the tables before deploying
+the updated API (fresh databases include them in `api/schema.sql`):
+
+```bash
+php api/migrate_time_off.php
+```
+
+The migration is repeatable and changes no existing data. Tests of the rules
+and the API use a temporary SQLite database, never the app's:
+
+```bash
+php api/tests/time_off.php
 ```
 
 ## Account
@@ -559,3 +613,7 @@ php api/tests/attachments.php
 | DELETE | `/api/attachments/{id}` | owner / admin |
 | GET | `/api/stats/summary?user_id=&from=&to=&project_id=&group_by=day\|week\|project` | scoped |
 | GET | `/api/reports/weekly?user_id=&week_start=YYYY-MM-DD` | scoped, streams .txt |
+| GET | `/api/time-off/summary?user_id=` | self / admin / assigned viewer (no reasons) |
+| GET | `/api/time-off/calendar?from=&to=&user_id=` | rest days: authenticated; someone's dates: self / admin / assigned viewer |
+| GET | `/api/time-off/people` | admin |
+| PUT | `/api/time-off/people/{id}` · `/api/time-off/policy` · POST `/api/time-off/people/{id}/adjustments` | admin |

@@ -5,6 +5,7 @@ import AddPersonPanel from '../components/admin/AddPersonPanel.jsx';
 import EditUserDialog from '../components/admin/EditUserDialog.jsx';
 import PeopleTab from '../components/admin/PeopleTab.jsx';
 import ProjectsTab, { ProjectPanel } from '../components/admin/ProjectsTab.jsx';
+import TimeOffTab, { AdjustPanel, EmploymentPanel, PolicyPanel } from '../components/admin/TimeOffTab.jsx';
 import Icon from '../components/Icon.jsx';
 import { PageBand, PageBody } from '../components/layout/Page.jsx';
 import Alert from '../components/ui/Alert.jsx';
@@ -18,11 +19,12 @@ const TABS = [
   { id: 'people', label: 'People' },
   { id: 'projects', label: 'Projects' },
   { id: 'access', label: 'Viewer access' },
+  { id: 'time-off', label: 'Time off' },
 ];
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-// People, projects and viewer access, each a plain table. Details sit beside the people, and
-// adding or changing anything happens in the side panel.
+// People, projects, viewer access and time off, each a plain table. Details sit beside the
+// people, and adding or changing anything happens in the side panel.
 export default function AdminPage() {
   const { user } = useAuth();
   const [tab, setTab] = useTab(TABS);
@@ -31,9 +33,10 @@ export default function AdminPage() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  // The side panel open, if any: { kind: 'person' | 'edit' | 'project' | 'access', ... }.
+  // The side panel open, if any: { kind: 'person' | 'edit' | 'project' | 'access' | 'employment'
+  // | 'adjust' | 'policy', ... }.
   const [panel, setPanel] = useState(null);
-  // Bumped after a change that Viewer access shows, so it reloads.
+  // Bumped after a change that Viewer access or Time off shows, so they reload.
   const [revision, setRevision] = useState(0);
   const confirm = useConfirm();
   const { show } = useToast();
@@ -102,6 +105,10 @@ export default function AdminPage() {
           {tab === 'access' && (
             <AccessTab users={users} revision={revision} onChange={(viewer, current) => setPanel({ kind: 'access', viewer, current })} />
           )}
+          {tab === 'time-off' && (
+            <TimeOffTab revision={revision} onEdit={(person, context) => setPanel({ kind: 'employment', person, ...context })}
+              onAdjust={(person, context) => setPanel({ kind: 'adjust', person, ...context })} onPolicy={context => setPanel({ kind: 'policy', ...context })} />
+          )}
         </TabPanel>
       </PageBody>
 
@@ -118,6 +125,17 @@ export default function AdminPage() {
       {panel?.kind === 'access' && (
         <AccessPanel viewer={panel.viewer} users={users} current={panel.current} onClose={() => setPanel(null)}
           onSaved={viewer => done(`Saved what ${viewer.name} can view.`)} />
+      )}
+      {panel?.kind === 'employment' && (
+        <EmploymentPanel person={panel.person} companyRule={panel.companyRule} today={panel.today} onClose={() => setPanel(null)}
+          onSaved={person => done(`Saved the time off details for ${person.name}.`)} />
+      )}
+      {panel?.kind === 'adjust' && (
+        <AdjustPanel person={panel.person} today={panel.today} onClose={() => setPanel(null)}
+          onSaved={person => done(`Adjusted the vacation days for ${person.name}.`)} />
+      )}
+      {panel?.kind === 'policy' && (
+        <PolicyPanel companyRule={panel.companyRule} onClose={() => setPanel(null)} onSaved={() => done('Saved when vacation days start.')} />
       )}
     </>
   );

@@ -135,3 +135,27 @@ function v_allowed_fields(array $body, array $allowed): void {
         if (!in_array($field, $allowed, true)) throw new ApiException("Unexpected field: $field", 422);
     }
 }
+
+// Working days as ISO weekdays, from 1 (Monday) to 7 (Sunday): at least one, each once. In order.
+function v_work_days($value): array {
+    if (!is_array($value) || !array_is_list($value) || !$value) {
+        throw new ApiException('work_days must list the weekdays worked, from 1 (Monday) to 7 (Sunday)', 422);
+    }
+    foreach ($value as $day) {
+        if (!is_int($day) || $day < 1 || $day > 7) throw new ApiException('work_days must list the weekdays worked, from 1 (Monday) to 7 (Sunday)', 422);
+    }
+    if (count(array_unique($value)) !== count($value)) throw new ApiException('work_days cannot list a day twice', 422);
+    sort($value);
+    return $value;
+}
+
+function v_vacation_rule($value): string {
+    if (!in_array($value, TimeOffRules::RULES, true)) throw new ApiException('vacation_rule must be after_year or from_start', 422);
+    return $value;
+}
+
+// A whole number of days, from -999 to 999.
+function v_day_count($value, string $field): int {
+    if (!is_int($value) || $value < -999 || $value > 999) throw new ApiException("$field must be a whole number of days from -999 to 999", 422);
+    return $value;
+}

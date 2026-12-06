@@ -112,6 +112,14 @@ $router->del('/api/attachments/{id}', [AttachmentController::class, 'destroy']);
 $router->get ('/api/stats/summary',   [StatsController::class, 'summary']);
 $router->get ('/api/reports/weekly',  [ReportController::class, 'weekly']);
 
+// Time off
+$router->get ('/api/time-off/summary',  [TimeOffController::class, 'summary']);
+$router->get ('/api/time-off/calendar', [TimeOffController::class, 'calendar']);
+$router->get ('/api/time-off/people',   [TimeOffController::class, 'people']);
+$router->put ('/api/time-off/people/{id}', [TimeOffController::class, 'saveEmployment']);
+$router->post('/api/time-off/people/{id}/adjustments', [TimeOffController::class, 'adjust']);
+$router->put ('/api/time-off/policy',   [TimeOffController::class, 'savePolicy']);
+
 // Dispatch with a uniform error envelope.
 try {
     $router->dispatch($request);

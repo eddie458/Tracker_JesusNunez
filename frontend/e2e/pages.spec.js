@@ -23,8 +23,11 @@ const PAGES = [
   { name: 'administration', path: '/admin', role: 'admin' },
   { name: 'administration-projects', path: '/admin?tab=projects', role: 'admin' },
   { name: 'administration-access', path: '/admin?tab=access', role: 'admin' },
+  { name: 'administration-time-off', path: '/admin?tab=time-off', role: 'admin' },
+  { name: 'time-off', path: '/time-off', role: 'admin' },
   { name: 'person', path: '/users/2', role: 'admin' },
   { name: 'employee-dashboard', path: '/', role: 'employee' },
+  { name: 'employee-time-off', path: '/time-off', role: 'employee' },
   { name: 'viewer-people', path: '/viewer', role: 'viewer' },
   { name: 'viewer-person', path: '/users/2', role: 'viewer' },
   { name: 'viewer-account', path: '/account', role: 'viewer' },
@@ -34,8 +37,8 @@ const PAGES = [
 // phones, where the dashboard is called Today.
 const DASHBOARD = ['Dashboard', '/', 'Today'];
 const DESTINATIONS = {
-  admin: [['Tasks', '/tasks'], ['Notes', '/notes'], ['Administration', '/admin'], ['Account', '/account'], DASHBOARD],
-  employee: [['Tasks', '/tasks'], ['Notes', '/notes'], ['Account', '/account'], DASHBOARD],
+  admin: [['Tasks', '/tasks'], ['Notes', '/notes'], ['Time off', '/time-off'], ['Administration', '/admin'], ['Account', '/account'], DASHBOARD],
+  employee: [['Tasks', '/tasks'], ['Notes', '/notes'], ['Time off', '/time-off'], ['Account', '/account'], DASHBOARD],
   viewer: [['Account', '/account'], ['People', '/viewer']],
 };
 
@@ -239,6 +242,143 @@ test('viewer access panel', { tag: '@day-only' }, async ({ page, baseURL }) => {
   const panel = page.getByRole('dialog', { name: 'Viewer access' });
   await expect(panel.getByRole('checkbox', { name: /Marta Okafor/ })).toBeChecked();
   await expect(page).toHaveScreenshot('panel-viewer-access.png');
+  expect(problems).toEqual([]);
+});
+
+// The calendar moves a month at a time and asks for a year's rest days when it reaches that year.
+// Three rest days move to a Monday: February 2, March 16 and November 16 in 2026, and February 1,
+// March 15 and November 15 in 2027.
+test('time off months', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/time-off', { role: 'employee' });
+  const restDays = year => page.getByRole('region', { name: `Official rest days in ${year}` }).locator('time');
+  const dates = year => restDays(year).evaluateAll(times => times.map(time => time.dateTime));
+  await expect(page.getByRole('heading', { name: 'December 2026', level: 2 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'This month' })).toBeDisabled();
+  await expect(page.getByRole('link', { name: 'Manage time off' })).toHaveCount(0);
+  await expect(restDays(2026)).toHaveCount(7);
+  expect(await dates(2026)).toEqual(['2026-01-01', '2026-02-02', '2026-03-16', '2026-05-01', '2026-09-16', '2026-11-16', '2026-12-25']);
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await expect(page.getByRole('heading', { name: 'January 2027', level: 2 })).toBeVisible();
+  await expect(restDays(2027)).toHaveCount(7);
+  expect(await dates(2027)).toEqual(['2027-01-01', '2027-02-01', '2027-03-15', '2027-05-01', '2027-09-16', '2027-11-15', '2027-12-25']);
+  await expect(page.getByText('Constitution Day, for February 5')).toBeVisible();
+  await page.getByRole('button', { name: 'This month' }).click();
+  await expect(page.getByRole('heading', { name: 'December 2026', level: 2 })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('manage time off', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/time-off', { role: 'admin' });
+  await page.getByRole('link', { name: 'Manage time off' }).click();
+  await expect(page).toHaveURL(/\/admin\?tab=time-off$/);
+  await expect(page.getByRole('tab', { name: 'Time off' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: 'Adjust vacation days for Alex Rivera' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// Before an administrator adds someone's start date there is nothing to count, and the page says so.
+test('time off without a start date', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  await page.route('**/api/time-off/summary*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), employment: null, vacation: null, adjustments: [] } });
+  });
+  await page.route('**/api/time-off/calendar*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), events: [] } });
+  });
+  const problems = await open(page, baseURL, '/time-off', { role: 'employee' });
+  await expect(page.getByText('Your start date isn’t in Tracker yet.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Vacation left')).toHaveCount(0);
+  await expect(page).toHaveScreenshot('time-off-no-start-date.png', { fullPage: true });
+  expect(problems).toEqual([]);
+});
+
+// Someone's start date, working days and rule. The mock API is read-only, so the save is answered here.
+test('time off details panel', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await page.route('**/api/time-off/people/2', route => (route.request().method() === 'PUT'
+    ? route.fulfill({ json: {} })
+    : route.fallback()));
+  await page.getByRole('button', { name: 'Edit details for Marta Okafor' }).click();
+  const panel = page.getByRole('dialog', { name: 'Edit time off details' });
+  await expect(panel.getByLabel('Start date', { exact: true })).toHaveValue('2023-10-14');
+  await panel.getByText('Sat', { exact: true }).click();
+  await expect(panel.getByRole('checkbox', { name: 'Saturday' })).toBeChecked();
+  await panel.getByText('From the first day, a year ahead').click();
+  await expect(panel.getByText('Monday to Saturday. The other days show as days off on their calendar.')).toBeVisible();
+  await expect(page).toHaveScreenshot('panel-time-off-details.png');
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/people/2') && request.method() === 'PUT'),
+    panel.getByRole('button', { name: 'Save details' }).click(),
+  ]);
+  expect(request.postDataJSON()).toEqual({ start_date: '2023-10-14', work_days: [1, 2, 3, 4, 5, 6], vacation_rule: 'from_start' });
+  await expect(page.getByText('Saved the time off details for Marta Okafor.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// Setting what's left records the difference, with the reason the person sees. The mock API is
+// read-only, so the save is answered here.
+test('adjust vacation panel', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await page.route('**/api/time-off/people/1/adjustments', route => route.fulfill({ status: 201, json: { adjustment: { id: 99, days: -4 } } }));
+  await page.getByRole('button', { name: 'Adjust vacation days for Alex Rivera' }).click();
+  const panel = page.getByRole('dialog', { name: 'Adjust vacation days' });
+  await expect(panel.getByText('Days taken before Tracker')).toBeVisible();
+  await panel.getByText('Set what’s left').click();
+  await panel.getByRole('spinbutton', { name: 'Days left' }).fill('10');
+  await panel.getByRole('textbox', { name: 'Reason' }).fill('Days taken in November');
+  await expect(panel.getByRole('status')).toHaveText('Records −4 days, so Alex will have 10 days left.');
+  await expect(page).toHaveScreenshot('panel-time-off-adjust.png');
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/people/1/adjustments')),
+    panel.getByRole('button', { name: 'Save adjustment' }).click(),
+  ]);
+  expect(request.postDataJSON()).toEqual({ left: 10, effective_date: '2026-12-03', reason: 'Days taken in November' });
+  await expect(page.getByText('Adjusted the vacation days for Alex Rivera.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('vacation rule panel', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await page.route('**/api/time-off/policy', route => route.fulfill({ json: { company_rule: 'from_start' } }));
+  await page.getByRole('button', { name: 'Change when vacation days start' }).click();
+  const panel = page.getByRole('dialog', { name: 'When vacation days start' });
+  await expect(panel.getByRole('button', { name: 'Save rule' })).toBeDisabled();
+  await panel.getByText('From the first day, a year ahead').click();
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/policy')),
+    panel.getByRole('button', { name: 'Save rule' }).click(),
+  ]);
+  expect(request.postDataJSON()).toEqual({ vacation_rule: 'from_start' });
+  await expect(page.getByText('Saved when vacation days start.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// Someone without a start date yet: their row's cells stay in line with the columns at every width,
+// and Add start date opens an empty form.
+test('time off without start dates', { tag: '@desktop-only' }, async ({ page, baseURL }) => {
+  await page.route('**/api/time-off/people', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.people.push({ id: 9, name: 'Lucía Fernández', role: 'employee', employment: null, vacation: null });
+    await route.fulfill({ response, json });
+  });
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await expect(page.getByText('1 person needs a start date')).toBeVisible();
+  const table = page.getByRole('table', { name: 'Start dates and vacation days' });
+  for (const width of [700, 900, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const columns = await table.evaluate(element => [...element.rows].map(row => [...row.cells]
+      .filter(cell => getComputedStyle(cell).display !== 'none')
+      .reduce((count, cell) => count + cell.colSpan, 0)));
+    expect(new Set(columns).size, `columns at ${width}px: ${columns}`).toBe(1);
+  }
+  await page.getByRole('button', { name: 'Add a start date for Lucía Fernández' }).click();
+  const panel = page.getByRole('dialog', { name: 'Add a start date' });
+  await expect(panel.getByLabel('Start date', { exact: true })).toHaveValue('');
+  await expect(panel.getByText('Monday to Friday. The other days show as days off on their calendar.')).toBeVisible();
+  await expect(panel.getByRole('radio', { name: /^The company’s rule/ })).toBeChecked();
+  await expect(panel.getByRole('button', { name: 'Save details' })).toBeDisabled();
   expect(problems).toEqual([]);
 });
 

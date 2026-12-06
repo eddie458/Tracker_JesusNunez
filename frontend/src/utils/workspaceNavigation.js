@@ -5,6 +5,7 @@
 const dashboard = { to: '/', label: 'Dashboard', phoneLabel: 'Today', icon: 'dashboard' };
 const tasks = { to: '/tasks', label: 'Tasks', icon: 'tasks' };
 const notes = { to: '/notes', label: 'Notes', icon: 'document' };
+const timeOff = { to: '/time-off', label: 'Time off', icon: 'calendar', more: true };
 const account = { to: '/account', label: 'Account', icon: 'account', more: true };
 const administration = { to: '/admin', label: 'Administration', icon: 'settings', more: true, section: ['/users/'] };
 const people = { to: '/viewer', label: 'People', icon: 'users', section: ['/users/'] };
@@ -20,8 +21,8 @@ export function canLogTime(role) {
 
 export function workspaceNavigation(role) {
   if (role === 'viewer') return [people, account];
-  if (role === 'admin') return [dashboard, tasks, notes, administration, account];
-  if (role === 'employee') return [dashboard, tasks, notes, account];
+  if (role === 'admin') return [dashboard, tasks, notes, timeOff, administration, account];
+  if (role === 'employee') return [dashboard, tasks, notes, timeOff, account];
   return [];
 }
 

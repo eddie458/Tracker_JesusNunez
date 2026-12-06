@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import TasksPage from './pages/TasksPage.jsx';
 import NotesPage from './pages/NotesPage.jsx';
+import TimeOffPage from './pages/TimeOffPage.jsx';
 import AccountPage from './pages/AccountPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import UserDetailPage from './pages/UserDetailPage.jsx';
@@ -31,6 +32,10 @@ export default function App() {
       <Route
         path="/notes"
         element={<Protected roles={['admin', 'employee']}><NotesPage /></Protected>}
+      />
+      <Route
+        path="/time-off"
+        element={<Protected roles={['admin', 'employee']}><TimeOffPage /></Protected>}
       />
       <Route
         path="/account"

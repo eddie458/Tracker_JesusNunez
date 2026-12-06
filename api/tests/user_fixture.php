@@ -51,6 +51,14 @@ $router->post('/api/projects', [ProjectController::class,'store']);
 $router->put('/api/projects/{id}', [ProjectController::class,'update']);
 $router->del('/api/projects/{id}', [ProjectController::class,'destroy']);
 $router->get('/api/stats/summary', [StatsController::class,'summary']);
+// The time-off tests fix today's date.
+if (getenv('TRACKER_TEST_TODAY')) TimeOffRules::$today = getenv('TRACKER_TEST_TODAY');
+$router->get('/api/time-off/summary', [TimeOffController::class,'summary']);
+$router->get('/api/time-off/calendar', [TimeOffController::class,'calendar']);
+$router->get('/api/time-off/people', [TimeOffController::class,'people']);
+$router->put('/api/time-off/people/{id}', [TimeOffController::class,'saveEmployment']);
+$router->post('/api/time-off/people/{id}/adjustments', [TimeOffController::class,'adjust']);
+$router->put('/api/time-off/policy', [TimeOffController::class,'savePolicy']);
 try {
     if (!($request->method === 'POST' && $request->path === '/api/auth/login')) Auth::verifyCsrf($request);
     $router->dispatch($request);

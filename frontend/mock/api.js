@@ -7,6 +7,8 @@
 //
 // Entries cover the 100 days up to MOCK_TODAY (YYYY-MM-DD), or up to the real date when it is unset.
 
+import { respondTimeOff, timeOffFixtures } from './timeOff.js';
+
 export const ROLE_COOKIE = 'tracker_mock_role';
 const CSRF_TOKEN = 'mock-csrf';
 
@@ -135,7 +137,7 @@ export function createFixtures(today) {
   // Sam, the viewer, can read Marta's dashboard.
   const assignments = [{ id: 1, viewer_id: 3, target_user_id: 2 }];
 
-  return { today, users, projects, tasks, notes, tokens, logins, assignments };
+  return { today, users, projects, tasks, notes, tokens, logins, assignments, timeOff: timeOffFixtures(today) };
 }
 
 function tasksInRange(data, query) {
@@ -224,6 +226,8 @@ export function respond(data, method, url, role, body) {
   if (path === '/api/notes') return json(200, { notes: data.notes, next_cursor: null, projects: data.projects });
   if (path === '/api/integrations/tokens') return json(200, { tokens: data.tokens, projects: data.projects });
   if (path === '/api/users') return json(200, { users: data.users });
+  const timeOff = respondTimeOff(data, path, query, signedIn);
+  if (timeOff) return timeOff;
   const person = (id) => data.users.find((u) => u.id === id);
   const targetsOf = (viewerId) => data.assignments.filter((a) => a.viewer_id === viewerId)
     .map((a) => ({ id: a.id, target_user_id: a.target_user_id, target_name: person(a.target_user_id).name, target_email: person(a.target_user_id).email }));
