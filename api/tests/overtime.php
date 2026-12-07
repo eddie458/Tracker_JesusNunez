@@ -70,7 +70,7 @@ echo "Rules: $checks checks passed.\n";
 // The API, over real HTTP and sessions, with a disposable SQLite database and today fixed at
 // Thursday 3 December 2026. Everyone is fictional.
 startTimeOff();
-$empty = ['saved' => 0, 'waiting' => 0, 'used' => 0, 'requested' => 0, 'left' => 0];
+$empty = ['saved' => 0, 'adjusted' => 0, 'waiting' => 0, 'used' => 0, 'requested' => 0, 'left' => 0];
 // Overtime's fields, for a preview's query string or an entry's body.
 function overtime(string $date, string $start, string $end, string $compensation = 'paid', ?int $task = null): array {
     return ['date' => $date, 'start_time' => $start, 'end_time' => $end, 'compensation' => $compensation] + ($task === null ? [] : ['task_id' => $task]);
@@ -169,7 +169,7 @@ try {
     $summary = expect(200, call('GET', '/api/time-off/summary', 'ana'), 'Ana reads her summary');
     check(shown($summary['overtime']) === [['2026-12-03', 0, 120, 360, 'pending'], ['2026-12-02', 180, 0, null, 'pending'],
         ['2026-12-01', 180, 0, 360, 'pending'], ['2026-11-30', 180, 0, null, 'pending']], 'her week: 9 hours at double, 2 at triple, newest first', $summary['overtime']);
-    check($summary['bank'] === ['saved' => 0, 'waiting' => 720, 'used' => 0, 'requested' => 0, 'left' => 0], 'saved overtime waiting for approval isn’t banked yet', $summary['bank']);
+    check($summary['bank'] === ['saved' => 0, 'adjusted' => 0, 'waiting' => 720, 'used' => 0, 'requested' => 0, 'left' => 0], 'saved overtime waiting for approval isn’t banked yet', $summary['bank']);
 
     // Approval: administrators only.
     expect(403, call('POST', "/api/time-off/overtime/{$monday['id']}/approve", 'ana', []), 'Ana can’t approve her own overtime');
@@ -188,7 +188,7 @@ try {
     expect(422, call('POST', "/api/time-off/overtime/{$monday['id']}/decline", 'admin', []), 'approved overtime can’t then be declined');
     expect(404, call('POST', '/api/time-off/overtime/999/approve', 'admin', []), 'missing overtime can’t be approved');
     $summary = expect(200, call('GET', '/api/time-off/summary', 'ana'), 'Ana reads her summary again');
-    check($summary['bank'] === ['saved' => 720, 'waiting' => 0, 'used' => 0, 'requested' => 0, 'left' => 720], 'the saved hours are in her banked time: 12 hours', $summary['bank']);
+    check($summary['bank'] === ['saved' => 720, 'adjusted' => 0, 'waiting' => 0, 'used' => 0, 'requested' => 0, 'left' => 720], 'the saved hours are in her banked time: 12 hours', $summary['bank']);
     check(array_sum(array_column($summary['overtime'], 'double')) === 540 && array_sum(array_column($summary['overtime'], 'triple')) === 120,
         'the 11-hour week shows 9 double and 2 triple');
 
@@ -228,12 +228,12 @@ try {
         'note' => 'Dentist']), 'Ana asks for four hours of banked time')['request'];
     check($request['type'] === 'banked' && $request['bank_minutes'] === 240 && $request['status'] === 'pending', 'the request spends 4 hours', $request);
     $summary = expect(200, call('GET', '/api/time-off/summary', 'ana'), 'her summary');
-    check($summary['bank'] === ['saved' => 720, 'waiting' => 0, 'used' => 0, 'requested' => 240, 'left' => 480], 'requested hours come off what’s left', $summary['bank']);
+    check($summary['bank'] === ['saved' => 720, 'adjusted' => 0, 'waiting' => 0, 'used' => 0, 'requested' => 240, 'left' => 480], 'requested hours come off what’s left', $summary['bank']);
     $waiting = expect(200, call('GET', '/api/time-off/requests', 'admin'), 'the administrator sees the request');
     check($waiting['requests'][0]['bank_left'] === 480 && $waiting['requests'][0]['left'] === null, 'with the banked time she’d have left', $waiting['requests'][0]);
     expect(200, call('POST', "/api/time-off/requests/{$request['id']}/approve", 'admin', []), 'and approves it');
     $summary = expect(200, call('GET', '/api/time-off/summary', 'ana'), 'her summary once approved');
-    check($summary['bank'] === ['saved' => 720, 'waiting' => 0, 'used' => 240, 'requested' => 0, 'left' => 480], 'approved hours are used', $summary['bank']);
+    check($summary['bank'] === ['saved' => 720, 'adjusted' => 0, 'waiting' => 0, 'used' => 240, 'requested' => 0, 'left' => 480], 'approved hours are used', $summary['bank']);
     check($summary['requests'][0]['type'] === 'banked', 'and the request is listed');
     $team = expect(200, call('GET', '/api/time-off/team?from=2026-12-01&to=2026-12-31', 'luis'), 'Luis reads who’s away');
     check(array_column(array_column($team['people'], 'requests', 'name')['Ana Torres'], 'type') === ['banked']
@@ -247,7 +247,7 @@ try {
     expect(422, call('PUT', '/api/time-off/policy', 'admin', []), 'the policy needs something to change');
     expect(422, call('PUT', '/api/time-off/policy', 'admin', ['overtime_saving' => 'cash']), 'and a way the app knows');
     $policy = expect(200, call('PUT', '/api/time-off/policy', 'admin', ['overtime_saving' => 'hour_for_hour']), 'the administrator saves hour for hour');
-    check($policy === ['company_rule' => 'after_year', 'overtime_saving' => 'hour_for_hour'], 'the policy comes back whole', $policy);
+    check($policy === ['company_rule' => 'after_year', 'overtime_saving' => 'hour_for_hour', 'vacation_premium' => 'when_taken', 'employer' => null], 'the policy comes back whole', $policy);
     $hourly = logOvertime('ana', overtime('2026-11-24', '18:00', '20:00', 'saved'), 'Ana saves two hours from the week before');
     check($hourly['banked'] === 120, 'now two hours add two', $hourly);
     $summary = expect(200, call('GET', '/api/time-off/summary', 'ana'), 'her summary');
@@ -259,7 +259,7 @@ try {
     expect(422, call('POST', '/api/time-off/overtime', 'ana', overtime('2026-11-25', '18:00', '20:00', 'saved')), 'nor send');
     logOvertime('ana', overtime('2026-11-25', '18:00', '20:00'), 'paid overtime still goes');
     $policy = expect(200, call('PUT', '/api/time-off/policy', 'admin', ['vacation_rule' => 'from_start', 'overtime_saving' => 'pay_rate']), 'both rules change together');
-    check($policy === ['company_rule' => 'from_start', 'overtime_saving' => 'pay_rate'], 'and come back', $policy);
+    check($policy === ['company_rule' => 'from_start', 'overtime_saving' => 'pay_rate', 'vacation_premium' => 'when_taken', 'employer' => null], 'and come back', $policy);
     expect(200, call('PUT', '/api/time-off/policy', 'admin', ['vacation_rule' => 'after_year']), 'the vacation rule changes on its own');
     check(expect(200, call('GET', '/api/time-off/people', 'admin'), 'the people')['overtime_saving'] === 'pay_rate', 'leaving how overtime is saved');
 

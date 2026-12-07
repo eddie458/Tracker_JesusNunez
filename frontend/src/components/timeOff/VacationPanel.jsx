@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { Link } from 'react-router-dom';
 import Icon from '../Icon.jsx';
 import SectionHead from '../dashboard/SectionHead.jsx';
 import {
@@ -6,14 +7,14 @@ import {
 } from '../../utils/timeOff.js';
 
 // When the days left from each year are due. Days past their date are kept, with a warning.
-function DueDates({ due, today }) {
+function DueDates({ due, today, own }) {
   if (!due.length) return null;
   return (
     <ul className="mt-4 space-y-1.5 text-sm">
       {due.map(item => {
         const { state, days } = dueState(item.use_by, today);
         const when = dateText(item.use_by);
-        const what = `${dayCount(item.days)} from your ${ordinal(item.year)} year`;
+        const what = `${dayCount(item.days)} from ${own ? 'your' : 'their'} ${ordinal(item.year)} year`;
         if (state === 'later') return <li key={item.year} className="text-ink-2">Use {what} by {when}</li>;
         return (
           <li key={item.year} className="flex items-start gap-1.5 font-medium text-warn">
@@ -47,8 +48,9 @@ function RowText({ row, today }) {
 }
 
 // Vacation days: what the latest year gave, a statement of each year's days, each adjustment and
-// each request that adds up to the balance, and when the days left are due.
-export default function VacationPanel({ summary, className = '' }) {
+// each request that adds up to the balance, and when the days left are due. `own` is false when
+// someone else reads it. `statement` links to the yearly statement, for the person themselves.
+export default function VacationPanel({ summary, own = true, statement = false, className = '' }) {
   const id = useId();
   const { employment, vacation, adjustments, requests = [], today } = summary;
   const rule = RULES[employment.rule];
@@ -59,14 +61,14 @@ export default function VacationPanel({ summary, className = '' }) {
       <SectionHead id={`${id}-title`} title="Vacation days" note={`${rule.name}, ${rule.note}`} />
       <p className="text-sm text-ink-2">
         {current
-          ? <><strong className="font-semibold text-ink">{dayCount(current.days)}</strong> for your {ordinal(current.year)} year of service, since {dateText(current.date)}.</>
-          : <>Your first <strong className="font-semibold text-ink">{dayCount(next.days)}</strong> arrive on {dateText(next.date)}, after a year of service.</>}
-        {' '}{employment.vacation_rule ? 'You have your own rule for when they start.' : 'The company’s rule sets when they start.'}
+          ? <><strong className="font-semibold text-ink">{dayCount(current.days)}</strong> for {own ? 'your' : 'their'} {ordinal(current.year)} year of service, since {dateText(current.date)}.</>
+          : <>{own ? 'Your' : 'Their'} first <strong className="font-semibold text-ink">{dayCount(next.days)}</strong> arrive on {dateText(next.date)}, after a year of service.</>}
+        {' '}{employment.vacation_rule ? `${own ? 'You have your' : 'They have their'} own rule for when they start.` : 'The company’s rule sets when they start.'}
       </p>
 
       {rows.length > 0 && (
         <table className="data-table mt-4 [&_td]:h-auto [&_td]:py-2">
-          <caption className="sr-only">How your vacation days add up</caption>
+          <caption className="sr-only">How {own ? 'your' : 'the'} vacation days add up</caption>
           <thead>
             <tr>
               <th scope="col">Date</th>
@@ -94,11 +96,16 @@ export default function VacationPanel({ summary, className = '' }) {
         </table>
       )}
 
-      <DueDates due={vacation.due} today={today} />
+      <DueDates due={vacation.due} today={today} own={own} />
       {current && (
         <p className="mt-2 text-sm text-ink-2">
-          On {dateText(next.date)} you get {next.days} more, for your {ordinal(next.year)} year.
+          On {dateText(next.date)} {own ? 'you get' : 'they get'} {next.days} more, for {own ? 'your' : 'their'} {ordinal(next.year)} year.
         </p>
+      )}
+      {statement && (
+        <Link to="/time-off/statement" className="btn-text -ml-2.5 mt-2">
+          <Icon name="document" className="h-4 w-4" />Yearly statement
+        </Link>
       )}
     </section>
   );

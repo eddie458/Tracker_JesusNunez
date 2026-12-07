@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 class IntegrationToken {
     public const OWNER_ROLES = ['admin', 'employee'];
-    public const SCOPES = ['notes:create', 'notes:read', 'tasks:create', 'tasks:read', 'tasks:update', 'projects:read'];
+    public const SCOPES = ['notes:create', 'notes:read', 'tasks:create', 'tasks:read', 'tasks:update', 'projects:read',
+        'time-off:read', 'overtime:create'];
     private const REQUESTS_PER_MINUTE = 60;
 
     public static function listFor(int $userId): array {

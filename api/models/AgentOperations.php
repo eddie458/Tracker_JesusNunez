@@ -5,6 +5,8 @@ declare(strict_types=1);
 class AgentOperations {
     // What a client may send to log or edit a task.
     public const TASK_FIELDS = ['name', 'date', 'start_time', 'end_time', 'project_id', 'notes', 'request_id'];
+    // What a client may send to log overtime.
+    public const OVERTIME_FIELDS = ['date', 'start_time', 'end_time', 'compensation', 'task_id', 'request_id'];
 
     public static function listProjects(array $token): array {
         self::requireScope($token, 'projects:read');
@@ -82,6 +84,88 @@ class AgentOperations {
         return self::write($token, 'create_note', $body, [$date, $title, $text], function (?int $projectId) use ($token, $date, $title, $text) {
             return WorkNote::create($token['user_id'], $token['id'], $projectId, $date, $title, $text);
         });
+    }
+
+    // The token owner's own time off today: their vacation days left and when each year's run
+    // out, their banked time in minutes, their requests that wait or are approved from today on,
+    // their overtime from the last 30 days on, and the next official rest day. Never the notes
+    // on requests, and never anyone else's.
+    public static function timeOff(array $token, array $query): array {
+        self::requireScope($token, 'time-off:read');
+        v_allowed_fields($query, []);
+        $userId = $token['user_id'];
+        $today = TimeOffRules::today();
+        $employment = TimeOff::employment($userId);
+        $vacation = $employment ? TimeOff::vacationFor($userId, $employment, $today) : null;
+        $bank = Overtime::bank($userId);
+        $requests = array_filter(TimeOffRequests::forPerson($userId, $today),
+            fn($request) => $request['end_date'] >= $today && in_array($request['status'], ['pending', 'approved'], true));
+        usort($requests, fn($a, $b) => [$a['start_date'], $a['id']] <=> [$b['start_date'], $b['id']]);
+        $since = TimeOffRules::addDays($today, -30);
+        $overtime = array_filter(Overtime::forPerson($userId, $since), fn($entry) => $entry['date'] >= $since);
+        usort($overtime, fn($a, $b) => [$a['date'], $a['start_time'], $a['id']] <=> [$b['date'], $b['start_time'], $b['id']]);
+        return [
+            'today' => $today,
+            'start_date' => $employment['start_date'] ?? null,
+            'vacation' => $vacation === null ? null : ['left' => $vacation['left'], 'due' => $vacation['due'], 'next' => $vacation['next']],
+            'banked' => ['left' => $bank['left'], 'waiting' => $bank['waiting'], 'requested' => $bank['requested']],
+            'requests' => array_map(fn($request) => [
+                'id' => $request['id'],
+                'type' => $request['type'],
+                'kind' => $request['kind']['name'] ?? null,
+                'start_date' => $request['start_date'],
+                'end_date' => $request['end_date'],
+                'start_time' => $request['start_time'],
+                'end_time' => $request['end_time'],
+                'days' => $request['days'],
+                'minutes' => $request['minutes'],
+                'bank_minutes' => $request['bank_minutes'],
+                'status' => $request['status'],
+            ], $requests),
+            'overtime' => array_map([self::class, 'shownOvertime'], $overtime),
+            'next_rest_day' => TimeOffRules::restDaysBetween($today, TimeOffRules::addMonths($today, 13))[0] ?? null,
+        ];
+    }
+
+    // Logs overtime of the token owner's own, which waits for an administrator's approval as it
+    // does from the Time off page. A task it's linked to must be one the token could list. The
+    // reply has the overtime as it now is.
+    public static function logOvertime(array $token, array $body): array {
+        self::requireScope($token, 'overtime:create');
+        v_allowed_fields($body, self::OVERTIME_FIELDS);
+        $requestId = self::requestId($body);
+        $today = TimeOffRules::today();
+        $input = v_overtime_entry($body, $today);
+        $hash = self::payloadHash($input);
+        $prior = self::priorWrite($token, $requestId, 'log_overtime', $hash);
+        if ($prior !== null) return ['id' => $prior, 'replayed' => true, 'overtime' => self::shownOvertime(Overtime::find($prior))];
+
+        if ($input['task_id'] !== null && Task::findForOwner($input['task_id'], $token['user_id'], $token['project_ids']) === null) {
+            throw new ApiException('task_id must be one of your tasks this token can list', 422);
+        }
+        $entry = Overtime::create($token['user_id'], $input, $today);
+        self::recordWrite($token, $requestId, 'log_overtime', $hash, $entry['id']);
+        return ['id' => $entry['id'], 'replayed' => false, 'overtime' => self::shownOvertime($entry)];
+    }
+
+    // Overtime as integrations see it: its minutes at double and triple pay and what it adds to
+    // banked time, while it waits or is approved, and where its week goes past the law's limits.
+    private static function shownOvertime(array $entry): array {
+        return [
+            'id' => $entry['id'],
+            'date' => $entry['date'],
+            'start_time' => $entry['start_time'],
+            'end_time' => $entry['end_time'],
+            'minutes' => $entry['minutes'],
+            'compensation' => $entry['compensation'],
+            'status' => $entry['status'],
+            'double' => $entry['double'],
+            'triple' => $entry['triple'],
+            'banked' => $entry['banked'],
+            'task_id' => $entry['task']['id'] ?? null,
+            'task_name' => $entry['task']['name'] ?? null,
+            'warnings' => $entry['warnings'],
+        ];
     }
 
     private static function requireScope(array $token, string $scope): void {

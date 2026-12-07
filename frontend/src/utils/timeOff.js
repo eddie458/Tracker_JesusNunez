@@ -79,6 +79,18 @@ export function serviceText({ years, months }) {
   return 'Less than a month';
 }
 
+// When someone started, their service and the days they work: "Started 14 October 2023 · 3 years
+// of service · Monday to Friday". Null before an administrator adds a start date.
+export function employmentText({ employment, today }) {
+  if (!employment) return null;
+  const starts = employment.start_date > today;
+  return [
+    `${starts ? 'Starts' : 'Started'} ${dateText(employment.start_date)}`,
+    starts ? null : `${serviceText(employment.service)} of service`,
+    workDaysText(employment.work_days),
+  ].filter(Boolean).join(' · ');
+}
+
 // 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st.
 export function ordinal(n) {
   const teen = n % 100 >= 11 && n % 100 <= 13;
@@ -151,7 +163,7 @@ export function eventText(event, { long = false } = {}) {
     return long ? `${plural(event.years, 'year')} of service: ${dayCount(event.days)} of vacation arrive`
       : `${plural(event.years, 'year')} · +${event.days}`;
   }
-  return long ? `Last day to use the ${dayCount(event.days)} left from your ${ordinal(event.year)} year` : `Use by: ${dayCount(event.days)}`;
+  return long ? `Last day to use the ${dayCount(event.days)} left from the ${ordinal(event.year)} year` : `Use by: ${dayCount(event.days)}`;
 }
 
 // An official rest day moved to a Monday also names the date it stands for.
@@ -300,6 +312,43 @@ export function overtimeLabel(entry, { long = false } = {}) {
   return [`+${fmtDuration(entry.minutes)}`, saved ? 'saved' : 'paid', pending ? 'pending' : null].filter(Boolean).join(' · ');
 }
 
+// The year view draws each day as a small square: its background from the time off on it, else
+// the official rest day, the company's day off or a day the person doesn't work, and a dot for
+// a use-by date, the day vacation days arrive, or overtime or work on an official rest day, in
+// that order. Time off only falls on working days.
+export function yearDay(date, entry, workDays) {
+  const off = workDays && !workDays.includes(isoWeekday(date));
+  const away = entry?.requests[0]?.request;
+  const background = away ? requestClass(away) : entry?.rest ? 'month-rest' : entry?.dayOff ? 'month-dayoff' : off ? 'month-off' : '';
+  const kinds = new Set(entry?.events.map(event => (event.kind === 'due' ? 'due' : event.days ? 'days' : null)));
+  const dot = kinds.has('due') ? 'year-dot-due' : kinds.has('days') ? 'year-dot-days' : entry?.overtime.length || entry?.worked ? 'year-dot-work' : null;
+  return { background, dot };
+}
+
+// What a month of the year view holds, for screen readers: each date with something on it, in
+// order, with the official rest day or the company's day off, the person's dates, the time off
+// that starts there or carries on into the month, their overtime and any work on an official
+// rest day.
+export function monthMarks(month, index) {
+  const marks = [];
+  for (const date of monthDays(month)) {
+    const entry = index.get(date);
+    if (!entry) continue;
+    const texts = [
+      entry.rest && `${restDayText(entry.rest)}, official rest day`,
+      entry.dayOff && `${entry.dayOff.name}, ${DAY_OFF_KINDS[entry.dayOff.kind].name.toLowerCase()}`,
+      ...entry.events.map(event => eventText(event, { long: true })),
+      ...entry.requests.filter(({ request }) => request.dates.find(day => day.slice(0, 7) === month) === date).map(({ request }) => (
+        `${requestKindText(request)}, ${requestWhen(request, { year: false })}, ${requestAmount(request)}, ${request.status === 'pending' ? 'waiting for approval' : 'approved'}`
+      )),
+      ...entry.overtime.map(item => overtimeLabel(item, { long: true })),
+      entry.worked && workedLabel(entry.worked, { long: true }),
+    ].filter(Boolean);
+    if (texts.length) marks.push({ date, texts });
+  }
+  return marks;
+}
+
 // Overtime is drawn as a pill: outlined, in the accent when it's saved, dashed while it waits.
 export function overtimeClass(entry) {
   return ['month-label-overtime', entry.compensation === 'saved' ? 'month-label-overtime-saved' : '', entry.status === 'pending' ? 'month-label-overtime-pending' : '']
@@ -330,3 +379,8 @@ export function overtimeWeeks(entries) {
 
 // Whether the person can still cancel their overtime: only while it waits for approval.
 export const canCancelOvertime = (entry) => entry.status === 'pending';
+
+// What an administrator can cancel from someone's page: time off that waits or is approved, until
+// it ends, and overtime that waits or is approved, at any time.
+export const adminCanCancel = (request, today) => holdsTime(request) && request.end_date >= today;
+export const adminCanCancelOvertime = (entry) => entry.status === 'pending' || entry.status === 'approved';

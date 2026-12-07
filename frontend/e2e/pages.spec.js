@@ -4,7 +4,9 @@
 //
 // The night projects in playwright.config.js ask for a dark colour scheme, and the app's mode
 // follows the system until someone picks one, so the same tests cover both modes.
+import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
+import { DETAIL_COLUMNS, SUMMARY_COLUMNS } from '../src/utils/payroll.js';
 import { PAIRINGS, THEMES } from '../src/utils/themes.js';
 import { open } from './support.js';
 
@@ -26,10 +28,13 @@ const PAGES = [
   { name: 'administration-time-off', path: '/admin?tab=time-off', role: 'admin' },
   { name: 'time-off', path: '/time-off', role: 'admin' },
   { name: 'person', path: '/users/2', role: 'admin' },
+  { name: 'person-time-off', path: '/users/2?tab=time-off', role: 'admin' },
   { name: 'employee-dashboard', path: '/', role: 'employee' },
   { name: 'employee-time-off', path: '/time-off', role: 'employee' },
+  { name: 'employee-statement', path: '/time-off/statement', role: 'employee' },
   { name: 'viewer-people', path: '/viewer', role: 'viewer' },
   { name: 'viewer-person', path: '/users/2', role: 'viewer' },
+  { name: 'viewer-person-time-off', path: '/users/2?tab=time-off', role: 'viewer' },
   { name: 'viewer-account', path: '/account', role: 'viewer' },
 ];
 
@@ -272,7 +277,7 @@ test('manage time off', { tag: '@day-only' }, async ({ page, baseURL }) => {
   await page.getByRole('link', { name: 'Manage time off' }).click();
   await expect(page).toHaveURL(/\/admin\?tab=time-off$/);
   await expect(page.getByRole('tab', { name: 'Time off' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('button', { name: 'Adjust vacation days for Alex Rivera' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Adjust vacation days or banked time for Alex Rivera' })).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -323,8 +328,8 @@ test('time off details panel', async ({ page, baseURL }) => {
 test('adjust vacation panel', async ({ page, baseURL }) => {
   const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
   await page.route('**/api/time-off/people/1/adjustments', route => route.fulfill({ status: 201, json: { adjustment: { id: 99, days: -4 } } }));
-  await page.getByRole('button', { name: 'Adjust vacation days for Alex Rivera' }).click();
-  const panel = page.getByRole('dialog', { name: 'Adjust vacation days' });
+  await page.getByRole('button', { name: 'Adjust vacation days or banked time for Alex Rivera' }).click();
+  const panel = page.getByRole('dialog', { name: 'Adjust time off' });
   await expect(panel.getByText('Days taken before Tracker')).toBeVisible();
   await panel.getByText('Set what’s left').click();
   await panel.getByRole('spinbutton', { name: 'Days left' }).fill('5');
@@ -614,8 +619,9 @@ test('overtime and banked time', { tag: '@day-only' }, async ({ page, baseURL })
   await expect(lastWeek.getByRole('listitem').first()).toContainText('Saved as time off, adds 6h · 2h at triple pay');
   const bank = page.getByRole('table', { name: 'How your banked time adds up' });
   await expect(bank.getByRole('row', { name: 'Saved from approved overtime +12h' })).toBeVisible();
+  await expect(bank.getByRole('row', { name: /^Overtime banked before Tracker .*\+1h 30m$/ })).toBeVisible();
   await expect(bank.getByRole('row', { name: 'Used −8h' })).toBeVisible();
-  await expect(bank.getByRole('row', { name: 'Left after requests 4h' })).toBeVisible();
+  await expect(bank.getByRole('row', { name: 'Left after requests 5h 30m' })).toBeVisible();
   await expect(page.getByText('9h more once an administrator approves the overtime you saved.')).toBeVisible();
 
   // Approved overtime can't be cancelled by the person.
@@ -632,6 +638,207 @@ test('overtime and banked time', { tag: '@day-only' }, async ({ page, baseURL })
   expect(problems).toEqual([]);
 });
 
+// Payroll for a pay period, the fortnight holding today to begin with: approved overtime by rate,
+// work on official rest days, vacation and premium days, permissions and banked time taken, by
+// person, in two files. What still waits for approval is left out, and the section says so.
+test('payroll export', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  const payroll = page.getByRole('region', { name: 'Payroll' });
+  const header = columns => `﻿${columns.map(column => `"${column}"`).join(',')}`;
+  const download = async (name) => {
+    const [file] = await Promise.all([page.waitForEvent('download'), payroll.getByRole('button', { name }).click()]);
+    return [file.suggestedFilename(), (await readFile(await file.path(), 'utf8')).split('\r\n')];
+  };
+  await expect(payroll.getByText('December 1 – 15, 2026', { exact: true })).toBeVisible();
+  await expect(payroll).toContainText('1 request and 1 entry of overtime in this period wait for approval.');
+  expect(await download('Download summary')).toEqual(['payroll-summary-2026-12-01-to-2026-12-15.csv', [
+    header(SUMMARY_COLUMNS),
+    '"Alex Rivera","Yes",2019-06-17,1.50,1,0.00,0,0.00,0.00,0,0.00,2,2,0,0.00,0,0.00,0.00,0',
+    '"Marta Okafor","Yes",2023-10-14,0.00,0,0.00,0,0.00,0.00,0,0.00,0,0,0,0.00,0,0.00,8.00,1',
+    '',
+  ]]);
+
+  // The fortnight before: Marta's overtime, paid and saved, and her paid permission, and Alex's work
+  // on Revolution Day.
+  await payroll.getByRole('button', { name: 'Previous fortnight' }).click();
+  await expect(payroll.getByText('November 16 – 30, 2026', { exact: true })).toBeVisible();
+  await expect(payroll.getByText(/wait for approval/)).toHaveCount(0);
+  await payroll.getByText('Each item (6)').click();
+  await expect(payroll.getByRole('table', { name: 'Each item from November 16 – 30, 2026' }).getByRole('row')).toHaveCount(7);
+  expect(await download('Download each item')).toEqual(['payroll-details-2026-11-16-to-2026-11-30.csv', [
+    header(DETAIL_COLUMNS),
+    '"Alex Rivera","Work on an official rest day",2026-11-16,2026-11-16,"Revolution Day",,,,5.25,,,,,,',
+    '"Marta Okafor","Permission",2026-11-20,2026-11-20,"Medical appointment",09:00,11:00,,2.00,,,,,"Yes",',
+    '"Marta Okafor","Overtime",2026-11-23,2026-11-23,,18:00,21:00,,3.00,3.00,0.00,"Paid",,,',
+    '"Marta Okafor","Overtime",2026-11-24,2026-11-24,,18:00,21:00,,3.00,3.00,0.00,"Saved as time off",6.00,,',
+    '"Marta Okafor","Overtime",2026-11-25,2026-11-25,,18:00,21:00,,3.00,3.00,0.00,"Paid",,,',
+    '"Marta Okafor","Overtime",2026-11-26,2026-11-26,,18:00,20:00,,2.00,0.00,2.00,"Saved as time off",6.00,,',
+    '',
+  ]]);
+
+  // Any dates, up to a year at a time.
+  await payroll.getByText('Custom', { exact: true }).click();
+  await payroll.getByLabel('To', { exact: true }).fill('2026-11-01');
+  await expect(payroll.getByText('The period ends before it starts.')).toBeVisible();
+  await expect(payroll.getByRole('button', { name: 'Download summary' })).toBeDisabled();
+  await payroll.getByLabel('To', { exact: true }).fill('2026-12-31');
+  await expect(payroll.getByRole('table', { name: 'Payroll from November 16 – December 31, 2026' })).toBeVisible();
+  await expect(payroll.getByRole('button', { name: 'Download summary' })).toBeEnabled();
+  expect(problems).toEqual([]);
+});
+
+// When the vacation premium is paid decides the premium days payroll counts, and the employer's
+// name goes on the yearly statements. The mock API is read-only, so the saves are answered here.
+test('vacation premium and employer', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await page.route('**/api/time-off/policy', route => route.fulfill({ json: {} }));
+  const policy = request => request.url().endsWith('/api/time-off/policy') && request.method() === 'PUT';
+  await page.getByRole('button', { name: 'Change when the vacation premium is paid' }).click();
+  const premium = page.getByRole('dialog', { name: 'Vacation premium' });
+  await premium.getByText('On each anniversary', { exact: true }).click();
+  await expect(page).toHaveScreenshot('panel-vacation-premium.png');
+  const [chosen] = await Promise.all([page.waitForRequest(policy), premium.getByRole('button', { name: 'Save' }).click()]);
+  expect(chosen.postDataJSON()).toEqual({ vacation_premium: 'on_anniversary' });
+  await expect(page.getByText('Saved when the vacation premium is paid.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Change the employer’s name on the yearly statements' }).click();
+  const employer = page.getByRole('dialog', { name: 'Employer’s name' });
+  await expect(employer.getByRole('textbox', { name: 'Name' })).toHaveValue('Ejemplo Consultores S.C.');
+  await employer.getByRole('textbox', { name: 'Name' }).fill('  Ejemplo Servicios S.A. de C.V. ');
+  const [named] = await Promise.all([page.waitForRequest(policy), employer.getByRole('button', { name: 'Save' }).click()]);
+  expect(named.postDataJSON()).toEqual({ employer: 'Ejemplo Servicios S.A. de C.V.' });
+  await expect(page.getByText('Saved the employer’s name for the yearly statements.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// Banked time is adjusted in hours, by the quarter hour, with a reason the person sees. The mock
+// API is read-only, so the save is answered here.
+test('adjust banked time', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await page.route('**/api/time-off/people/2/bank-adjustments', route => route.fulfill({ status: 201, json: { adjustment: { id: 99, minutes: 90 } } }));
+  await page.getByRole('button', { name: 'Adjust vacation days or banked time for Marta Okafor' }).click();
+  const panel = page.getByRole('dialog', { name: 'Adjust time off' });
+  await panel.getByText('Banked time', { exact: true }).click();
+  await expect(panel.getByText('Overtime banked before Tracker')).toBeVisible();
+  await panel.getByText('Add', { exact: true }).click();
+  await panel.getByRole('spinbutton', { name: 'Hours' }).fill('1.5');
+  await panel.getByRole('textbox', { name: 'Reason' }).fill('Overtime from the October launch');
+  await expect(panel.getByRole('status')).toHaveText('Marta will have 7h of banked time left.');
+  await expect(page).toHaveScreenshot('panel-time-off-adjust-bank.png');
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/people/2/bank-adjustments')),
+    panel.getByRole('button', { name: 'Save adjustment' }).click(),
+  ]);
+  expect(request.postDataJSON()).toEqual({ minutes: 90, effective_date: '2026-12-03', reason: 'Overtime from the October launch' });
+  await expect(page.getByText('Adjusted the banked time for Marta Okafor.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// The year at a glance: twelve small months, read out as a list of each month's days, and a month's
+// name opens it.
+test('time off year', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/time-off', { role: 'employee' });
+  await page.getByText('Year', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: '2026', exact: true, level: 2 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'This year' })).toBeDisabled();
+  await expect(page.getByRole('region', { name: 'December 2026' }).getByRole('listitem')).toHaveText([
+    'Tuesday, December 1: Overtime, 18:00–22:30, 4h 30m saved as time off, adds 9h, waiting for approval',
+    'Tuesday, December 8: Medical appointment, Dec 8, 10:00–12:00, 2h, waiting for approval',
+    'Monday, December 14: Banked time, Dec 14, 1 day, approved',
+    'Monday, December 21: Vacation, Dec 21 – 24, 3 days, approved',
+    'Thursday, December 24: Christmas Eve, company day off',
+    'Friday, December 25: Christmas Day, official rest day',
+    "Thursday, December 31: New Year's Eve, company day off",
+  ]);
+  await expect(page.getByRole('region', { name: 'August 2026' })).toContainText('Nothing this month.');
+  await expect(page).toHaveScreenshot('time-off-year.png', { fullPage: true });
+  await page.getByRole('button', { name: 'Next year' }).click();
+  await expect(page.getByRole('heading', { name: '2027', exact: true, level: 2 })).toBeVisible();
+  await page.getByRole('button', { name: 'January 2027' }).click();
+  await expect(page.getByRole('heading', { name: 'January 2027', level: 2 })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Month' })).toBeChecked();
+  expect(problems).toEqual([]);
+});
+
+// The article 81 statement, in Spanish and English side by side, for the latest year of service or
+// another, to print.
+test('yearly statement', { tag: '@day-only' }, async ({ page, baseURL, isMobile }) => {
+  const problems = await open(page, baseURL, '/time-off', { role: 'employee' });
+  await page.evaluate(() => { window.print = () => { window.printed = true; }; });
+  await page.getByRole('link', { name: 'Yearly statement' }).click();
+  await expect(page).toHaveURL(/\/time-off\/statement$/);
+  const spanish = page.getByRole('region', { name: 'Español' });
+  const english = page.getByRole('region', { name: 'English' });
+  await expect(spanish).toHaveAttribute('lang', 'es-MX');
+  await expect(spanish.getByRole('heading', { name: 'Constancia de antigüedad y vacaciones', level: 2 })).toBeVisible();
+  await expect(spanish.getByText('3 años y 1 mes', { exact: true })).toBeVisible();
+  await expect(spanish.getByText('3.º, cumplido el 14 de octubre de 2026', { exact: true })).toBeVisible();
+  await expect(english.getByText('16 days', { exact: true })).toBeVisible();
+  await expect(english.getByText('April 14, 2027, within six months of completing the year of service', { exact: true })).toBeVisible();
+  if (!isMobile) {
+    await page.emulateMedia({ media: 'print' });
+    await expect(page).toHaveScreenshot('statement-print.png', { fullPage: true });
+    await page.emulateMedia({ media: 'screen' });
+  }
+
+  const years = page.getByRole('combobox', { name: 'Year of service' });
+  await expect(years.getByRole('option')).toHaveText(['1st year of service', '2nd year of service', '3rd year of service', '4th year of service']);
+  await years.selectOption('1');
+  await expect(page).toHaveURL(/\/time-off\/statement\?year=1$/);
+  await expect(spanish.getByText('1.º, cumplido el 14 de octubre de 2024', { exact: true })).toBeVisible();
+  await expect(english.getByText('12 days', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Print' }).click();
+  expect(await page.evaluate(() => window.printed)).toBe(true);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/\/time-off$/);
+  expect(problems).toEqual([]);
+});
+
+// From Administration, a person's page has their time off on its own tab. An administrator can
+// cancel their approved overtime, and the back link returns to the tab they came from. The mock
+// API is read-only, so the cancel is answered here.
+test('person time off', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await page.route('**/api/time-off/overtime/2/cancel', route => route.fulfill({ json: { overtime: { id: 2, status: 'cancelled' } } }));
+  await page.getByRole('link', { name: 'Marta Okafor', exact: true }).click();
+  await expect(page).toHaveURL(/\/users\/2\?tab=time-off$/);
+  await expect(page.getByRole('tab', { name: 'Time off' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel', { name: 'Time off' })).toContainText('16 days for their 3rd year of service');
+  await expect(page.getByRole('link', { name: 'Yearly statement' })).toHaveAttribute('href', '/time-off/statement?user=2');
+  const overtime = page.getByRole('region', { name: 'Overtime', exact: true });
+  await expect(overtime.getByRole('button', { name: /^Cancel overtime/ })).toHaveCount(5);
+  await overtime.getByRole('button', { name: 'Cancel overtime, Tue, Nov 24, 18:00–21:00' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Cancel Marta Okafor’s overtime?' });
+  await expect(dialog).toContainText('3h on Tuesday, November 24, 18:00–21:00. The 6h it added to their banked time come off.');
+  const [cancel] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/overtime/2/cancel')),
+    dialog.getByRole('button', { name: 'Cancel overtime' }).click(),
+  ]);
+  expect(cancel.method()).toBe('POST');
+  await expect(page.getByText('Overtime cancelled.')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Dashboard' }).click();
+  await expect(page).toHaveURL(/\/users\/2$/);
+  await expect(page.getByRole('tabpanel', { name: 'Dashboard' }).getByRole('heading', { name: 'Entries' })).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: 'Administration', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\?tab=time-off$/);
+  expect(problems).toEqual([]);
+});
+
+// Viewers read the time off of the people assigned to them, without the reasons, and change nothing.
+test('viewer reads time off', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/viewer', { role: 'viewer' });
+  await page.getByRole('link', { name: /^Marta Okafor/ }).click();
+  await page.getByRole('tab', { name: 'Time off' }).click();
+  await expect(page).toHaveURL(/\/users\/2\?tab=time-off$/);
+  const requests = page.getByRole('region', { name: 'Requests' });
+  await expect(requests.getByRole('listitem').first()).toContainText('Vacation');
+  await expect(requests).not.toContainText('Medical appointment');
+  await expect(page.getByRole('button', { name: /^Cancel/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Yearly statement' })).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
 // Banked time is spent in hours, or a working day's length for each whole day, and the count says
 // when there isn't enough. The mock API is read-only, so sending is answered here.
 test('request banked time', async ({ page, baseURL }) => {
@@ -644,13 +851,13 @@ test('request banked time', async ({ page, baseURL }) => {
   await panel.getByText('Banked time', { exact: true }).click();
   await panel.getByLabel('First day').fill('2026-12-11');
   const count = panel.getByRole('status');
-  await expect(count).toHaveText('That’s 8h, and you have 4h of banked time left.');
+  await expect(count).toHaveText('That’s 8h, and you have 5h 30m of banked time left.');
   await expect(panel.getByRole('button', { name: 'Send request' })).toBeDisabled();
   await panel.getByText('Part of a day', { exact: true }).click();
   await panel.getByLabel('Date', { exact: true }).fill('2026-12-11');
   await panel.getByLabel('From', { exact: true }).fill('14:00');
   await panel.getByLabel('To', { exact: true }).fill('18:00');
-  await expect(count).toHaveText('4h of banked time, which leaves you 0h of your 4h.');
+  await expect(count).toHaveText('4h of banked time, which leaves you 1h 30m of your 5h 30m.');
   await expect(page).toHaveScreenshot('panel-request-banked-time.png');
   const [request] = await Promise.all([
     page.waitForRequest(request => request.url().endsWith('/api/time-off/requests') && request.method() === 'POST'),
@@ -792,6 +999,8 @@ test('new token panel', async ({ page, baseURL }) => {
   await panel.getByRole('textbox', { name: 'Name' }).fill('Claude Work');
   await panel.getByRole('checkbox', { name: 'Read tasks' }).check();
   await panel.getByRole('checkbox', { name: 'Edit tasks' }).check();
+  await expect(panel.getByRole('checkbox', { name: 'Read time off' })).not.toBeChecked();
+  await expect(panel.getByRole('checkbox', { name: 'Log overtime' })).not.toBeChecked();
   await expect(page).toHaveScreenshot('panel-token.png');
   const [request] = await Promise.all([
     page.waitForRequest(request => request.url().endsWith('/api/integrations/tokens') && request.method() === 'POST'),

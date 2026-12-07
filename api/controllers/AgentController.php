@@ -37,6 +37,18 @@ class AgentController {
         Response::json($result, $result['replayed'] ? 200 : 201);
     }
 
+    public function timeOff(Request $req): void {
+        $result = IntegrationToken::using($req->header('Authorization'),
+            fn($token) => AgentOperations::timeOff($token, $req->query));
+        Response::json($result);
+    }
+
+    public function logOvertime(Request $req): void {
+        $result = IntegrationToken::using($req->header('Authorization'),
+            fn($token) => AgentOperations::logOvertime($token, get_object_vars($req->jsonObject())));
+        Response::json($result, $result['replayed'] ? 200 : 201);
+    }
+
     public function openApi(Request $req): void {
         Response::json(self::specification());
     }

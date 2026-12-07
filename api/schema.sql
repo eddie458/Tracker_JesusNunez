@@ -90,13 +90,13 @@ CREATE TABLE IF NOT EXISTS task_attachments (
   INDEX idx_attachment_task (task_id)
 );
 
--- Integration data and work notes (also in migrations 003 and 004).
+-- Integration data and work notes (also in migrations 003 and 004, and 008 widens scopes).
 CREATE TABLE IF NOT EXISTS integration_tokens (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
   label VARCHAR(80) NOT NULL,
   secret_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
-  scopes VARCHAR(80) CHARACTER SET ascii NOT NULL,
+  scopes VARCHAR(255) CHARACTER SET ascii NOT NULL,
   projects_restricted TINYINT(1) NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL,
   expires_at DATETIME NOT NULL,
@@ -307,6 +307,22 @@ SELECT seed.starts_on, seed.week_hours, seed.double_hours, 4, 4, 4, UTC_TIMESTAM
     UNION ALL SELECT '2030-01-01', 40, 12
   ) AS seed
  WHERE NOT EXISTS (SELECT 1 FROM overtime_limits);
+
+-- Banked time added (positive minutes) or taken away (negative), with a reason, for example
+-- hours saved before Tracker (also in migration 008). Like vacation adjustments, never edited
+-- or deleted: a mistake is undone with an opposite adjustment.
+CREATE TABLE IF NOT EXISTS banked_time_adjustments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  minutes INT NOT NULL,
+  effective_date DATE NOT NULL,
+  reason VARCHAR(200) NOT NULL,
+  created_by INT NULL,
+  created_at DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX idx_banked_adjustment_user (user_id, effective_date, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- No accounts here on purpose. The admin account is created by
 -- `php api/seed_admin.php`, which reads ADMIN_NAME / ADMIN_EMAIL /

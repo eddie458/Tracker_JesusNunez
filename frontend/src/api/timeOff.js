@@ -8,6 +8,12 @@ export const getTimeOffCalendar = ({ from, to, userId }) =>
 // Who's away: everyone's time off between two dates, without reasons.
 export const getTimeOffTeam = ({ from, to }) => api.get(`/api/time-off/team?${new URLSearchParams({ from, to })}`);
 export const listTimeOffKinds = ({ all = false } = {}) => api.get(`/api/time-off/kinds${all ? '?all=1' : ''}`);
+// The yearly statement of service and vacation days (article 81): your own, or anyone's for an
+// administrator, for a year of service or the latest.
+export const getStatement = ({ userId, year } = {}) => {
+  const params = new URLSearchParams({ ...(userId ? { user_id: String(userId) } : {}), ...(year ? { year: String(year) } : {}) });
+  return api.get(`/api/time-off/statement${params.size ? `?${params}` : ''}`);
+};
 
 // Your own requests: what one would use before it's sent, sending it, and cancelling it.
 export const previewTimeOffRequest = (fields) => api.get(`/api/time-off/requests/preview?${new URLSearchParams(fields)}`);
@@ -24,6 +30,10 @@ export const cancelOvertime = (id) => api.post(`/api/time-off/overtime/${id}/can
 export const listTimeOffPeople = () => api.get('/api/time-off/people');
 export const saveEmployment = (userId, body) => api.put(`/api/time-off/people/${userId}`, body);
 export const adjustVacation = (userId, body) => api.post(`/api/time-off/people/${userId}/adjustments`, body);
+// Banked time added (positive minutes) or taken away, or the banked time to leave.
+export const adjustBankedTime = (userId, body) => api.post(`/api/time-off/people/${userId}/bank-adjustments`, body);
+// What payroll needs for a pay period: { from, to, vacation_premium, people, lines, waiting }.
+export const getPayroll = ({ from, to }) => api.get(`/api/time-off/payroll?${new URLSearchParams({ from, to })}`);
 export const saveTimeOffPolicy = (body) => api.put('/api/time-off/policy', body);
 // What waits for approval: { requests, overtime }.
 export const listWaitingRequests = () => api.get('/api/time-off/requests');

@@ -17,6 +17,8 @@ const PERMISSIONS = {
   'tasks:read': 'Read tasks',
   'tasks:update': 'Edit tasks',
   'projects:read': 'List projects',
+  'time-off:read': 'Read time off',
+  'overtime:create': 'Log overtime',
 };
 const STATUSES = {
   active: { tone: 'ok', icon: 'checkCircle', label: 'Active' },

@@ -79,9 +79,11 @@ function leaderNote({ rows }) {
 
 // A dashboard: your own (no userId), or a person's, opened from Administration or People.
 // canEdit lets the entry panel edit and delete; without it entries open read-only. The band holds
-// the title, actions, filters and figures, with `back` above them when the page has a way back.
-// Below it, today and the week span the width, then the projects and charts, then the entries.
-export default function DashboardView({ userId = null, canEdit = false, title, subtitle, back }) {
+// the title, actions, filters and figures, with `back` above them when the page has a way back
+// and `tabs` under the title when it's one of a person's tabs; `bodyProps` then makes the body
+// the tab's panel. Below the band, today and the week span the width, then the projects and
+// charts, then the entries.
+export default function DashboardView({ userId = null, canEdit = false, title, subtitle, back, tabs, bodyProps }) {
   const id = useId();
   const own = userId == null;
   const now = useNow();
@@ -221,11 +223,12 @@ export default function DashboardView({ userId = null, canEdit = false, title, s
             )}
           </div>
         </header>
+        {tabs}
         <div className="max-sm:hidden">{filterBar('band')}</div>
         {metrics}
       </PageBand>
 
-      <PageBody>
+      <PageBody {...bodyProps}>
         {error && <Alert>{error}</Alert>}
         {content}
       </PageBody>

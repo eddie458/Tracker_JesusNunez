@@ -229,6 +229,29 @@ function v_day_minutes($value): int {
     return $value;
 }
 
+// Banked time in minutes, to add or take away (from -999 hours to 999) or to leave (from none to
+// 999 hours).
+function v_bank_minutes($value, string $field, bool $signed): int {
+    $least = $signed ? -59940 : 0;
+    if (!is_int($value) || $value < $least || $value > 59940) {
+        throw new ApiException("$field must be a whole number of minutes from $least to 59940", 422);
+    }
+    return $value;
+}
+
+function v_vacation_premium($value): string {
+    if (!in_array($value, TimeOffRules::PREMIUM, true)) throw new ApiException('vacation_premium must be when_taken or on_anniversary', 422);
+    return $value;
+}
+
+// The employer's name for the yearly statements: up to 120 characters, or empty to remove it.
+function v_employer($value): string {
+    if (!is_string($value)) throw new ApiException('employer must be a string', 422);
+    $name = trim($value);
+    if (mb_strlen($name) > 120) throw new ApiException('employer is too long (max 120)', 422);
+    return $name;
+}
+
 function v_overtime_saving($value): string {
     if (!in_array($value, TimeOffRules::SAVING, true)) throw new ApiException('overtime_saving must be pay_rate, hour_for_hour or off', 422);
     return $value;

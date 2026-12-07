@@ -59,6 +59,7 @@ $router->get('/api/time-off/calendar', [TimeOffController::class,'calendar']);
 $router->get('/api/time-off/people', [TimeOffController::class,'people']);
 $router->put('/api/time-off/people/{id}', [TimeOffController::class,'saveEmployment']);
 $router->post('/api/time-off/people/{id}/adjustments', [TimeOffController::class,'adjust']);
+$router->post('/api/time-off/people/{id}/bank-adjustments', [TimeOffController::class,'adjustBank']);
 $router->put('/api/time-off/policy', [TimeOffController::class,'savePolicy']);
 $router->get('/api/time-off/team', [TimeOffController::class,'team']);
 $router->get('/api/time-off/requests/preview', [TimeOffController::class,'preview']);
@@ -80,6 +81,8 @@ $router->post('/api/time-off/overtime/{id}/approve', [TimeOffController::class,'
 $router->post('/api/time-off/overtime/{id}/decline', [TimeOffController::class,'declineOvertime']);
 $router->post('/api/time-off/overtime-limits', [TimeOffController::class,'addLimits']);
 $router->put('/api/time-off/overtime-limits/{id}', [TimeOffController::class,'saveLimits']);
+$router->get('/api/time-off/statement', [TimeOffController::class,'statement']);
+$router->get('/api/time-off/payroll', [TimeOffController::class,'payroll']);
 try {
     if (!($request->method === 'POST' && $request->path === '/api/auth/login')) Auth::verifyCsrf($request);
     $router->dispatch($request);

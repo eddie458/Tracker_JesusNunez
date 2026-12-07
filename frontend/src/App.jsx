@@ -6,6 +6,7 @@ import DashboardPage from './pages/DashboardPage.jsx';
 import TasksPage from './pages/TasksPage.jsx';
 import NotesPage from './pages/NotesPage.jsx';
 import TimeOffPage from './pages/TimeOffPage.jsx';
+import StatementPage from './pages/StatementPage.jsx';
 import AccountPage from './pages/AccountPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import UserDetailPage from './pages/UserDetailPage.jsx';
@@ -36,6 +37,11 @@ export default function App() {
       <Route
         path="/time-off"
         element={<Protected roles={['admin', 'employee']}><TimeOffPage /></Protected>}
+      />
+      {/* The yearly statement opens on its own, to print, without the app's navigation. */}
+      <Route
+        path="/time-off/statement"
+        element={<ProtectedRoute requiredRoles={['admin', 'employee']}><StatementPage /></ProtectedRoute>}
       />
       <Route
         path="/account"

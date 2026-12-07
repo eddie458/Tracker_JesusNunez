@@ -7,14 +7,17 @@ import {
 } from '../../utils/timeOff.js';
 
 // Your requests, newest first: what and when, how much each uses and where it stands. One that
-// holds time can be cancelled until it starts.
-export default function RequestsList({ requests, today, onCancel, className = '' }) {
+// holds time can be cancelled until it starts, or later by an administrator, who passes
+// `cancellable` from someone's page. `own` false words it about the person.
+export default function RequestsList({ requests, today, onCancel, cancellable = canCancel, own = true, className = '' }) {
   const id = useId();
   return (
     <section aria-labelledby={`${id}-title`} className={className}>
       <SectionHead id={`${id}-title`} title="Requests" note={requests.length ? 'From the last year' : undefined} />
       {!requests.length ? (
-        <p className="text-sm text-ink-3">No requests yet. Ask for vacation, banked time or a permission with Request time off.</p>
+        <p className="text-sm text-ink-3">
+          {own ? 'No requests yet. Ask for vacation, banked time or a permission with Request time off.' : 'No requests in the last year.'}
+        </p>
       ) : (
         <ul>
           {requests.map(request => {
@@ -31,7 +34,7 @@ export default function RequestsList({ requests, today, onCancel, className = ''
                     {requestWhen(request)} · {requestAmount(request)}{terms && `, ${terms}`}
                     {request.note && <span className="mt-0.5 block break-words text-ink-3">“{request.note}”</span>}
                   </p>
-                  {onCancel && canCancel(request, today) && (
+                  {onCancel && cancellable(request, today) && (
                     <button type="button" className="btn-text -my-1.5 -mr-2.5 shrink-0" aria-label={`Cancel ${requestKindText(request).toLowerCase()}, ${requestWhen(request)}`}
                       onClick={() => onCancel(request)}>
                       <Icon name="close" className="h-4 w-4" />Cancel

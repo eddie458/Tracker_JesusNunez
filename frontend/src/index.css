@@ -740,6 +740,126 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
   .month-label:is(.month-label-overtime, .month-label-worked) { width: fit-content; max-width: 100%; padding-inline: 8px; }
   .month-swatch:is(.month-label-overtime, .month-label-worked) { width: 26px; }
 
+  /*
+   * Time off's year: twelve small months, each a grid of days from Monday on the month's
+   * backgrounds, with today ringed in the accent. A dot under a number marks overtime or work on
+   * an official rest day, the day vacation days arrive, in the accent, or a use-by date, in the
+   * warning colour, ringed in the canvas so it shows on any background. The ink is set on the
+   * grid, not the day, so time off's own text colours win on its backgrounds.
+   */
+  .year-months {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 16px;
+  }
+
+  @media (min-width: 640px) {
+    .year-months { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 26px; }
+  }
+
+  .year-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    color: var(--ink);
+  }
+
+  .year-weekday {
+    padding-bottom: 2px;
+    text-align: center;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+
+  .year-day {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    padding-bottom: 2px;
+    border-radius: 4px;
+    font-family: var(--font-figures);
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .year-today::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border: 2px solid var(--signal);
+    border-radius: 6px;
+    pointer-events: none;
+  }
+
+  .year-dot {
+    display: inline-block;
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    box-shadow: 0 0 0 1.5px var(--canvas);
+  }
+
+  .year-day .year-dot {
+    position: absolute;
+    bottom: 1px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .year-dot-work { background: var(--ink-2); }
+  .year-dot-days { background: var(--signal); }
+  .year-dot-due { background: var(--warn); }
+
+  /*
+   * The yearly statement: in Spanish and English, side by side from tablet widths and on paper,
+   * each a column whose rows line up with the other's through a subgrid, with a rule between them.
+   * On phones the Spanish comes first, then the English.
+   */
+  .statement-versions {
+    display: grid;
+    gap: 28px;
+  }
+
+  .statement-version,
+  .statement-version dl {
+    display: grid;
+    gap: 12px;
+  }
+
+  .statement-version + .statement-version {
+    padding-top: 24px;
+    border-top: 1px solid var(--rule);
+  }
+
+  @media (min-width: 640px), print {
+    .statement-versions {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 0;
+    }
+
+    .statement-version {
+      grid-row: span var(--rows);
+      grid-template-rows: subgrid;
+      padding-right: 24px;
+    }
+
+    .statement-version + .statement-version {
+      padding: 0 0 0 24px;
+      border-top: 0;
+      border-left: 1px solid var(--rule);
+    }
+
+    .statement-version dl {
+      grid-row: span var(--fields);
+      grid-template-rows: subgrid;
+    }
+  }
+
   /* The team view: a row for each person and a narrow column for each day of the month. */
   .team-table {
     width: 100%;
@@ -832,4 +952,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
   input[type='color'] {
     min-height: 2.75rem;
   }
+}
+
+/* On paper, pages print on white with their own margins; the yearly statement is the page to print. */
+@media print {
+  @page { margin: 16mm; }
+
+  body { background: #fff; }
 }

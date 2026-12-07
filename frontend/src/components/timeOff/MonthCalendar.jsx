@@ -1,9 +1,10 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import Icon from '../Icon.jsx';
 import Alert from '../ui/Alert.jsx';
 import Choice, { SEGMENT, Segments } from '../ui/Choice.jsx';
 import useMediaQuery from '../ui/useMediaQuery.js';
 import TeamMonth from './TeamMonth.jsx';
+import YearCalendar from './YearCalendar.jsx';
 import {
   DAY_OFF_KINDS, WEEKDAYS, calendarIndex, dateText, eventText, isoWeekday, monthText, monthWeeks, overtimeClass, overtimeLabel, requestClass,
   requestLabel, restDayText, shiftMonth, workedLabel,
@@ -11,6 +12,7 @@ import {
 
 const LABEL = { start: 'month-label-start', anniversary: 'month-label-days', due: 'month-label-due' };
 const VIEWS = [{ id: 'me', label: 'Me' }, { id: 'team', label: 'Team' }];
+const SPANS = [{ id: 'month', label: 'Month' }, { id: 'year', label: 'Year' }];
 
 // A day's labels: the official rest day or the company's day off first, then the person's own
 // dates, then their time off where each week's run of it starts, then their overtime and any work
@@ -158,43 +160,66 @@ function Legend({ hasWorkDays, hasDaysOff, requests, overtime, worked }) {
   );
 }
 
-// The month: official rest days, the company's days off, and the person's own dates, time off,
+// A pair of segments: Me or Team, Month or Year.
+function Switch({ name, legend, options, value, onChange }) {
+  return (
+    <fieldset>
+      <legend className="sr-only">{legend}</legend>
+      <Segments>
+        {options.map(option => (
+          <Choice key={option.id} name={name} checked={value === option.id} onSelect={() => onChange(option.id)} className={`${SEGMENT} h-8 px-3 max-sm:h-9`}>{option.label}</Choice>
+        ))}
+      </Segments>
+    </fieldset>
+  );
+}
+
+// The calendar: official rest days, the company's days off, and the person's own dates, time off,
 // overtime and work on official rest days, with a way to move between months. From tablet widths
-// it's a grid of the whole month; on phones, a list of its days with something on them. The Team
-// view shows who's away instead.
+// the month is a grid of its days; on phones, a list of its days with something on them. With
+// `onSpan` it can show the whole year instead, as twelve small months, each opening its month.
+// The Team view shows who's away in the month instead.
 export default function MonthCalendar({
   month, today, workDays, restDays, events, daysOff = [], requests = [], overtime = [], worked = [], error, onRetry, onMonth, view = 'me', onView, team,
-  className = '',
+  span = 'month', onSpan, className = '',
 }) {
   const id = useId();
+  const heading = useRef(null);
   const grid = useMediaQuery('(min-width: 640px)');
   const index = calendarIndex(restDays, events, daysOff, requests, overtime, worked);
   const inMonth = (date) => date.slice(0, 7) === month;
   const current = today.slice(0, 7);
+  const yearly = span === 'year' && view !== 'team';
+  const year = month.slice(0, 4);
+  const unit = yearly ? 'year' : 'month';
+  // A month's name in the year opens the month, and the heading, which now names it, takes focus.
+  const open = (chosen) => {
+    onMonth(chosen);
+    onSpan('month');
+    heading.current?.focus();
+  };
   return (
     <section aria-labelledby={`${id}-month`} className={className}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h2 id={`${id}-month`} aria-live="polite" className="font-heading text-[21px] font-semibold leading-tight text-ink">
-            {monthText(month)}{view === 'team' && <span className="sr-only">, who’s away</span>}
+          <h2 id={`${id}-month`} ref={heading} tabIndex={-1} aria-live="polite" className="font-heading text-[21px] font-semibold leading-tight text-ink focus:outline-none">
+            {yearly ? year : monthText(month)}{view === 'team' && <span className="sr-only">, who’s away</span>}
           </h2>
-          {onView && (
-            <fieldset>
-              <legend className="sr-only">Show</legend>
-              <Segments>
-                {VIEWS.map(option => (
-                  <Choice key={option.id} name={`${id}-view`} checked={view === option.id} onSelect={() => onView(option.id)} className={`${SEGMENT} h-8 px-3 max-sm:h-9`}>{option.label}</Choice>
-                ))}
-              </Segments>
-            </fieldset>
+          {(onView || onSpan) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {onView && <Switch name={`${id}-view`} legend="Show" options={VIEWS} value={view} onChange={onView} />}
+              {onSpan && view !== 'team' && <Switch name={`${id}-span`} legend="Period" options={SPANS} value={span} onChange={onSpan} />}
+            </div>
           )}
         </div>
         <div className="flex items-center gap-1">
-          <button type="button" className="btn-quiet px-2.5" aria-label="Previous month" onClick={() => onMonth(shiftMonth(month, -1))}>
+          <button type="button" className="btn-quiet px-2.5" aria-label={`Previous ${unit}`} onClick={() => onMonth(shiftMonth(month, yearly ? -12 : -1))}>
             <Icon name="chevronLeft" className="h-[18px] w-[18px]" />
           </button>
-          <button type="button" className="btn-outline min-h-9 px-3 py-1.5" disabled={month === current} onClick={() => onMonth(current)}>This month</button>
-          <button type="button" className="btn-quiet px-2.5" aria-label="Next month" onClick={() => onMonth(shiftMonth(month, 1))}>
+          <button type="button" className="btn-outline min-h-9 px-3 py-1.5" disabled={yearly ? year === current.slice(0, 4) : month === current} onClick={() => onMonth(current)}>
+            This {unit}
+          </button>
+          <button type="button" className="btn-quiet px-2.5" aria-label={`Next ${unit}`} onClick={() => onMonth(shiftMonth(month, yearly ? 12 : 1))}>
             <Icon name="chevronRight" className="h-[18px] w-[18px]" />
           </button>
         </div>
@@ -204,10 +229,13 @@ export default function MonthCalendar({
           {error && (
             <Alert className="mb-3" action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={onRetry}>Try again</button>}>{error}</Alert>
           )}
-          {grid
+          {yearly ? (
+            <YearCalendar year={year} today={today} workDays={workDays} index={index} requests={requests} overtime={overtime} worked={worked}
+              daysOff={daysOff} onOpen={open} />
+          ) : grid
             ? <MonthTable month={month} today={today} workDays={workDays} index={index} labelledBy={`${id}-month`} />
             : <MonthList month={month} today={today} index={index} />}
-          {grid && (
+          {!yearly && grid && (
             <Legend hasWorkDays={!!workDays} hasDaysOff={daysOff.length > 0} requests={requests}
               overtime={overtime.some(item => inMonth(item.date))} worked={worked.some(day => inMonth(day.date))} />
           )}

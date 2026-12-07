@@ -16,6 +16,12 @@ final class TimeOffRules {
     // arrangement.
     public const SAVING = ['pay_rate', 'hour_for_hour', 'off'];
     public const DEFAULT_SAVING = 'pay_rate';
+    // When the vacation premium of article 80, at least 25% of the wages for the vacation days,
+    // is paid: as the days are taken, which follows the article's words, or for the whole year's
+    // days on the date they arrive. The premium's amount is a payroll matter; Tracker counts the
+    // days it applies to.
+    public const PREMIUM = ['when_taken', 'on_anniversary'];
+    public const DEFAULT_PREMIUM = 'when_taken';
     // Ordinary and overtime hours together can't pass 12 in a day (article 68).
     public const MAX_DAY_MINUTES = 720;
     // The limits the reform of 1 May 2026 set for that year, for when none are kept.

@@ -27,6 +27,8 @@ const CHECKS = [
   { name: 'person dashboard', path: '/users/2', role: 'admin' },
   { name: 'read-only person dashboard', path: '/users/2', role: 'viewer' },
   { name: 'read-only entry', path: '/users/2', role: 'viewer', act: page => page.getByRole('button', { name: FIRST_ENTRY }).first().click(), dialog: 'Entry' },
+  { name: 'person time off', path: '/users/2?tab=time-off', role: 'admin' },
+  { name: 'read-only person time off', path: '/users/2?tab=time-off', role: 'viewer' },
   { name: 'sign in', path: '/login' },
   { name: 'notes', path: '/notes', role: 'admin' },
   { name: 'note reader', path: '/notes?note=6', role: 'admin' },
@@ -46,10 +48,35 @@ const CHECKS = [
   { name: 'viewer access panel', path: '/admin?tab=access', role: 'admin', act: page => page.getByRole('button', { name: 'Change access for Sam Chen' }).click(), dialog: 'Viewer access' },
   { name: 'time off in administration', path: '/admin?tab=time-off', role: 'admin' },
   { name: 'time off details panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Edit details for Marta Okafor' }).click(), dialog: 'Edit time off details' },
-  { name: 'adjust vacation panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Adjust vacation days for Alex Rivera' }).click(), dialog: 'Adjust vacation days' },
+  { name: 'adjust vacation panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Adjust vacation days or banked time for Alex Rivera' }).click(), dialog: 'Adjust time off' },
+  {
+    name: 'adjust banked time panel', path: '/admin?tab=time-off', role: 'admin', dialog: 'Adjust time off',
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Adjust vacation days or banked time for Marta Okafor' }).click();
+      await page.getByRole('dialog', { name: 'Adjust time off' }).getByText('Banked time', { exact: true }).click();
+    },
+  },
+  { name: 'vacation premium panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Change when the vacation premium is paid' }).click(), dialog: 'Vacation premium' },
+  { name: 'employer panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Change the employer’s name on the yearly statements' }).click(), dialog: 'Employer’s name' },
+  {
+    name: 'payroll items', path: '/admin?tab=time-off', role: 'admin',
+    act: async (page) => {
+      const payroll = page.getByRole('region', { name: 'Payroll' });
+      await payroll.getByRole('button', { name: 'Previous fortnight' }).click();
+      await payroll.getByText('Each item (6)').click();
+    },
+  },
   { name: 'vacation rule panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Change when vacation days start' }).click(), dialog: 'When vacation days start' },
   { name: 'time off', path: '/time-off', role: 'admin' },
   { name: 'employee time off', path: '/time-off', role: 'employee' },
+  {
+    name: 'time off year', path: '/time-off', role: 'employee',
+    act: async (page) => {
+      await page.getByText('Year', { exact: true }).click();
+      await expect(page.getByRole('heading', { name: '2026', exact: true, level: 2 })).toBeVisible();
+    },
+  },
+  { name: 'yearly statement', path: '/time-off/statement', role: 'employee' },
   {
     name: 'request time off panel', path: '/time-off', role: 'employee', dialog: 'Request time off',
     act: async (page) => {
@@ -112,7 +139,7 @@ for (const { name, path, role, act, dialog } of CHECKS) {
 // Text contrast in the rendered app with each palette, in day and night through the night projects:
 // all 16 combinations. Each page shows a different set of roles: the rail, the timetable and charts,
 // statuses and chips, the source pills, and the time off calendar's labels.
-const SWEEP = ['/', '/admin', '/account?tab=integrations', '/notes', '/time-off'];
+const SWEEP = ['/', '/admin', '/account?tab=integrations', '/notes', '/time-off', '/time-off/statement'];
 
 test.describe('palette contrast', { tag: '@desktop-only' }, () => {
   for (const theme of THEMES) {

@@ -1,10 +1,11 @@
 import { useEffect, useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  adjustVacation, getTimeOffSummary, listDaysOff, listTimeOffKinds, listTimeOffPeople, saveEmployment, saveTimeOffPolicy,
+  adjustBankedTime, adjustVacation, getTimeOffSummary, listDaysOff, listTimeOffKinds, listTimeOffPeople, saveEmployment, saveTimeOffPolicy,
 } from '../../api/timeOff.js';
 import { addDays, fmtDuration } from '../../utils/format.js';
 import {
-  RULES, WEEKDAYS, dateText, dayCount, dueState, durationText, savingText, serviceText, signedDays, workDaysText,
+  RULES, WEEKDAYS, dateText, dayCount, dueState, durationText, savingText, serviceText, signedDays, signedDuration, workDaysText,
 } from '../../utils/timeOff.js';
 import Icon from '../Icon.jsx';
 import Alert from '../ui/Alert.jsx';
@@ -13,6 +14,7 @@ import Dialog, { DialogBody, DialogFooter } from '../ui/Dialog.jsx';
 import { PersonName } from '../ui/Person.jsx';
 import { DaysOffSection } from './DaysOff.jsx';
 import { LimitsSection, RestDayWorkSection, weekLimitText } from './Overtime.jsx';
+import { PREMIUM, PayrollSection } from './Payroll.jsx';
 import { KindsSection } from './PermissionKinds.jsx';
 import WaitingRequests from './WaitingRequests.jsx';
 
@@ -65,12 +67,14 @@ async function loadTimeOff() {
 }
 
 // Requests and overtime waiting for approval, everyone's start date, working days, rule, balance
-// and banked time, work on official rest days, the company's days off, the kinds of permission,
-// the policy and the law's overtime limits. Changing a balance means adding an adjustment with a
-// reason, so it can always be explained. `waiting` comes from the page, which shows how many
+// and banked time, the payroll export, work on official rest days, the company's days off, the
+// kinds of permission, the policy and the law's overtime limits. Changing a balance means adding
+// an adjustment with a reason, so it can always be explained. Each person's name opens their time
+// off, and Statement their yearly statement. `waiting` comes from the page, which shows how many
 // items there are on the tab.
 export default function TimeOffTab({
-  revision, waiting, deciding, onDecide, onDecideOvertime, onEdit, onAdjust, onPolicy, onSaving, onLimits, onAddDayOff, onRemoveDayOff, onEditKind,
+  revision, waiting, deciding, onDecide, onDecideOvertime, onEdit, onAdjust, onPolicy, onSaving, onPremium, onEmployer, onLimits, onAddDayOff,
+  onRemoveDayOff, onEditKind,
 }) {
   const id = useId();
   const [data, setData] = useState(null);
@@ -95,6 +99,7 @@ export default function TimeOffTab({
   const context = { companyRule, today };
   const limits = data.overtime_limits ?? [];
   const saving = data.overtime_saving ?? 'pay_rate';
+  const premium = data.vacation_premium ?? 'when_taken';
 
   return (
     <div className="space-y-8">
@@ -126,7 +131,9 @@ export default function TimeOffTab({
               return (
                 <tr key={person.id}>
                   <td>
-                    <PersonName name={person.name} />
+                    <PersonName name={person.name}>
+                      <Link to={`/users/${person.id}?tab=time-off`} state={{ back: 'time-off' }} className="hover:underline">{person.name}</Link>
+                    </PersonName>
                     <span className="mt-1.5 flex flex-col gap-0.5 pl-[42px] text-[13px] text-ink-2 sm:hidden">
                       {employment ? (
                         <>
@@ -165,9 +172,12 @@ export default function TimeOffTab({
                         <button type="button" className={`btn-text ${ROW_ACTION}`} aria-label={`Edit details for ${person.name}`} onClick={() => onEdit(person, context)}>
                           <Icon name="edit" className="h-4 w-4" /><span className="max-sm:sr-only">Edit</span>
                         </button>
-                        <button type="button" className={`btn-text ${ROW_ACTION}`} aria-label={`Adjust vacation days for ${person.name}`} onClick={() => onAdjust(person, context)}>
+                        <button type="button" className={`btn-text ${ROW_ACTION}`} aria-label={`Adjust vacation days or banked time for ${person.name}`} onClick={() => onAdjust(person, context)}>
                           <Icon name="settings" className="h-4 w-4" /><span className="max-sm:sr-only">Adjust</span>
                         </button>
+                        <Link to={`/time-off/statement?user=${person.id}`} className={`btn-text ${ROW_ACTION}`} aria-label={`Yearly statement for ${person.name}`}>
+                          <Icon name="document" className="h-4 w-4" /><span className="max-sm:sr-only">Statement</span>
+                        </Link>
                       </>
                     ) : (
                       <button type="button" className="btn-text" aria-label={`Add a start date for ${person.name}`} onClick={() => onEdit(person, context)}>
@@ -183,6 +193,7 @@ export default function TimeOffTab({
         {!people.length && <p className="py-8 text-center text-sm font-medium text-ink-2">No administrators or employees yet.</p>}
       </section>
 
+      <PayrollSection today={today} />
       <RestDayWorkSection days={data.rest_day_work ?? []} />
       <DaysOffSection daysOff={data.daysOff} years={data.years} onAdd={onAddDayOff} onRemove={onRemoveDayOff} />
       <KindsSection kinds={data.kinds} onAdd={() => onEditKind(null)} onEdit={onEditKind} />
@@ -214,6 +225,16 @@ export default function TimeOffTab({
           <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[200px_minmax(0,1fr)_auto]">
             <dt className="font-semibold text-ink">Weekly limit</dt>
             <dd className="text-ink-2">{weekLimitText(limits, today)}</dd>
+          </div>
+          <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[200px_minmax(0,1fr)_auto] sm:items-center">
+            <dt className="font-semibold text-ink">Vacation premium</dt>
+            <dd className="text-ink-2">Paid {PREMIUM[premium].name.toLowerCase()}, at least 25% of the wages for the days (article 80)</dd>
+            <dd><button type="button" className="btn-text -ml-2.5 sm:ml-0" aria-label="Change when the vacation premium is paid" onClick={() => onPremium(premium)}><Icon name="edit" className="h-4 w-4" />Change</button></dd>
+          </div>
+          <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[200px_minmax(0,1fr)_auto] sm:items-center">
+            <dt className="font-semibold text-ink">Employer’s name</dt>
+            <dd className={data.employer ? 'break-words text-ink-2' : 'text-ink-3'}>{data.employer ?? 'Not added. The yearly statements leave it blank'}</dd>
+            <dd><button type="button" className="btn-text -ml-2.5 sm:ml-0" aria-label="Change the employer’s name on the yearly statements" onClick={() => onEmployer(data.employer)}><Icon name="edit" className="h-4 w-4" />Change</button></dd>
           </div>
         </dl>
       </section>
@@ -357,35 +378,52 @@ const CHANGES = [
   { id: 'add', label: 'Add' },
   { id: 'set', label: 'Set what’s left' },
 ];
+const BALANCES = [
+  { id: 'vacation', label: 'Vacation days' },
+  { id: 'bank', label: 'Banked time' },
+];
 
-// Days added to or taken away from someone's balance, or the balance set, with a date and a
-// reason they see. Adjustments stay: a mistake is undone with an opposite one.
+// Vacation days or banked time added to or taken away from someone's balance, or the balance set,
+// with a date and a reason they see. Adjustments stay: a mistake is undone with an opposite one.
+// Banked time is in hours, by quarters of an hour.
 export function AdjustPanel({ person, today, onSaved, onClose }) {
   const id = useId();
   const first = person.name.split(' ')[0];
-  const [history, setHistory] = useState(null);
+  const [balance, setBalance] = useState('vacation');
+  const [summary, setSummary] = useState(null);
   const [change, setChange] = useState('remove');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [left, setLeft] = useState(person.vacation.left);
+  const bank = balance === 'bank';
 
   useEffect(() => {
     let live = true;
-    getTimeOffSummary(person.id).then(summary => {
-      if (!live) return;
-      setHistory(summary.adjustments);
-      setLeft(summary.vacation.left);
-    }).catch(() => { if (live) setHistory([]); });
+    getTimeOffSummary(person.id).then(result => { if (live) setSummary(result); })
+      .catch(() => { if (live) setSummary({ adjustments: [], bank_adjustments: [] }); });
     return () => { live = false; };
   }, [person.id]);
 
+  const left = bank ? summary?.bank?.left ?? person.bank?.left ?? 0 : summary?.vacation?.left ?? person.vacation.left;
   const number = Number(amount);
-  const whole = amount.trim() !== '' && Number.isInteger(number);
-  const days = change === 'remove' ? -number : change === 'add' ? number : number - left;
-  const valid = whole && (change === 'set' ? number >= -999 && number <= 999 && days !== 0 : number >= 1 && number <= 999);
+  const given = amount.trim() !== '' && Number.isFinite(number);
+  // Whole days, or hours by quarters, as minutes.
+  const whole = given && (bank ? Number.isInteger(number * 4) : Number.isInteger(number));
+  const units = bank ? Math.round(number * 60) : number;
+  const step = change === 'remove' ? -units : change === 'add' ? units : units - left;
+  const least = change === 'set' ? (bank ? 0 : -999) : bank ? 0.25 : 1;
+  const valid = whole && number >= least && number <= 999 && step !== 0;
+  const text = (value) => (bank ? `${durationText(value)} of banked time` : dayCount(value));
+  const history = bank ? summary?.bank_adjustments : summary?.adjustments;
+
+  const choose = (next) => {
+    setBalance(next);
+    setChange('remove');
+    setAmount('');
+    setError('');
+  };
 
   async function submit(event) {
     event.preventDefault();
@@ -393,24 +431,35 @@ export function AdjustPanel({ person, today, onSaved, onClose }) {
     setBusy(true);
     setError('');
     try {
-      const body = change === 'set' ? { left: number } : { days };
-      await adjustVacation(person.id, { ...body, effective_date: date, reason: reason.trim() });
-      await onSaved(person);
+      const fields = { effective_date: date, reason: reason.trim() };
+      if (bank) await adjustBankedTime(person.id, { ...(change === 'set' ? { left: units } : { minutes: step }), ...fields });
+      else await adjustVacation(person.id, { ...(change === 'set' ? { left: units } : { days: step }), ...fields });
+      await onSaved(person, balance);
     } catch (err) {
       setError(err.message);
       setBusy(false);
     }
   }
 
-  let preview = `${first} has ${dayCount(left)} left.`;
-  if (valid) preview = `${change === 'set' ? `Records ${signedDays(days)} ${Math.abs(days) === 1 ? 'day' : 'days'}, so ${first}` : `${first}`} will have ${dayCount(left + days)} left.`;
-  else if (whole && change === 'set' && days === 0) preview = `${first} already has ${dayCount(left)} left.`;
+  let preview = `${first} has ${text(left)} left.`;
+  if (valid) {
+    const records = bank ? signedDuration(step) : `${signedDays(step)} ${Math.abs(step) === 1 ? 'day' : 'days'}`;
+    preview = `${change === 'set' ? `Records ${records}, so ${first}` : first} will have ${text(left + step)} left.`;
+  } else if (whole && change === 'set' && step === 0) preview = `${first} already has ${text(left)} left.`;
 
   return (
-    <Dialog size="panel" title="Adjust vacation days" description={person.name} onClose={onClose} busy={busy}>
+    <Dialog size="panel" title="Adjust time off" description={person.name} onClose={onClose} busy={busy}>
       <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
         <DialogBody>
           <fieldset disabled={busy} className="space-y-5">
+            <fieldset>
+              <legend className="field-label">Balance</legend>
+              <Segments>
+                {BALANCES.map(option => (
+                  <Choice key={option.id} name={`${id}-balance`} checked={balance === option.id} onSelect={() => choose(option.id)} className={SEGMENT}>{option.label}</Choice>
+                ))}
+              </Segments>
+            </fieldset>
             <fieldset>
               <legend className="field-label">Change</legend>
               <Segments>
@@ -421,21 +470,23 @@ export function AdjustPanel({ person, today, onSaved, onClose }) {
             </fieldset>
             <div className="grid grid-cols-2 gap-3">
               <label className="min-w-0">
-                <span className="field-label">{change === 'set' ? 'Days left' : 'Days'}</span>
-                <input type="number" inputMode="numeric" required step={1} min={change === 'set' ? -999 : 1} max={999} className="input-field"
-                  value={amount} onChange={event => setAmount(event.target.value)} />
+                <span className="field-label">{bank ? (change === 'set' ? 'Hours left' : 'Hours') : change === 'set' ? 'Days left' : 'Days'}</span>
+                <input type="number" inputMode={bank ? 'decimal' : 'numeric'} required step={bank ? 0.25 : 1} min={least} max={999} className="input-field"
+                  value={amount} onChange={event => setAmount(event.target.value)} aria-describedby={bank ? `${id}-hours-hint` : undefined} />
               </label>
               <label className="min-w-0">
                 <span className="field-label">Date</span>
                 <input type="date" required min="1950-01-01" max={today} className="input-field" value={date} onChange={event => setDate(event.target.value)} />
               </label>
             </div>
+            {bank && <p id={`${id}-hours-hint`} className={`${HINT} !mt-1.5`}>In hours, by quarters: 1.5 is an hour and a half.</p>}
             <div>
               <label className="block">
                 <span className="field-label">Reason</span>
-                <input required maxLength={200} className="input-field" placeholder="Days taken before Tracker" value={reason} onChange={event => setReason(event.target.value)} aria-describedby={`${id}-reason-hint`} />
+                <input required maxLength={200} className="input-field" placeholder={bank ? 'Overtime banked before Tracker' : 'Days taken before Tracker'}
+                  value={reason} onChange={event => setReason(event.target.value)} aria-describedby={`${id}-reason-hint`} />
               </label>
-              <p id={`${id}-reason-hint`} className={HINT}>{first} sees the reason with their balance.</p>
+              <p id={`${id}-reason-hint`} className={HINT}>{first} sees the reason with their {bank ? 'banked time' : 'balance'}.</p>
             </div>
             <p role="status" className="rounded-control bg-surface px-3.5 py-3 text-sm font-medium text-ink">{preview}</p>
           </fieldset>
@@ -443,7 +494,7 @@ export function AdjustPanel({ person, today, onSaved, onClose }) {
           <section aria-labelledby={`${id}-history`} className="mt-6">
             <h3 id={`${id}-history`} className="font-heading text-lg font-semibold leading-tight text-ink">Earlier adjustments</h3>
             <p className="mt-0.5 text-xs text-ink-3">They can’t be changed or removed. To undo one, add the opposite.</p>
-            {history === null && <p role="status" className="py-2.5 text-sm text-ink-3">Loading…</p>}
+            {!history && <p role="status" className="py-2.5 text-sm text-ink-3">Loading…</p>}
             {history?.length === 0 && <p className="py-2.5 text-sm text-ink-3">None yet.</p>}
             {!!history?.length && (
               <ul className="mt-2">
@@ -451,7 +502,7 @@ export function AdjustPanel({ person, today, onSaved, onClose }) {
                   <li key={row.id} className="flex items-baseline gap-3 border-b border-rule py-2 text-sm">
                     <span className="w-[86px] shrink-0 text-ink-3">{dateText(row.effective_date, { month: 'short' })}</span>
                     <span className="min-w-0 flex-1 break-words text-ink-2">{row.reason}</span>
-                    <span className="shrink-0 font-figures font-semibold tabular-nums text-ink">{signedDays(row.days)}</span>
+                    <span className="shrink-0 font-figures font-semibold tabular-nums text-ink">{bank ? signedDuration(row.minutes) : signedDays(row.days)}</span>
                   </li>
                 ))}
               </ul>

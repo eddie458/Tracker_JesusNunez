@@ -96,6 +96,8 @@ $router->get('/api/v1/tasks', [AgentController::class, 'tasks']);
 $router->post('/api/v1/tasks', [AgentController::class, 'createTask']);
 $router->patch('/api/v1/tasks/{task_id}', [AgentController::class, 'updateTask']);
 $router->post('/api/v1/notes', [AgentController::class, 'createNote']);
+$router->get('/api/v1/time-off', [AgentController::class, 'timeOff']);
+$router->post('/api/v1/overtime', [AgentController::class, 'logOvertime']);
 $router->post('/api/mcp', [McpController::class, 'post']);
 $router->get('/api/mcp', [McpController::class, 'unsupported']);
 $router->del('/api/mcp', [McpController::class, 'unsupported']);
@@ -118,6 +120,7 @@ $router->get ('/api/time-off/calendar', [TimeOffController::class, 'calendar']);
 $router->get ('/api/time-off/people',   [TimeOffController::class, 'people']);
 $router->put ('/api/time-off/people/{id}', [TimeOffController::class, 'saveEmployment']);
 $router->post('/api/time-off/people/{id}/adjustments', [TimeOffController::class, 'adjust']);
+$router->post('/api/time-off/people/{id}/bank-adjustments', [TimeOffController::class, 'adjustBank']);
 $router->put ('/api/time-off/policy',   [TimeOffController::class, 'savePolicy']);
 $router->get ('/api/time-off/team',     [TimeOffController::class, 'team']);
 $router->get ('/api/time-off/requests/preview', [TimeOffController::class, 'preview']);
@@ -139,6 +142,8 @@ $router->post('/api/time-off/overtime/{id}/approve', [TimeOffController::class, 
 $router->post('/api/time-off/overtime/{id}/decline', [TimeOffController::class, 'declineOvertime']);
 $router->post('/api/time-off/overtime-limits', [TimeOffController::class, 'addLimits']);
 $router->put ('/api/time-off/overtime-limits/{id}', [TimeOffController::class, 'saveLimits']);
+$router->get ('/api/time-off/statement', [TimeOffController::class, 'statement']);
+$router->get ('/api/time-off/payroll',   [TimeOffController::class, 'payroll']);
 
 // Dispatch with a uniform error envelope.
 try {

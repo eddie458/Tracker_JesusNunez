@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Time Tracker Agent API",
-    "version": "1.1.0",
-    "description": "Read or save work notes, and read, log or edit confirmed time entries, for the account that issued your integration token."
+    "version": "1.2.0",
+    "description": "Read or save work notes, read, log or edit confirmed time entries, and read time off or log overtime, for the account that issued your integration token."
   },
   "servers": [{ "url": "https://tracker.jesusnunez.top" }],
   "security": [{ "integrationToken": [] }],
@@ -172,6 +172,35 @@
           "default": { "$ref": "#/components/responses/Error" }
         }
       }
+    },
+    "/api/v1/time-off": {
+      "get": {
+        "operationId": "get_time_off",
+        "description": "Read the token owner's own time off: vacation days left and the dates to take them by, banked time, requests for time off from today on, overtime from the last 30 days on, and the next official rest day. Requires time-off:read.",
+        "responses": {
+          "200": {
+            "description": "The token owner's time off on today's date in Mexico City.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TimeOff" } } }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/overtime": {
+      "post": {
+        "operationId": "log_overtime",
+        "description": "Log overtime with a date and start and end times confirmed by the user, to be paid or saved as banked time. It waits for an administrator's approval. Check get_time_off first so the same overtime isn't logged twice. Requires overtime:create.",
+        "x-openai-isConsequential": true,
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NewOvertime" } } }
+        },
+        "responses": {
+          "201": { "$ref": "#/components/responses/LoggedOvertime" },
+          "200": { "$ref": "#/components/responses/LoggedOvertime" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
     }
   },
   "components": {
@@ -232,6 +261,120 @@
           "notes": { "type": ["string", "null"], "maxLength": 5000, "description": "Replaces the task's notes. Pass null or an empty string to clear them." }
         }
       },
+      "NewOvertime": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["request_id", "date", "start_time", "end_time", "compensation"],
+        "properties": {
+          "request_id": { "type": "string", "pattern": "^[a-zA-Z0-9._-]{8,100}$", "description": "Generate a new ID (for example a UUID) for each write and reuse it with the same payload on retries." },
+          "date": { "type": "string", "format": "date", "description": "Date of the overtime in YYYY-MM-DD format, from 30 days ago to 30 days ahead." },
+          "start_time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "Start time in the user's local wall time, in 24-hour HH:MM format." },
+          "end_time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "End time in 24-hour HH:MM, after the start time on the same day." },
+          "compensation": { "type": "string", "enum": ["paid", "saved"], "description": "paid to be paid at double or triple pay, or saved to add it to banked time, if the company saves overtime." },
+          "task_id": { "type": "integer", "minimum": 1, "description": "The task the overtime was spent on, from list_tasks or create_task. A project-restricted token can link only tasks in its projects." }
+        }
+      },
+      "Overtime": {
+        "type": "object",
+        "required": ["id", "date", "start_time", "end_time", "minutes", "compensation", "status", "double", "triple", "banked", "task_id", "task_name", "warnings"],
+        "properties": {
+          "id": { "type": "integer" },
+          "date": { "type": "string", "format": "date" },
+          "start_time": { "type": "string", "description": "Start in local wall time, HH:MM." },
+          "end_time": { "type": "string", "description": "End in local wall time, HH:MM." },
+          "minutes": { "type": "integer" },
+          "compensation": { "type": "string", "enum": ["paid", "saved"] },
+          "status": { "type": "string", "enum": ["pending", "approved", "declined", "cancelled"], "description": "pending until an administrator approves or declines it." },
+          "double": { "type": ["integer", "null"], "description": "Minutes at double pay, splitting the week's overtime that waits or is approved at the law's limits. Null once declined or cancelled." },
+          "triple": { "type": ["integer", "null"], "description": "Minutes at triple pay, past the week's double-pay hours. Null once declined or cancelled." },
+          "banked": { "type": ["integer", "null"], "description": "Minutes it adds to banked time once approved, when saved. Null when paid, declined or cancelled." },
+          "task_id": { "type": ["integer", "null"] },
+          "task_name": { "type": ["string", "null"] },
+          "warnings": { "type": "array", "items": { "type": "string" }, "description": "Where its week goes past the law's overtime limits." }
+        }
+      },
+      "TimeOff": {
+        "type": "object",
+        "required": ["today", "start_date", "vacation", "banked", "requests", "overtime", "next_rest_day"],
+        "properties": {
+          "today": { "type": "string", "format": "date", "description": "Today's date in Mexico City, which the figures are worked out on." },
+          "start_date": { "type": ["string", "null"], "format": "date", "description": "The date the user started work, or null until an administrator adds it." },
+          "vacation": {
+            "type": ["object", "null"],
+            "description": "Vacation days under the Federal Labour Law, or null until an administrator adds the start date.",
+            "required": ["left", "due", "next"],
+            "properties": {
+              "left": { "type": "integer", "description": "Days left, counting requests that wait for approval. Can be below zero." },
+              "due": {
+                "type": "array",
+                "description": "Each year of service with days left, oldest first, and the date to take them by.",
+                "items": {
+                  "type": "object",
+                  "required": ["year", "days", "use_by"],
+                  "properties": { "year": { "type": "integer" }, "days": { "type": "integer" }, "use_by": { "type": "string", "format": "date" } }
+                }
+              },
+              "next": {
+                "type": "object",
+                "description": "The next year of service: the date its days arrive, how many, and the date to take them by.",
+                "required": ["year", "date", "days", "use_by"],
+                "properties": {
+                  "year": { "type": "integer" },
+                  "date": { "type": "string", "format": "date" },
+                  "days": { "type": "integer" },
+                  "use_by": { "type": "string", "format": "date" }
+                }
+              }
+            }
+          },
+          "banked": {
+            "type": "object",
+            "description": "Banked time from overtime saved as time off, in minutes.",
+            "required": ["left", "waiting", "requested"],
+            "properties": {
+              "left": { "type": "integer", "description": "Minutes left, counting requests for banked time that wait for approval." },
+              "waiting": { "type": "integer", "description": "Minutes that saved overtime waiting for approval would add." },
+              "requested": { "type": "integer", "description": "Minutes that requests for banked time waiting for approval ask for." }
+            }
+          },
+          "requests": {
+            "type": "array",
+            "description": "Requests for time off that wait for approval or are approved and end today or later, soonest first.",
+            "items": {
+              "type": "object",
+              "required": ["id", "type", "kind", "start_date", "end_date", "start_time", "end_time", "days", "minutes", "bank_minutes", "status"],
+              "properties": {
+                "id": { "type": "integer" },
+                "type": { "type": "string", "enum": ["vacation", "permission", "banked"] },
+                "kind": { "type": ["string", "null"], "description": "The kind of permission, for a permission." },
+                "start_date": { "type": "string", "format": "date" },
+                "end_date": { "type": "string", "format": "date" },
+                "start_time": { "type": ["string", "null"], "description": "HH:MM for part of a day, or null for whole days." },
+                "end_time": { "type": ["string", "null"], "description": "HH:MM for part of a day, or null for whole days." },
+                "days": { "type": ["integer", "null"], "description": "Working days it uses, for whole days." },
+                "minutes": { "type": ["integer", "null"], "description": "Minutes it uses, for part of a day." },
+                "bank_minutes": { "type": ["integer", "null"], "description": "Banked minutes it spends, for banked time." },
+                "status": { "type": "string", "enum": ["pending", "approved"] }
+              }
+            }
+          },
+          "overtime": {
+            "type": "array",
+            "description": "Overtime dated from 30 days ago on, in date order.",
+            "items": { "$ref": "#/components/schemas/Overtime" }
+          },
+          "next_rest_day": {
+            "type": ["object", "null"],
+            "description": "The next official rest day under article 74 of the Federal Labour Law.",
+            "required": ["date", "name", "for"],
+            "properties": {
+              "date": { "type": "string", "format": "date" },
+              "name": { "type": "string" },
+              "for": { "type": ["string", "null"], "format": "date", "description": "The date it commemorates when the rest day moves to a Monday." }
+            }
+          }
+        }
+      },
       "Task": {
         "type": "object",
         "required": ["id", "name", "project_id", "project_name", "start_datetime", "end_datetime", "duration_minutes", "notes"],
@@ -271,6 +414,22 @@
                 "id": { "type": "integer" },
                 "replayed": { "type": "boolean" },
                 "task": { "$ref": "#/components/schemas/Task" }
+              }
+            }
+          }
+        }
+      },
+      "LoggedOvertime": {
+        "description": "The overtime as it is now. replayed is true when an earlier successful request with this ID logged it (200).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": ["id", "replayed", "overtime"],
+              "properties": {
+                "id": { "type": "integer" },
+                "replayed": { "type": "boolean" },
+                "overtime": { "$ref": "#/components/schemas/Overtime" }
               }
             }
           }

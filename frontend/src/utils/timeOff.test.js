@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  calendarIndex, canCancel, canCancelOvertime, compensationText, dateText, dueState, durationText, eventText, holdsTime, isoWeekday, kindLength,
+  adminCanCancel, adminCanCancelOvertime, calendarIndex, canCancel, canCancelOvertime, compensationText, dateText, dueState, durationText, eventText, holdsTime, isoWeekday, kindLength,
   kindTerms, listText, monthText, monthWeeks, ordinal, overtimeClass, overtimeLabel, overtimeWeeks, rangeText, rateText, requestAmount, requestClass,
   requestKindText, requestLabel, requestState, requestWhen, restDayText, savingText, serviceText, shiftMonth, signedDays, signedDuration, skippedText,
-  usesVacation, vacationStatement, workDaysText, workedLabel,
+  usesVacation, vacationStatement, workDaysText, workedLabel, employmentText, monthMarks, yearDay,
 } from './timeOff.js';
 
 // Requests as the API describes them.
@@ -184,7 +184,7 @@ test('a person’s dates and rest days in words', () => {
   assert.equal(eventText({ kind: 'start', days: 0 }), 'Started');
   assert.equal(eventText({ kind: 'start', days: 12 }, { long: true }), 'First day, with 12 days of vacation');
   assert.equal(eventText({ kind: 'due', year: 3, days: 6 }), 'Use by: 6 days');
-  assert.equal(eventText({ kind: 'due', year: 3, days: 1 }, { long: true }), 'Last day to use the 1 day left from your 3rd year');
+  assert.equal(eventText({ kind: 'due', year: 3, days: 1 }, { long: true }), 'Last day to use the 1 day left from the 3rd year');
   assert.equal(restDayText({ name: 'Constitution Day', for: '2027-02-05' }, { locale: 'en-US' }), 'Constitution Day, for February 5');
   assert.equal(restDayText({ name: 'Christmas Day', for: null }), 'Christmas Day');
 });
@@ -269,4 +269,55 @@ test('the calendar holds overtime and work on official rest days by date', () =>
   assert.deepEqual(index.get('2026-11-30').overtime.map(item => item.id), [1, 7]);
   assert.equal(index.get('2026-11-16').worked, worked);
   assert.equal(index.get('2026-11-16').rest.name, 'Revolution Day');
+});
+
+test('an administrator cancels time off until it ends, and overtime that waits or is approved', () => {
+  const today = '2026-12-24';
+  assert.equal(adminCanCancel(request({}), today), true);
+  assert.equal(adminCanCancel(request({ end_date: '2026-12-23' }), today), false);
+  assert.equal(adminCanCancel(request({ status: 'declined' }), today), false);
+  assert.equal(canCancel(request({}), today), false);
+  assert.deepEqual(week.map(adminCanCancelOvertime), [true, true, true, true, false, true]);
+});
+
+test('someone’s start, service and working days on one line', () => {
+  const employment = { start_date: '2023-10-14', service: { years: 3, months: 1 }, work_days: [1, 2, 3, 4, 5] };
+  assert.equal(employmentText({ employment, today: '2026-12-03' }), 'Started October 14, 2023 · 3 years of service · Monday to Friday');
+  assert.equal(employmentText({ employment: { ...employment, start_date: '2027-01-04' }, today: '2026-12-03' }), 'Starts January 4, 2027 · Monday to Friday');
+  assert.equal(employmentText({ employment: null, today: '2026-12-03' }), null);
+});
+
+test('a day of the year view is drawn from its time off, rest day or working days, with a dot for what else it holds', () => {
+  const vacation = request({ dates: ['2026-12-21', '2026-12-22'] });
+  const index = calendarIndex(
+    [{ date: '2026-12-25', name: 'Christmas Day', for: null }],
+    [{ date: '2026-10-14', kind: 'anniversary', years: 3, days: 16 }, { date: '2027-04-14', kind: 'due', year: 3, days: 5 }],
+    [{ id: 1, date: '2026-12-24', name: 'Christmas Eve', kind: 'company' }],
+    [vacation, dentist],
+    [week[0], week[3]],
+  );
+  const workDays = [1, 2, 3, 4, 5];
+  assert.deepEqual(yearDay('2026-12-21', index.get('2026-12-21'), workDays), { background: 'month-label-vacation', dot: null });
+  assert.deepEqual(yearDay('2026-12-09', index.get('2026-12-09'), workDays), { background: 'month-label-permission month-label-pending', dot: null });
+  assert.deepEqual(yearDay('2026-12-25', index.get('2026-12-25'), workDays), { background: 'month-rest', dot: null });
+  assert.deepEqual(yearDay('2026-12-24', index.get('2026-12-24'), workDays), { background: 'month-dayoff', dot: null });
+  assert.deepEqual(yearDay('2026-12-26', index.get('2026-12-26'), workDays), { background: 'month-off', dot: null });
+  assert.deepEqual(yearDay('2026-12-28', undefined, workDays), { background: '', dot: null });
+  assert.deepEqual(yearDay('2026-12-28', undefined, undefined), { background: '', dot: null });
+  assert.deepEqual(yearDay('2026-10-14', index.get('2026-10-14'), workDays), { background: '', dot: 'year-dot-days' });
+  assert.deepEqual(yearDay('2027-04-14', index.get('2027-04-14'), workDays), { background: '', dot: 'year-dot-due' });
+  assert.deepEqual(yearDay('2026-11-30', index.get('2026-11-30'), workDays), { background: '', dot: 'year-dot-work' });
+});
+
+test('a month of the year view reads as a list of its days, time off once where it starts in the month', () => {
+  const vacation = request({ start_date: '2026-11-30', end_date: '2026-12-02', days: 3, dates: ['2026-11-30', '2026-12-01', '2026-12-02'] });
+  const index = calendarIndex([{ date: '2026-12-25', name: 'Christmas Day', for: null }], [], [], [vacation, dentist], [week[3]]);
+  assert.deepEqual(monthMarks('2026-12', index), [
+    { date: '2026-12-01', texts: [range('Vacation, Nov 30 – Dec 2, 3 days, approved')] },
+    { date: '2026-12-03', texts: ['Overtime, 17:00–19:00, 2h saved as time off, adds 6h, waiting for approval'] },
+    { date: '2026-12-09', texts: ['Medical appointment, Dec 9, 10:00–12:00, 2h, waiting for approval'] },
+    { date: '2026-12-25', texts: ['Christmas Day, official rest day'] },
+  ]);
+  assert.deepEqual(monthMarks('2026-11', index), [{ date: '2026-11-30', texts: [range('Vacation, Nov 30 – Dec 2, 3 days, approved')] }]);
+  assert.deepEqual(monthMarks('2026-10', index), []);
 });

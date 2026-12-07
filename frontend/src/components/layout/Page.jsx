@@ -10,6 +10,7 @@ export function PageBand({ className = '', children }) {
   );
 }
 
-export function PageBody({ className = '', children }) {
-  return <div className={`page-width page-body ${className}`}>{children}</div>;
+// Other props, such as a tab panel's role and ids, go on the body's element.
+export function PageBody({ className = '', children, ...props }) {
+  return <div {...props} className={`page-width page-body ${className}`}>{children}</div>;
 }

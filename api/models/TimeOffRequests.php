@@ -109,6 +109,20 @@ final class TimeOffRequests {
             AND r.start_date <= ? AND r.end_date >= ? ORDER BY r.start_date, r.id", [...$userIds, $to, $from]));
     }
 
+    // Everyone's approved requests that share a date with $from to $to, in date order, for
+    // payroll. Each lists the working days it covers in 'dates', whatever its period.
+    public static function approvedBetween(string $from, string $to): array {
+        return self::describe(Database::all(self::SELECT . " WHERE r.status = 'approved' AND r.start_date <= ? AND r.end_date >= ?
+            ORDER BY r.start_date, r.id", [$to, $from]));
+    }
+
+    // How many requests from people still active wait for approval and share a date with $from
+    // to $to.
+    public static function waitingBetween(string $from, string $to): int {
+        return (int) Database::one("SELECT COUNT(*) AS n FROM time_off_requests r JOIN users u ON u.id = r.user_id
+            WHERE r.status = 'pending' AND u.is_active = 1 AND r.start_date <= ? AND r.end_date >= ?", [$to, $from])['n'];
+    }
+
     // What waits for an administrator, earliest first, from people still active. Requests that
     // use vacation days say how many the person has left, and requests for banked time how much
     // of it, counting every request that holds time, this one included.

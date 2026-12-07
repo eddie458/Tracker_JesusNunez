@@ -76,11 +76,14 @@ assets with the backed-up HTML for rollback.
 1. Back up the existing Tracker database and site files. In phpMyAdmin, select
    the Tracker database and import `api/migrations/005_time_off.sql`, then
    `api/migrations/006_time_off_requests.sql`, then
-   `api/migrations/007_overtime.sql`, in that order and before uploading the
-   backend. Each can run again safely: 006 adds the starting kinds of
-   permission only while there are none, and 007 adds the overtime limits from
-   the May 1, 2026 decree only while there are none. New deployments get the
-   full schema from `api/schema.sql`.
+   `api/migrations/007_overtime.sql`, then `api/migrations/008_payroll.sql`, in
+   that order and before uploading the backend; a database that already has the
+   earlier ones needs only the later ones. Each can run again safely: 006 adds
+   the starting kinds of permission only while there are none, 007 adds the
+   overtime limits from the May 1, 2026 decree only while there are none, and
+   008 adds the table for banked time adjusted by hand and widens the column
+   that holds an integration token's permissions. New deployments get the full
+   schema from `api/schema.sql`.
 2. Build React and create packages with `--update`. Install the backend before
    the frontend, keeping the production `.env` and HTTPS settings in place.
 3. Sign in as an administrator. In **Administration → Time off**, add each
@@ -93,3 +96,8 @@ assets with the backed-up HTML for rollback.
    January 1, 2030). To try overtime, log an hour from your own account, check
    that **Time off** shows it in its week and that it waits in **Waiting for
    approval** with its rate, then decline it.
+5. For payroll and the yearly statements, add the employer's name and check when
+   the vacation premium is paid in **Policy**. In **Payroll**, choose the last
+   fortnight, compare the figures with what you know was approved, and open both
+   downloads in a spreadsheet. Open one person's **Statement**, check the dates,
+   and print a page to check it fits.

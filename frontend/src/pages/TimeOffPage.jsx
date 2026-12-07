@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { cancelOvertime, cancelTimeOffRequest, getTimeOffCalendar, getTimeOffSummary, getTimeOffTeam } from '../api/timeOff.js';
+import { cancelOvertime, cancelTimeOffRequest, getTimeOffSummary, getTimeOffTeam } from '../api/timeOff.js';
 import Icon from '../components/Icon.jsx';
 import { PageBand, PageBody } from '../components/layout/Page.jsx';
 import BankPanel from '../components/timeOff/BankPanel.jsx';
@@ -12,28 +12,22 @@ import RequestsList from '../components/timeOff/RequestsList.jsx';
 import RestDaysList from '../components/timeOff/RestDaysList.jsx';
 import TimeOffFigures, { showsBank } from '../components/timeOff/TimeOffFigures.jsx';
 import VacationPanel from '../components/timeOff/VacationPanel.jsx';
+import useTimeOffCalendar from '../components/timeOff/useTimeOffCalendar.js';
 import SectionHead from '../components/dashboard/SectionHead.jsx';
 import Alert from '../components/ui/Alert.jsx';
 import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
 import PageHeader from '../components/ui/PageHeader.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { shiftDays, weekStart } from '../utils/dateRange.js';
 import { fmtDuration } from '../utils/format.js';
 import {
-  dateText, dayCount, monthDays, requestKindText, requestWhen, serviceText, usesVacation, workDaysText,
+  dateText, dayCount, employmentText, monthDays, requestKindText, requestWhen, usesVacation,
 } from '../utils/timeOff.js';
 
 const ADMIN_TAB = '/admin?tab=time-off';
 
 // The line under the title: when the person started, their service and the days they work.
-function meta(summary) {
-  const { employment, today } = summary;
-  if (!employment) return 'Vacation days, counted from your start date, and Mexico’s official rest days';
-  const started = employment.start_date > today ? `Starts ${dateText(employment.start_date)}` : `Started ${dateText(employment.start_date)}`;
-  const service = employment.start_date > today ? null : `${serviceText(employment.service)} of service`;
-  return [started, service, workDaysText(employment.work_days)].filter(Boolean).join(' · ');
-}
+const meta = (summary) => employmentText(summary) ?? 'Vacation days, counted from your start date, and Mexico’s official rest days';
 
 // Before an administrator adds a start date there is nothing to count yet.
 function NoStartDate({ admin, className = '' }) {
@@ -61,7 +55,7 @@ export default function TimeOffPage() {
   const [error, setError] = useState('');
   const [month, setMonth] = useState(null);
   const [view, setView] = useState('me');
-  const [calendar, setCalendar] = useState({ restDays: [], events: [], daysOff: [], requests: [], overtime: [], worked: [], error: '' });
+  const [span, setSpan] = useState('month');
   const [team, setTeam] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [requesting, setRequesting] = useState(false);
@@ -77,24 +71,9 @@ export default function TimeOffPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  // The calendar holds the shown month's whole year, and the days of the next and last years its
-  // grid reaches into, so moving month by month only asks again at a year's end.
+  // The calendar holds the shown month's whole year.
   const year = month?.slice(0, 4);
-  useEffect(() => {
-    if (!year) return undefined;
-    let live = true;
-    getTimeOffCalendar({ from: weekStart(`${year}-01-01`), to: shiftDays(weekStart(`${year}-12-31`), 6) })
-      .then(data => {
-        if (live) {
-          setCalendar({
-            restDays: data.rest_days, events: data.events, daysOff: data.days_off, requests: data.requests, overtime: data.overtime ?? [],
-            worked: data.rest_day_work ?? [], error: '',
-          });
-        }
-      })
-      .catch(err => { if (live) setCalendar(current => ({ ...current, error: err.message })); });
-    return () => { live = false; };
-  }, [year, attempt]);
+  const calendar = useTimeOffCalendar(year, { attempt });
 
   // The team view asks for one month at a time.
   useEffect(() => {
@@ -170,12 +149,13 @@ export default function TimeOffPage() {
             <div className={`grid items-start gap-4 sm:gap-5 ${wide ? 'lg:col-span-2' : ''}`}>
               <MonthCalendar className="panel" month={month} today={summary.today} workDays={summary.employment?.work_days}
                 restDays={calendar.restDays} events={calendar.events} daysOff={calendar.daysOff} requests={calendar.requests} overtime={calendar.overtime}
-                worked={calendar.worked} error={calendar.error} onRetry={() => setAttempt(value => value + 1)} onMonth={setMonth} view={view} onView={setView} team={team} />
+                worked={calendar.worked} error={calendar.error} onRetry={() => setAttempt(value => value + 1)} onMonth={setMonth} view={view} onView={setView} team={team}
+                span={span} onSpan={setSpan} />
               {!wide && overtime}
             </div>
             <div className={`grid items-start gap-4 sm:gap-5 ${wide ? 'lg:col-span-2 lg:grid-cols-2' : ''}`}>
               <div className="grid gap-4 sm:gap-5">
-                {summary.employment ? <VacationPanel className="panel" summary={summary} /> : <NoStartDate className="panel" admin={admin} />}
+                {summary.employment ? <VacationPanel className="panel" summary={summary} statement /> : <NoStartDate className="panel" admin={admin} />}
                 {summary.bank && showsBank(summary) && <BankPanel className="panel" summary={summary} />}
               </div>
               <div className="grid gap-4 sm:gap-5">

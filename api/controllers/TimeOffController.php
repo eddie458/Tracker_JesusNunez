@@ -2,9 +2,9 @@
 declare(strict_types=1);
 
 // Time off: vacation balances from start dates, the official rest days, requests and their
-// approval, overtime and banked time, and the details, rules, kinds of permission, days off and
-// overtime limits administrators keep. TimeOff, TimeOffRequests, Overtime and TimeOffRules do
-// the work.
+// approval, overtime and banked time, the payroll export and the yearly statements, and the
+// details, rules, kinds of permission, days off and overtime limits administrators keep.
+// TimeOff, TimeOffRequests, Overtime, Payroll and TimeOffRules do the work.
 class TimeOffController {
     // GET /api/time-off/summary?user_id= — your own, or that of someone you may read.
     public function summary(Request $req): void {
@@ -258,18 +258,70 @@ class TimeOffController {
         Response::json(['adjustment' => $adjustment, 'summary' => TimeOff::summary($id, $today, true)], 201);
     }
 
-    // PUT /api/time-off/policy — the company's rule for when vacation days start, how it saves
-    // overtime as time off, or both.
+    // POST /api/time-off/people/{id}/bank-adjustments — banked time to add (positive minutes) or
+    // take away (negative), or the banked time to leave, with the date and a reason.
+    public function adjustBank(Request $req): void {
+        $admin = Auth::requireRole(['admin']);
+        $id = v_record_id($req->params['id'] ?? null, 'id');
+        $body = get_object_vars($req->jsonObject());
+        v_allowed_fields($body, ['minutes', 'left', 'effective_date', 'reason']);
+        if (array_key_exists('minutes', $body) === array_key_exists('left', $body)) {
+            throw new ApiException('Send either minutes to add or take away, or left for the banked time to leave', 422);
+        }
+        $minutes = array_key_exists('minutes', $body) ? v_bank_minutes($body['minutes'], 'minutes', true) : null;
+        if ($minutes === 0) throw new ApiException('minutes cannot be 0', 422);
+        $left = array_key_exists('left', $body) ? v_bank_minutes($body['left'], 'left', false) : null;
+        $today = TimeOffRules::today();
+        $date = v_date($body['effective_date'] ?? null, 'effective_date');
+        if ($date < '1950-01-01' || $date > $today) throw new ApiException('effective_date must be today or earlier', 422);
+        $reason = v_string($body['reason'] ?? null, 'reason', 1, 200);
+        $adjustment = Overtime::adjustBank($id, (int) $admin['id'], $minutes, $left, $date, $reason);
+        Response::json(['adjustment' => $adjustment, 'summary' => TimeOff::summary($id, $today, true)], 201);
+    }
+
+    // GET /api/time-off/statement?user_id=&year= — the yearly statement of service and vacation
+    // days (article 81) for year `year` of service, the latest by default: your own, or anyone's
+    // for an administrator.
+    public function statement(Request $req): void {
+        $user = Auth::requireRole(TimeOff::ROLES);
+        $id = $req->queryParam('user_id') === null ? (int) $user['id'] : v_record_id($req->queryParam('user_id'), 'user_id');
+        if ($id !== (int) $user['id'] && $user['role'] !== 'admin') throw new ApiException('Forbidden', 403);
+        $year = $req->queryParam('year');
+        $year = $year === null || $year === '' ? null : v_record_id($year, 'year');
+        Response::json(TimeOff::statement($id, $year, TimeOffRules::today()));
+    }
+
+    // GET /api/time-off/payroll?from=&to= — what payroll needs for a pay period of up to a year:
+    // everyone's approved overtime by rate, work on official rest days, vacation and premium days,
+    // permissions and banked time taken, with each item.
+    public function payroll(Request $req): void {
+        Auth::requireRole(['admin']);
+        [$from, $to] = $this->range($req, 12, 'a year');
+        Response::json(Payroll::between($from, $to));
+    }
+
+    // PUT /api/time-off/policy — any of: the company's rule for when vacation days start, how it
+    // saves overtime as time off, when it pays the vacation premium, and its name for the yearly
+    // statements.
     public function savePolicy(Request $req): void {
         Auth::requireRole(['admin']);
         $body = get_object_vars($req->jsonObject());
-        v_allowed_fields($body, ['vacation_rule', 'overtime_saving']);
-        if (!$body) throw new ApiException('Send vacation_rule, overtime_saving or both', 422);
+        v_allowed_fields($body, ['vacation_rule', 'overtime_saving', 'vacation_premium', 'employer']);
+        if (!$body) throw new ApiException('Send vacation_rule, overtime_saving, vacation_premium or employer', 422);
         $rule = array_key_exists('vacation_rule', $body) ? v_vacation_rule($body['vacation_rule']) : null;
         $saving = array_key_exists('overtime_saving', $body) ? v_overtime_saving($body['overtime_saving']) : null;
+        $premium = array_key_exists('vacation_premium', $body) ? v_vacation_premium($body['vacation_premium']) : null;
+        $employer = array_key_exists('employer', $body) ? v_employer($body['employer']) : null;
         if ($rule !== null) TimeOff::setCompanyRule($rule);
         if ($saving !== null) Overtime::setSaving($saving);
-        Response::json(['company_rule' => TimeOff::companyRule(), 'overtime_saving' => Overtime::saving()]);
+        if ($premium !== null) TimeOff::setPremium($premium);
+        if ($employer !== null) TimeOff::setEmployer($employer);
+        Response::json([
+            'company_rule' => TimeOff::companyRule(),
+            'overtime_saving' => Overtime::saving(),
+            'vacation_premium' => TimeOff::premium(),
+            'employer' => TimeOff::employer(),
+        ]);
     }
 
     private function decide(Request $req, string $status): void {

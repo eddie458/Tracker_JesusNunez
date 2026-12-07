@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Isolated tests for token authorization, reads, and write retries.
+// Isolated tests for token authorization, reads, write retries, and the MCP tools.
 $pdo = new PDO('sqlite::memory:', null, null, [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -9,15 +9,16 @@ $pdo = new PDO('sqlite::memory:', null, null, [
 function db(): PDO { global $pdo; return $pdo; }
 
 spl_autoload_register(function (string $class): void {
-    foreach (['core', 'models'] as $dir) {
+    foreach (['core', 'models', 'controllers'] as $dir) {
         $file = __DIR__ . "/../$dir/$class.php";
         if (is_file($file)) { require $file; return; }
     }
 });
 require __DIR__ . '/../helpers/validation.php';
+require __DIR__ . '/time_off_schema.php';
 
 $pdo->exec('PRAGMA foreign_keys = ON;
-    CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT, is_active INTEGER);
+    CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, role TEXT, is_active INTEGER);
     CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT, created_by INTEGER, is_archived INTEGER DEFAULT 0);
     CREATE TABLE integration_tokens (id INTEGER PRIMARY KEY, user_id INTEGER, label TEXT, secret_hash TEXT UNIQUE,
         scopes TEXT, projects_restricted INTEGER, created_at TEXT, expires_at TEXT, revoked_at TEXT, last_used_at TEXT,
@@ -32,8 +33,9 @@ $pdo->exec('PRAGMA foreign_keys = ON;
         project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL, name TEXT,
         start_datetime TEXT, end_datetime TEXT, duration_minutes INTEGER, notes TEXT);
     CREATE TABLE task_day_hours (task_id INTEGER, user_id INTEGER, project_id INTEGER, work_date TEXT, minutes INTEGER);
-    INSERT INTO users VALUES (1, "admin", 1), (2, "employee", 1);
+    INSERT INTO users VALUES (1, "Elena García", "admin", 1), (2, "Ana Torres", "employee", 1);
     INSERT INTO projects (id, name, created_by) VALUES (1, "Allowed", 1), (2, "Other", 1), (3, "External", 2);');
+createTimeOffTables($pdo);
 
 function check(bool $condition, string $description): void {
     if (!$condition) throw new RuntimeException($description);
@@ -215,7 +217,7 @@ $editTask = fn(array $credential, $id, array $body) => IntegrationToken::using('
 $saved = fn(int $id) => Database::one('SELECT name, project_id, start_datetime, end_datetime, duration_minutes, notes FROM tasks WHERE id = ?', [$id]);
 $days = fn(int $id) => Database::all('SELECT work_date, minutes, project_id FROM task_day_hours WHERE task_id = ? ORDER BY work_date', [$id]);
 
-check(strlen(implode(',', IntegrationToken::SCOPES)) <= 80, 'a token with every permission fits the scopes column');
+check(strlen(implode(',', IntegrationToken::SCOPES)) <= 255, 'a token with every permission fits the scopes column');
 $spec = json_decode(file_get_contents(__DIR__ . '/../config/agent-openapi.json'), false, 32, JSON_THROW_ON_ERROR);
 $accepted = AgentOperations::TASK_FIELDS;
 sort($accepted);
@@ -224,6 +226,11 @@ foreach (['NewTask', 'TaskChanges'] as $schema) {
     sort($published);
     check($published === $accepted, "the published $schema schema lists exactly the fields the API accepts");
 }
+$accepted = AgentOperations::OVERTIME_FIELDS;
+sort($accepted);
+$published = array_keys(get_object_vars($spec->components->schemas->NewOvertime->properties));
+sort($published);
+check($published === $accepted, 'the published NewOvertime schema lists exactly the fields the API accepts');
 
 $editId = Task::create(1, 6, 'Draft name', '2026-11-26 09:00:00', '2026-11-26 10:00:00', 60, 'Keep these notes');
 expectStatus(403, fn() => $editTask($taskWriter, $editId, ['request_id' => 'no-scope-001', 'name' => 'Renamed']),
@@ -334,3 +341,127 @@ expectStatus(404, fn() => $editTask($singleProject, $unassignedTaskId, ['request
     'a token with no remaining projects cannot edit unassigned tasks');
 IntegrationToken::revoke(1, $editor['id']);
 expectStatus(401, fn() => $editTask($editor, $editId, $retryBody), 'revoked tokens cannot edit tasks');
+
+// Time off and overtime: a token reads its owner's own time off and logs their overtime, which
+// waits for approval like overtime logged on the Time off page. Today is 3 December 2026.
+TimeOffRules::$today = '2026-12-03';
+$pdo->exec('INSERT INTO projects (id, name, created_by) VALUES (10, "Ana’s client", 2), (11, "Ana’s other client", 2)');
+$timeReader = IntegrationToken::issue(2, 'Time Off Reader', ['time-off:read'], null, 30);
+$overtimeLogger = IntegrationToken::issue(2, 'Overtime Logger', ['overtime:create'], null, 30);
+$projectLogger = IntegrationToken::issue(2, 'Project Overtime Logger', ['overtime:create'], [10], 30);
+$readTimeOff = fn(array $credential, array $query = []) => IntegrationToken::using('Bearer ' . $credential['secret'],
+    fn($token) => AgentOperations::timeOff($token, $query));
+$logOvertime = fn(array $credential, array $body) => IntegrationToken::using('Bearer ' . $credential['secret'],
+    fn($token) => AgentOperations::logOvertime($token, $body));
+
+check($readTimeOff($timeReader) === ['today' => '2026-12-03', 'start_date' => null, 'vacation' => null,
+        'banked' => ['left' => 0, 'waiting' => 0, 'requested' => 0], 'requests' => [], 'overtime' => [],
+        'next_rest_day' => ['date' => '2026-12-25', 'name' => 'Christmas Day', 'for' => null]],
+    'time off has no vacation figures until there is a start date');
+expectStatus(403, fn() => $readTimeOff($overtimeLogger), 'logging overtime does not grant reading time off');
+expectStatus(422, fn() => $readTimeOff($timeReader, ['user_id' => 1]), 'time off cannot be read for another account');
+
+TimeOff::saveEmployment(2, '2025-02-03', [1, 2, 3, 4, 5], null);
+Overtime::setSaving('hour_for_hour');
+// Ana's requests: vacation and banked time waiting, an approved permission, vacation already
+// taken and one declined; and saved overtime approved in October. Elena has overtime too.
+$pdo->exec("INSERT INTO time_off_requests (user_id, type, kind_id, start_date, end_date, start_time, end_time, note, status, created_at) VALUES
+    (2, 'vacation', NULL, '2026-12-21', '2026-12-23', NULL, NULL, 'Family trip', 'pending', '2026-11-20 10:00:00'),
+    (2, 'permission', 2, '2026-12-10', '2026-12-10', '09:00', '11:00', 'Dentist', 'approved', '2026-11-20 10:00:00'),
+    (2, 'banked', NULL, '2026-12-11', '2026-12-11', '14:00', '15:00', NULL, 'pending', '2026-11-20 10:00:00'),
+    (2, 'vacation', NULL, '2026-11-02', '2026-11-03', NULL, NULL, NULL, 'approved', '2026-10-20 10:00:00'),
+    (2, 'vacation', NULL, '2026-12-28', '2026-12-28', NULL, NULL, NULL, 'declined', '2026-11-20 10:00:00');
+INSERT INTO overtime_entries (user_id, date, start_time, end_time, compensation, bank_rate, status, created_at) VALUES
+    (2, '2026-10-15', '18:00', '19:00', 'saved', 'hour_for_hour', 'approved', '2026-10-15 20:00:00'),
+    (1, '2026-12-01', '18:00', '19:00', 'paid', NULL, 'pending', '2026-12-01 20:00:00');");
+$closeTask = Task::create(2, 10, 'Quarter-end close', '2026-12-01 09:00:00', '2026-12-01 20:00:00', 660, null);
+$otherClientTask = Task::create(2, 11, 'Other client call', '2026-12-02 09:00:00', '2026-12-02 19:00:00', 600, null);
+$elenaTask = Task::create(1, null, 'Elena’s review', '2026-12-02 09:00:00', '2026-12-02 19:00:00', 600, null);
+
+$overtime = ['request_id' => 'overtime-0001', 'date' => '2026-12-01', 'start_time' => '18:00', 'end_time' => '20:00',
+    'compensation' => 'saved', 'task_id' => $closeTask];
+expectStatus(403, fn() => $logOvertime($timeReader, $overtime), 'reading time off does not grant logging overtime');
+$logged = $logOvertime($overtimeLogger, $overtime);
+check($logged === ['id' => $logged['id'], 'replayed' => false, 'overtime' => ['id' => $logged['id'], 'date' => '2026-12-01',
+        'start_time' => '18:00', 'end_time' => '20:00', 'minutes' => 120, 'compensation' => 'saved', 'status' => 'pending',
+        'double' => 120, 'triple' => 0, 'banked' => 120, 'task_id' => $closeTask, 'task_name' => 'Quarter-end close', 'warnings' => []]],
+    'logged overtime waits for approval, split at the law’s limits and linked to its task');
+check($logOvertime($overtimeLogger, array_reverse($overtime, true)) === array_replace($logged, ['replayed' => true])
+    && (int) Database::one('SELECT COUNT(*) AS total FROM overtime_entries WHERE user_id = 2')['total'] === 2,
+    'a retry returns the logged overtime without logging it again');
+expectStatus(409, fn() => $logOvertime($overtimeLogger, array_replace($overtime, ['end_time' => '21:00'])),
+    'an overtime request ID cannot be reused for other times');
+expectStatus(422, fn() => $logOvertime($overtimeLogger, array_replace($overtime, ['request_id' => 'overtime-0002', 'start_time' => '19:00', 'end_time' => '21:00'])),
+    'overtime cannot overlap overtime already logged that day');
+
+$second = ['request_id' => 'overtime-0003', 'date' => '2026-12-02', 'start_time' => '18:00', 'end_time' => '19:00', 'compensation' => 'saved'];
+expectStatus(422, fn() => $logOvertime($projectLogger, $second + ['task_id' => $otherClientTask]),
+    'a project-limited token cannot link a task outside its projects');
+expectStatus(422, fn() => $logOvertime($overtimeLogger, $second + ['task_id' => $elenaTask]),
+    'overtime cannot be linked to another account’s task');
+$limited = $logOvertime($projectLogger, $second + ['task_id' => $closeTask]);
+check($limited['overtime']['task_id'] === $closeTask && $limited['overtime']['banked'] === 60,
+    'a project-limited token can link a task in its projects');
+$untasked = $logOvertime($projectLogger, ['request_id' => 'overtime-0005', 'date' => '2026-12-03', 'start_time' => '07:00',
+    'end_time' => '08:00', 'compensation' => 'paid']);
+check($untasked['overtime']['task_id'] === null && $untasked['overtime']['banked'] === null,
+    'overtime needs no task, even from a project-limited token');
+foreach ([
+    [['date' => '2026-10-01'], 'overtime is logged from 30 days ago to 30 days ahead'],
+    [['compensation' => 'unpaid'], 'overtime is paid or saved'],
+    [['end_time' => '17:00'], 'overtime ends after it starts'],
+    [['user_id' => 1], 'overtime cannot be logged for another account'],
+] as [$change, $description]) {
+    expectStatus(422, fn() => $logOvertime($overtimeLogger, array_replace($overtime, ['request_id' => 'overtime-bad-1'], $change)), $description);
+}
+expectStatus(422, fn() => $logOvertime($overtimeLogger, array_diff_key($overtime, ['request_id' => true])), 'logging overtime needs a request ID');
+
+Overtime::decide($logged['id'], 1, 'approved');
+$timeOff = $readTimeOff($timeReader);
+check($timeOff['start_date'] === '2025-02-03' && $timeOff['vacation'] === ['left' => 7,
+        'due' => [['year' => 1, 'days' => 7, 'use_by' => '2026-08-03']],
+        'next' => ['year' => 2, 'date' => '2027-02-03', 'days' => 14, 'use_by' => '2027-08-03']],
+    'vacation days left count approved requests and those waiting, with the date to take them by');
+check($timeOff['banked'] === ['left' => 120, 'waiting' => 60, 'requested' => 60],
+    'banked time counts approved saved overtime, saved overtime waiting, and requests for it');
+check($timeOff['requests'] === [
+        ['id' => 2, 'type' => 'permission', 'kind' => 'Medical appointment', 'start_date' => '2026-12-10', 'end_date' => '2026-12-10',
+            'start_time' => '09:00', 'end_time' => '11:00', 'days' => null, 'minutes' => 120, 'bank_minutes' => null, 'status' => 'approved'],
+        ['id' => 3, 'type' => 'banked', 'kind' => null, 'start_date' => '2026-12-11', 'end_date' => '2026-12-11',
+            'start_time' => '14:00', 'end_time' => '15:00', 'days' => null, 'minutes' => 60, 'bank_minutes' => 60, 'status' => 'pending'],
+        ['id' => 1, 'type' => 'vacation', 'kind' => null, 'start_date' => '2026-12-21', 'end_date' => '2026-12-23',
+            'start_time' => null, 'end_time' => null, 'days' => 3, 'minutes' => null, 'bank_minutes' => null, 'status' => 'pending'],
+    ], 'requests from today on come soonest first, without declined or past ones');
+$shown = json_encode($timeOff, JSON_UNESCAPED_UNICODE);
+check(!str_contains($shown, 'Family trip') && !str_contains($shown, 'Dentist'), 'notes on requests stay out of integrations');
+check(array_column($timeOff['overtime'], 'id') === [$logged['id'], $limited['id'], $untasked['id']]
+    && $timeOff['overtime'][0]['status'] === 'approved',
+    'overtime from the last 30 days comes in date order, without older entries or anyone else’s');
+
+// The MCP tools follow the published operations, and a token sees those its permissions allow.
+foreach ((new ReflectionClass(McpController::class))->getConstant('TOOLS') as $name => [$scope, $path, $method]) {
+    $operation = $spec->paths->{$path}->{$method} ?? null;
+    check($operation !== null && $operation->operationId === $name && str_ends_with($operation->description, "Requires $scope."),
+        "the $name tool matches its published operation");
+}
+$mcp = new McpController();
+$listTools = new ReflectionMethod(McpController::class, 'tools');
+$callTool = new ReflectionMethod(McpController::class, 'callTool');
+$assistant = IntegrationToken::issue(2, 'Time Off Assistant', ['time-off:read', 'overtime:create'], null, 30);
+$usingAssistant = fn(callable $call) => IntegrationToken::using('Bearer ' . $assistant['secret'], $call);
+$listed = $usingAssistant(fn($token) => $listTools->invoke($mcp, $token));
+check(array_column($listed, 'name') === ['get_time_off', 'log_overtime'], 'MCP lists the time off tools the token’s permissions allow');
+check($listed[0]['annotations']['readOnlyHint'] && !$listed[1]['annotations']['readOnlyHint'] && !$listed[1]['annotations']['destructiveHint'],
+    'reading time off is read-only, and logging overtime overwrites nothing');
+check($listed[0]['inputSchema'] == (object) ['type' => 'object', 'additionalProperties' => false]
+    && $listed[1]['inputSchema']->required === ['request_id', 'date', 'start_time', 'end_time', 'compensation'],
+    'the tools take no arguments to read time off and the published fields to log overtime');
+expectStatus(422, fn() => $usingAssistant(fn($token) => $callTool->invoke($mcp, $token, 'get_time_off', ['user_id' => 1])),
+    'the MCP time off tool takes no arguments');
+check($usingAssistant(fn($token) => $callTool->invoke($mcp, $token, 'get_time_off', [])) === $readTimeOff($timeReader),
+    'the MCP tool reads the same time off as the REST API');
+$viaMcp = $usingAssistant(fn($token) => $callTool->invoke($mcp, $token, 'log_overtime',
+    ['request_id' => 'mcp-overtime-01', 'date' => '2026-12-04', 'start_time' => '18:00', 'end_time' => '19:30', 'compensation' => 'paid']));
+check(!$viaMcp['replayed'] && $viaMcp['overtime']['minutes'] === 90 && $viaMcp['overtime']['status'] === 'pending', 'the MCP tool logs overtime');
+IntegrationToken::revoke(2, $overtimeLogger['id']);
+expectStatus(401, fn() => $logOvertime($overtimeLogger, $overtime), 'revoked tokens cannot log overtime');

@@ -5,7 +5,7 @@ declare(strict_types=1);
 class McpController {
     private const CURRENT = '2026-07-28';
     private const VERSIONS = [self::CURRENT, '2025-11-25', '2025-06-18', '2025-03-26'];
-    private const SERVER = ['name' => 'time-tracker', 'title' => 'Time Tracker', 'version' => '1.1.0'];
+    private const SERVER = ['name' => 'time-tracker', 'title' => 'Time Tracker', 'version' => '1.2.0'];
     private const TOOLS = [
         'list_projects' => ['projects:read', '/api/v1/projects', 'get', null, 'listProjects'],
         'list_notes' => ['notes:read', '/api/v1/notes', 'get', 'ListNotes', 'listNotes'],
@@ -13,6 +13,8 @@ class McpController {
         'create_note' => ['notes:create', '/api/v1/notes', 'post', 'NewNote', 'createNote'],
         'create_task' => ['tasks:create', '/api/v1/tasks', 'post', 'NewTask', 'createTask'],
         'update_task' => ['tasks:update', '/api/v1/tasks/{task_id}', 'patch', 'TaskChanges', 'updateTask'],
+        'get_time_off' => ['time-off:read', '/api/v1/time-off', 'get', null, 'timeOff'],
+        'log_overtime' => ['overtime:create', '/api/v1/overtime', 'post', 'NewOvertime', 'logOvertime'],
     ];
 
     public function unsupported(Request $req): void {

@@ -9,7 +9,7 @@ import {
 
 // One entry: its date and times, how it's compensated and at what rate, its task, where it goes
 // past the law's limits, and where it stands.
-function Entry({ entry, onCancel }) {
+function Entry({ entry, onCancel, cancellable }) {
   const state = REQUEST_STATES[entry.status];
   const when = `${dateText(entry.date, { month: 'short', year: false, weekday: 'short' })}, ${entry.start_time}–${entry.end_time}`;
   const rate = rateText(entry);
@@ -27,7 +27,7 @@ function Entry({ entry, onCancel }) {
             <span key={warning} className="mt-0.5 flex items-start gap-1.5 font-medium text-warn"><Icon name="alert" className="mt-px h-4 w-4 shrink-0" />{warning}</span>
           ))}
         </p>
-        {onCancel && canCancelOvertime(entry) && (
+        {onCancel && cancellable(entry) && (
           <button type="button" className="btn-text -my-1.5 -mr-2.5 shrink-0" aria-label={`Cancel overtime, ${when}`} onClick={() => onCancel(entry)}>
             <Icon name="close" className="h-4 w-4" />Cancel
           </button>
@@ -38,12 +38,12 @@ function Entry({ entry, onCancel }) {
 }
 
 // Work logged on official rest days, which article 75 pays at double on top of the day's pay.
-function RestDayWork({ days, id }) {
+function RestDayWork({ days, id, own }) {
   return (
     <section aria-labelledby={id} className="mt-5">
       <h3 id={id} className="border-b-2 border-ink pb-1.5 text-sm font-semibold text-ink">Work on official rest days</h3>
       <p className="mt-2 text-[13px] leading-snug text-ink-2">
-        Article 75 pays it at double, on top of the day’s pay. Tracker finds it in your logged tasks, so payroll can include it.
+        Article 75 pays it at double, on top of the day’s pay. Tracker finds it in {own ? 'your' : 'their'} logged tasks, so payroll can include it.
       </p>
       <ul className="mt-1">
         {days.map(day => (
@@ -62,8 +62,11 @@ function RestDayWork({ days, id }) {
 
 // Your overtime by week, Monday to Sunday and newest first, with each week's hours at double and
 // triple pay, and the days your logged tasks went past your working day. Overtime that waits for
-// approval can be cancelled; approved overtime only by an administrator.
-export default function OvertimeList({ overtime, suggestions = [], restDayWork = [], onCancel, onLog, className = '' }) {
+// approval can be cancelled; approved overtime only by an administrator, who passes `cancellable`
+// from someone's page. `own` false words it about the person.
+export default function OvertimeList({
+  overtime, suggestions = [], restDayWork = [], onCancel, onLog, cancellable = canCancelOvertime, own = true, className = '',
+}) {
   const id = useId();
   const weeks = overtimeWeeks(overtime);
   return (
@@ -79,7 +82,7 @@ export default function OvertimeList({ overtime, suggestions = [], restDayWork =
         </div>
       )}
       {!weeks.length ? (
-        <p className="text-sm text-ink-3">No overtime in the last year. Log it with Log overtime, and an administrator approves it.</p>
+        <p className="text-sm text-ink-3">No overtime in the last year.{own && ' Log it with Log overtime, and an administrator approves it.'}</p>
       ) : (
         <div className="space-y-5">
           {weeks.map(week => {
@@ -93,13 +96,13 @@ export default function OvertimeList({ overtime, suggestions = [], restDayWork =
                     {week.triple > 0 && <>{' · '}<span className="font-figures font-semibold tabular-nums text-ink">{fmtDuration(week.triple)}</span> triple</>}
                   </p>
                 </div>
-                <ul>{week.entries.map(entry => <Entry key={entry.id} entry={entry} onCancel={onCancel} />)}</ul>
+                <ul>{week.entries.map(entry => <Entry key={entry.id} entry={entry} onCancel={onCancel} cancellable={cancellable} />)}</ul>
               </section>
             );
           })}
         </div>
       )}
-      {restDayWork.length > 0 && <RestDayWork days={restDayWork} id={`${id}-rest`} />}
+      {restDayWork.length > 0 && <RestDayWork days={restDayWork} id={`${id}-rest`} own={own} />}
     </section>
   );
 }

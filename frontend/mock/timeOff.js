@@ -128,11 +128,12 @@ const LIMITS = [
 //
 // Overtime: Marta worked late four evenings last week, 11 hours that split into 9 at double pay
 // and 2 at triple, and saved two evenings as banked time, 12 hours of it, a day of which she's
-// taking soon. Two days ago she logged an evening longer than the law allows, which waits for
+// taking soon. An administrator added an hour and a half she'd banked before Tracker. Two days ago she logged an evening longer than the law allows, which waits for
 // approval. Alex logged the end of this Tuesday's late finish, from the task it ended with; his
 // other long days are left for Tracker to suggest. `tasks` are the mock's logged tasks.
 export function timeOffFixtures(today, tasks = []) {
   const adjustment = (id, days, effective_date, reason) => ({ id, days, effective_date, reason, created_at: `${effective_date} 16:20:00`, created_by: 'Alex Rivera' });
+  const bankAdjustment = (id, minutes, effective_date, reason) => ({ id, minutes, effective_date, reason, created_at: `${effective_date} 16:25:00`, created_by: 'Alex Rivera' });
   const year = Number(today.slice(0, 4));
   // Dates are days from today; a decided request was decided `decided` days from today.
   const request = (id, user_id, type, kind_id, from, to, times, status, note, decided = null) => ({
@@ -156,6 +157,9 @@ export function timeOffFixtures(today, tasks = []) {
       2: { start_date: addDays(addMonths(today, -36), -50), work_days: [1, 2, 3, 4, 5], day_minutes: 480, vacation_rule: null },
     },
     saving: 'pay_rate',
+    // The vacation premium is paid as days are taken, and the statements carry the company's name.
+    premium: 'when_taken',
+    employer: 'Ejemplo Consultores S.C.',
     limits: LIMITS,
     overtime: [
       overtime(1, 2, lastWeek, ['18:00', '21:00'], 'paid', 'approved'),
@@ -169,6 +173,9 @@ export function timeOffFixtures(today, tasks = []) {
     adjustments: {
       1: [adjustment(1, -110, addDays(today, -31), 'Days taken before Tracker')],
       2: [adjustment(3, -2, addDays(today, -20), 'Two days of vacation'), adjustment(2, -30, addDays(today, -31), 'Days taken before Tracker')],
+    },
+    bankAdjustments: {
+      2: [bankAdjustment(1, 90, addDays(today, -31), 'Overtime banked before Tracker')],
     },
     kinds: KINDS,
     daysOff: [
@@ -329,7 +336,7 @@ function preview(data, userId, query) {
 const MAX_DAY_MINUTES = 720;
 const SUGGESTION_DAYS = 14;
 const SMALLEST_SUGGESTION = 15;
-const EMPTY_BANK = { saved: 0, waiting: 0, used: 0, requested: 0, left: 0 };
+const EMPTY_BANK = { saved: 0, adjusted: 0, waiting: 0, used: 0, requested: 0, left: 0 };
 const holdsOvertime = (entry) => entry.status === 'pending' || entry.status === 'approved';
 const byTime = (a, b) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time) || a.id - b.id;
 const isTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value ?? '');
@@ -429,8 +436,9 @@ const overtimeOf = (data, userId, since) => overtimeWhere(data, (row) => row.use
 const overtimeHolding = (data, userIds, from, to) => overtimeWhere(data, (row) => userIds.includes(row.user_id) && holdsOvertime(row)
   && row.date >= from && row.date <= to).sort(byTime);
 
-// Banked time by person, in minutes: what approved saved overtime added, what saved overtime
-// waiting for approval would add, and what approved and waiting requests for banked time spend.
+// Banked time by person, in minutes: what approved saved overtime added, what administrators added
+// or took away by hand, what saved overtime waiting for approval would add, and what approved and
+// waiting requests for banked time spend.
 function banks(data) {
   const result = {};
   const bankOf = (id) => (result[id] ??= { ...EMPTY_BANK });
@@ -440,7 +448,10 @@ function banks(data) {
   for (const request of described(data, (row) => row.type === 'banked' && holdsTime(row))) {
     bankOf(request.user_id)[request.status === 'approved' ? 'used' : 'requested'] += request.bank_minutes;
   }
-  for (const bank of Object.values(result)) bank.left = bank.saved - bank.used - bank.requested;
+  for (const [id, list] of Object.entries(data.timeOff.bankAdjustments)) {
+    for (const adjustment of list) bankOf(Number(id)).adjusted += adjustment.minutes;
+  }
+  for (const bank of Object.values(result)) bank.left = bank.saved + bank.adjusted - bank.used - bank.requested;
   return result;
 }
 
@@ -589,6 +600,7 @@ function summary(data, person, withReasons, own) {
     overtime_saving: timeOff.saving,
     overtime: overtimeOf(data, person.id, since),
     bank: bankFor(data, person.id),
+    bank_adjustments: (timeOff.bankAdjustments[person.id] ?? []).map((row) => (withReasons ? row : { ...row, reason: null })),
     suggestions: own ? suggestions(data, person.id) : [],
     rest_day_work: restDayWork(data, [person.id], since, today),
   };
@@ -610,6 +622,147 @@ function events(data, person, from, to) {
     if (due.use_by >= from && due.use_by <= to) list.push({ date: due.use_by, kind: 'due', year: due.year, days: due.days });
   }
   return list.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// --- The yearly statement and the payroll export, as api/models/TimeOff.php and Payroll.php ---
+
+// The article 81 statement for year `year` of someone's service, the latest whose days have
+// arrived by default. Statements go up to the year after the latest.
+function statement(data, person, year) {
+  const { timeOff, today } = data;
+  const employment = timeOff.employment[person.id];
+  if (!employment) return json(422, { error: 'Add a start date before printing a statement' });
+  const start = employment.start_date;
+  const rule = employment.vacation_rule ?? timeOff.companyRule;
+  const arrived = grants(start, rule, today).length;
+  const chosen = year ?? Math.max(1, arrived);
+  if (chosen > arrived + 1) return json(422, { error: `There are statements for years 1 to ${arrived + 1}` });
+  const item = grant(start, rule, chosen);
+  const { due } = vacationFor(data, person.id);
+  return json(200, {
+    employer: timeOff.employer || null, person: { id: person.id, name: person.name, role: person.role }, start_date: start, rule,
+    service: service(start, today), year: chosen, years: arrived + 1, anniversary: anniversary(start, chosen), days: item.days, arrives: item.date, use_by: item.use_by,
+    left: item.date > today ? null : due.find((row) => row.year === chosen)?.days ?? 0,
+    earlier: due.filter((row) => row.year < chosen), vacation_premium: timeOff.premium, issued: today,
+  });
+}
+
+// Everyone's approved overtime between two dates, each week split among its approved entries alone.
+function approvedOvertime(data, from, to) {
+  const rows = data.timeOff.overtime.filter((row) => row.status === 'approved' && row.date >= weekStart(from) && row.date <= addDays(weekStart(to), 6))
+    .sort(byTime);
+  const weeks = new Map();
+  for (const row of rows) {
+    const key = `${row.user_id} ${weekStart(row.date)}`;
+    weeks.set(key, [...(weeks.get(key) ?? []), row]);
+  }
+  const split = new Map();
+  for (const week of weeks.values()) for (const [id, part] of splitWeek(week, data.timeOff.limits)) split.set(id, part);
+  return rows.filter((row) => row.date >= from && row.date <= to).map((row) => {
+    const part = split.get(row.id);
+    const task = row.task_id === null ? null : data.tasks.find((item) => item.id === row.task_id);
+    return {
+      user_id: row.user_id, person: data.users.find((user) => user.id === row.user_id).name, date: row.date, start_time: row.start_time,
+      end_time: row.end_time, minutes: minutesOf(row.end_time) - minutesOf(row.start_time), task: task ? { id: task.id, name: task.name } : null,
+      compensation: row.compensation, double: part.double, triple: part.triple,
+      banked: row.compensation === 'saved' ? banked(part, row.bank_rate ?? 'pay_rate') : null,
+    };
+  });
+}
+
+const PAYROLL_KINDS = ['overtime', 'rest_day_work', 'vacation', 'premium', 'permission', 'banked'];
+const payrollLine = (user_id, person, kind, from, to, fields) => ({
+  user_id, person, kind, from, to, name: null, start_time: null, end_time: null, days: null, minutes: null, double: null, triple: null,
+  compensation: null, banked: null, paid: null, premium_days: null, ...fields,
+});
+
+// What payroll needs for a pay period: everyone active and anyone else with something approved in
+// it, with their totals, each item, and what still waits for approval.
+function payroll(data, from, to) {
+  const { timeOff } = data;
+  const premium = timeOff.premium;
+  const staff = data.users.filter((user) => ['admin', 'employee'].includes(user.role));
+  const lines = [];
+  for (const entry of approvedOvertime(data, from, to)) {
+    lines.push(payrollLine(entry.user_id, entry.person, 'overtime', entry.date, entry.date, {
+      name: entry.task?.name ?? null, start_time: entry.start_time, end_time: entry.end_time, minutes: entry.minutes, double: entry.double,
+      triple: entry.triple, compensation: entry.compensation, banked: entry.banked,
+    }));
+  }
+  for (const day of restDayWork(data, null, from, to)) {
+    lines.push(payrollLine(day.user_id, day.person, 'rest_day_work', day.date, day.date, { name: day.name, minutes: day.minutes }));
+  }
+  for (const request of described(data, (row) => row.status === 'approved' && row.start_date <= to && row.end_date >= from)) {
+    const dates = request.dates.filter((date) => date >= from && date <= to);
+    if (!dates.length) continue;
+    const kind = request.type === 'banked' ? 'banked' : usesVacation(request) ? 'vacation' : 'permission';
+    const whole = request.start_time === null;
+    const fields = { name: request.kind?.name ?? null, start_time: request.start_time, end_time: request.end_time };
+    if (kind === 'vacation') Object.assign(fields, { days: dates.length, premium_days: premium === 'when_taken' ? dates.length : null });
+    else if (kind === 'banked') Object.assign(fields, { days: whole ? dates.length : null, minutes: whole ? dates.length * dayMinutesOf(data, request.user_id) : request.minutes });
+    else Object.assign(fields, { paid: request.kind.paid, days: whole ? dates.length : null, minutes: whole ? null : request.minutes });
+    lines.push(payrollLine(request.user_id, request.person, kind, dates[0], dates.at(-1), fields));
+  }
+  if (premium === 'on_anniversary') {
+    for (const user of staff.filter((item) => item.is_active && timeOff.employment[item.id])) {
+      const employment = timeOff.employment[user.id];
+      for (const item of grants(employment.start_date, employment.vacation_rule ?? timeOff.companyRule, to)) {
+        if (item.date >= from) lines.push(payrollLine(user.id, user.name, 'premium', item.date, item.date, { name: `Year ${item.year}`, days: item.days, premium_days: item.days }));
+      }
+    }
+  }
+  const order = (line) => [line.person, line.user_id, line.from, PAYROLL_KINDS.indexOf(line.kind), line.start_time ?? ''];
+  lines.sort((a, b) => {
+    const [x, y] = [order(a), order(b)];
+    for (let i = 0; i < x.length; i += 1) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    return 0;
+  });
+
+  const totals = (user) => ({
+    id: user.id, name: user.name, active: !!user.is_active, start_date: timeOff.employment[user.id]?.start_date ?? null,
+    overtime: { double: 0, double_days: new Set(), triple: 0, triple_days: new Set(), saved: 0, banked: 0 },
+    rest_day_work: { days: 0, minutes: 0 }, vacation: { days: 0, premium_days: 0 },
+    permissions: { paid_days: 0, paid_minutes: 0, unpaid_days: 0, unpaid_minutes: 0 }, banked: { days: 0, minutes: 0 },
+  });
+  const people = new Map(staff.filter((user) => user.is_active).map((user) => [user.id, totals(user)]));
+  for (const line of lines) {
+    if (!people.has(line.user_id)) people.set(line.user_id, totals(data.users.find((user) => user.id === line.user_id)));
+    const person = people.get(line.user_id);
+    if (line.kind === 'overtime' && line.compensation === 'saved') {
+      person.overtime.saved += line.minutes;
+      person.overtime.banked += line.banked;
+    } else if (line.kind === 'overtime') {
+      person.overtime.double += line.double;
+      person.overtime.triple += line.triple;
+      if (line.double > 0) person.overtime.double_days.add(line.from);
+      if (line.triple > 0) person.overtime.triple_days.add(line.from);
+    } else if (line.kind === 'rest_day_work') {
+      person.rest_day_work.days += 1;
+      person.rest_day_work.minutes += line.minutes;
+    } else if (line.kind === 'vacation' || line.kind === 'premium') {
+      if (line.kind === 'vacation') person.vacation.days += line.days;
+      person.vacation.premium_days += line.premium_days ?? 0;
+    } else if (line.kind === 'permission') {
+      const paid = line.paid ? 'paid' : 'unpaid';
+      person.permissions[`${paid}_days`] += line.days ?? 0;
+      person.permissions[`${paid}_minutes`] += line.minutes ?? 0;
+    } else {
+      person.banked.days += line.days ?? 0;
+      person.banked.minutes += line.minutes;
+    }
+  }
+  const active = (id) => data.users.find((user) => user.id === id)?.is_active;
+  return {
+    from, to, vacation_premium: premium,
+    people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id).map((person) => ({
+      ...person, overtime: { ...person.overtime, double_days: person.overtime.double_days.size, triple_days: person.overtime.triple_days.size },
+    })),
+    lines,
+    waiting: {
+      requests: data.timeOff.requests.filter((row) => row.status === 'pending' && active(row.user_id) && row.start_date <= to && row.end_date >= from).length,
+      overtime: data.timeOff.overtime.filter((row) => row.status === 'pending' && active(row.user_id) && row.date >= from && row.date <= to).length,
+    },
+  };
 }
 
 const json = (status, body) => ({ status, body });
@@ -693,6 +846,25 @@ export function respondTimeOff(data, path, query, signedIn) {
     if (!Number.isInteger(year) || year < 2000 || year > 2100) return json(422, { error: 'year must be from 2000 to 2100' });
     return json(200, { year, days_off: daysOffBetween(data, `${year}-01-01`, `${year}-12-31`) });
   }
+  if (path === '/api/time-off/statement') {
+    if (!['admin', 'employee'].includes(signedIn.role)) return json(403, { error: 'Forbidden' });
+    const id = requested ?? signedIn.id;
+    if (id !== signedIn.id && signedIn.role !== 'admin') return json(403, { error: 'Forbidden' });
+    const target = person(id);
+    if (!target) return json(404, { error: 'Time off is kept for active administrators and employees' });
+    const year = query.get('year') ? Number(query.get('year')) : null;
+    if (year !== null && (!Number.isInteger(year) || year < 1)) return json(422, { error: 'year must be a positive whole number' });
+    return statement(data, target, year);
+  }
+  if (path === '/api/time-off/payroll') {
+    if (signedIn.role !== 'admin') return json(403, { error: 'Forbidden' });
+    const from = query.get('from');
+    const to = query.get('to');
+    if (!isDate(from) || !isDate(to)) return json(422, { error: 'from and to must be dates' });
+    if (to < from) return json(422, { error: 'to must be on or after from' });
+    if (to > addMonths(from, 12)) return json(422, { error: 'Ask for at most a year at a time' });
+    return json(200, payroll(data, from, to));
+  }
   if (path === '/api/time-off/people') {
     if (signedIn.role !== 'admin') return json(403, { error: 'Forbidden' });
     const { timeOff, today } = data;
@@ -707,7 +879,8 @@ export function respondTimeOff(data, path, query, signedIn) {
         return { ...row, employment: details(employment, timeOff.companyRule, today), vacation: figures };
       });
     return json(200, {
-      today, company_rule: timeOff.companyRule, overtime_saving: timeOff.saving, overtime_limits: timeOff.limits, people,
+      today, company_rule: timeOff.companyRule, overtime_saving: timeOff.saving, vacation_premium: timeOff.premium,
+      employer: timeOff.employer || null, overtime_limits: timeOff.limits, people,
       rest_day_work: restDayWork(data, null, addMonths(today, -12), today),
     });
   }

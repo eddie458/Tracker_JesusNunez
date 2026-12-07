@@ -11,6 +11,8 @@ final class TimeOff {
     public const WEEKDAYS = [1, 2, 3, 4, 5];
     public const DAY_MINUTES = 480;
     private const RULE_SETTING = 'time_off.vacation_rule';
+    private const PREMIUM_SETTING = 'time_off.vacation_premium';
+    private const EMPLOYER_SETTING = 'time_off.employer';
 
     // An active administrator or employee, or a 404.
     public static function person(int $id): array {
@@ -28,6 +30,27 @@ final class TimeOff {
 
     public static function setCompanyRule(string $rule): void {
         self::saveSetting(self::RULE_SETTING, $rule);
+    }
+
+    // When the vacation premium is paid: when_taken or on_anniversary.
+    public static function premium(): string {
+        $premium = self::setting(self::PREMIUM_SETTING);
+        return in_array($premium, TimeOffRules::PREMIUM, true) ? $premium : TimeOffRules::DEFAULT_PREMIUM;
+    }
+
+    public static function setPremium(string $premium): void {
+        self::saveSetting(self::PREMIUM_SETTING, $premium);
+    }
+
+    // The employer's name, for the yearly statements, or null when no one has added it.
+    public static function employer(): ?string {
+        $name = self::setting(self::EMPLOYER_SETTING);
+        return $name === null || $name === '' ? null : $name;
+    }
+
+    // An empty name removes it.
+    public static function setEmployer(string $name): void {
+        self::saveSetting(self::EMPLOYER_SETTING, $name);
     }
 
     // A company setting from app_settings, or null when it has never been set.
@@ -105,14 +128,15 @@ final class TimeOff {
     }
 
     // Everything the Time off page shows for one person, with their requests and overtime from
-    // the last year, any earlier requests that hold vacation days, and their banked time. Viewers
-    // see neither the reasons nor the kinds of permission. Only the person themselves ($own) get
-    // the overtime Tracker spots in their logged tasks.
+    // the last year, any earlier requests that hold vacation days, and their banked time with its
+    // adjustments. Viewers see neither the reasons nor the kinds of permission. Only the person
+    // themselves ($own) get the overtime Tracker spots in their logged tasks.
     public static function summary(int $userId, string $today, bool $withReasons, bool $own = false): array {
         $person = self::person($userId);
         $companyRule = self::companyRule();
         $employment = self::employment($userId);
         $adjustments = self::adjustments($userId);
+        $bankAdjustments = Overtime::bankAdjustments($userId);
         $since = TimeOffRules::addMonths($today, -12);
         $requests = TimeOffRequests::forPerson($userId, $since);
         $used = TimeOffRequests::vacationUsed($userId)[$userId] ?? 0;
@@ -128,8 +152,49 @@ final class TimeOff {
             'overtime_saving' => Overtime::saving(),
             'overtime' => Overtime::forPerson($userId, $since),
             'bank' => Overtime::bank($userId),
+            'bank_adjustments' => $withReasons ? $bankAdjustments : array_map(fn($row) => ['reason' => null] + $row, $bankAdjustments),
             'suggestions' => $own ? Overtime::suggestions($userId, $today) : [],
             'rest_day_work' => Overtime::restDayWork([$userId], $since, $today),
+        ];
+    }
+
+    // The yearly statement article 81 asks employers to give each person: their service and, by
+    // it, the vacation days of their year $year of service and the dates to take them, with the
+    // days still left from earlier years. $year null is the latest year whose days have arrived,
+    // or the first. Statements go up to the year after the latest, so the next one can be printed
+    // ahead of its anniversary.
+    public static function statement(int $userId, ?int $year, string $today): array {
+        $person = self::person($userId);
+        $employment = self::employment($userId);
+        if (!$employment) throw new ApiException('Add a start date before printing a statement', 422);
+        $start = $employment['start_date'];
+        $rule = $employment['vacation_rule'] ?? self::companyRule();
+        $arrived = count(TimeOffRules::grants($start, $rule, $today));
+        $latest = $arrived + 1;
+        $year ??= max(1, $arrived);
+        if ($year > $latest) throw new ApiException("There are statements for years 1 to $latest", 422);
+        $grant = TimeOffRules::grant($start, $rule, $year);
+        $vacation = self::vacationFor($userId, $employment, $today);
+        $due = array_column($vacation['due'], null, 'year');
+        return [
+            'employer' => self::employer(),
+            'person' => $person,
+            'start_date' => $start,
+            'rule' => $rule,
+            // Years and months of service on $today, the date the statement is issued.
+            'service' => TimeOffRules::service($start, $today),
+            'year' => $year,
+            'years' => $latest,
+            // The date the year of service is complete, and the days that come with it.
+            'anniversary' => TimeOffRules::anniversary($start, $year),
+            'days' => $grant['days'],
+            'arrives' => $grant['date'],
+            'use_by' => $grant['use_by'],
+            // What's left of the year's days on $today, or null before they arrive.
+            'left' => $grant['date'] > $today ? null : ($due[$year]['days'] ?? 0),
+            'earlier' => array_values(array_filter($vacation['due'], fn($row) => $row['year'] < $year)),
+            'vacation_premium' => self::premium(),
+            'issued' => $today,
         ];
     }
 
@@ -158,9 +223,10 @@ final class TimeOff {
         return $events;
     }
 
-    // The Administration tab: the company's rule, how it saves overtime and the law's overtime
-    // limits, every active administrator and employee with their details, vacation and banked
-    // time, and the work logged on official rest days in the last year.
+    // The Administration tab: the company's rule, how it saves overtime, the law's overtime
+    // limits, when the vacation premium is paid and the employer's name, every active
+    // administrator and employee with their details, vacation and banked time, and the work
+    // logged on official rest days in the last year.
     public static function people(string $today): array {
         $companyRule = self::companyRule();
         $used = TimeOffRequests::vacationUsed();
@@ -191,6 +257,8 @@ final class TimeOff {
             'company_rule' => $companyRule,
             'overtime_saving' => Overtime::saving(),
             'overtime_limits' => Overtime::limits(),
+            'vacation_premium' => self::premium(),
+            'employer' => self::employer(),
             'people' => $people,
             'rest_day_work' => Overtime::restDayWork(null, TimeOffRules::addMonths($today, -12), $today),
         ];

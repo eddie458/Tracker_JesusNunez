@@ -11,7 +11,9 @@ declare(strict_types=1);
 final class Overtime {
     public const COMPENSATIONS = ['paid', 'saved'];
     public const LIMIT_FIELDS = ['week_hours', 'double_hours', 'triple_hours', 'day_hours', 'week_days'];
-    public const EMPTY_BANK = ['saved' => 0, 'waiting' => 0, 'used' => 0, 'requested' => 0, 'left' => 0];
+    public const EMPTY_BANK = ['saved' => 0, 'adjusted' => 0, 'waiting' => 0, 'used' => 0, 'requested' => 0, 'left' => 0];
+    // The most an adjustment of banked time can add or take away: 999 hours.
+    private const MOST_ADJUSTED = 59940;
     // How many days back Tracker looks for overtime in logged tasks, today included.
     public const SUGGESTION_DAYS = 14;
     // Less than this over the working day isn't worth suggesting, in minutes.
@@ -80,6 +82,48 @@ final class Overtime {
     // What waits for an administrator, earliest first, from people still active.
     public static function waiting(): array {
         return self::describe(Database::all(self::SELECT . " WHERE o.status = 'pending' AND u.is_active = 1 ORDER BY o.date, o.start_time, o.id"));
+    }
+
+    // How many entries from people still active wait for approval between two dates.
+    public static function waitingBetween(string $from, string $to): int {
+        return (int) Database::one("SELECT COUNT(*) AS n FROM overtime_entries o JOIN users u ON u.id = o.user_id
+            WHERE o.status = 'pending' AND u.is_active = 1 AND o.date BETWEEN ? AND ?", [$from, $to])['n'];
+    }
+
+    // Everyone's approved overtime between two dates, for payroll, in date and time order: each
+    // entry's minutes at double and triple pay, and what saved ones add to banked time. Only
+    // approved overtime is paid, so each week splits among its approved entries alone, including
+    // those just outside the dates; while some of a week still waits for approval, that can differ
+    // from the split the lists show, which counts what waits too.
+    public static function approvedBetween(string $from, string $to): array {
+        $rows = Database::all(self::SELECT . " WHERE o.status = 'approved' AND o.date BETWEEN ? AND ? ORDER BY o.date, o.start_time, o.id",
+            [TimeOffRules::weekStart($from), TimeOffRules::addDays(TimeOffRules::weekStart($to), 6)]);
+        $limits = self::limits();
+        $weeks = [];
+        foreach ($rows as $row) $weeks[(int) $row['user_id'] . ' ' . TimeOffRules::weekStart($row['date'])][] = self::times($row);
+        $split = [];
+        foreach ($weeks as $week) $split += TimeOffRules::splitWeek($week, $limits);
+        $entries = [];
+        foreach ($rows as $row) {
+            if ($row['date'] < $from || $row['date'] > $to) continue;
+            $entry = self::times($row);
+            $part = $split[$entry['id']];
+            $entries[] = [
+                'id' => $entry['id'],
+                'user_id' => (int) $row['user_id'],
+                'person' => $row['person'],
+                'date' => $row['date'],
+                'start_time' => $entry['start_time'],
+                'end_time' => $entry['end_time'],
+                'minutes' => TimeOffRules::minutes($entry['start_time'], $entry['end_time']),
+                'task' => $row['task_id'] === null ? null : ['id' => (int) $row['task_id'], 'name' => $row['task']],
+                'compensation' => $row['compensation'],
+                'double' => $part['double'],
+                'triple' => $part['triple'],
+                'banked' => $row['compensation'] === 'saved' ? TimeOffRules::banked($part, $row['bank_rate'] ?? TimeOffRules::DEFAULT_SAVING) : null,
+            ];
+        }
+        return $entries;
     }
 
     // What overtime would be, as the panel's fields change: its minutes at double and triple pay,
@@ -161,9 +205,10 @@ final class Overtime {
     }
 
     // Someone's banked time, in minutes: what approved overtime saved as time off added ('saved'),
-    // what saved overtime waiting for approval would add ('waiting'), what approved requests for
-    // banked time used and what those waiting for approval ask for ('requested'). What's left
-    // counts both kinds of request, as vacation does, but only approved overtime.
+    // what administrators added or took away by hand ('adjusted'), what saved overtime waiting
+    // for approval would add ('waiting'), what approved requests for banked time used and what
+    // those waiting for approval ask for ('requested'). What's left counts both kinds of request,
+    // as vacation does, but only approved overtime.
     public static function bank(int $userId): array {
         return self::banks($userId)[$userId] ?? self::EMPTY_BANK;
     }
@@ -177,8 +222,41 @@ final class Overtime {
             $banks[$entry['user_id']] ??= self::EMPTY_BANK;
             $banks[$entry['user_id']][$entry['status'] === 'approved' ? 'saved' : 'waiting'] += $entry['banked'];
         }
+        foreach (Database::all('SELECT user_id, SUM(minutes) AS minutes FROM banked_time_adjustments'
+                . ($userId === null ? '' : ' WHERE user_id = ?') . ' GROUP BY user_id', $userId === null ? [] : [$userId]) as $row) {
+            $banks[(int) $row['user_id']] ??= self::EMPTY_BANK;
+            $banks[(int) $row['user_id']]['adjusted'] = (int) $row['minutes'];
+        }
         foreach (TimeOffRequests::bankUsed($userId) as $id => $used) $banks[$id] = array_merge($banks[$id] ?? self::EMPTY_BANK, $used);
-        return array_map(fn($bank) => array_merge($bank, ['left' => $bank['saved'] - $bank['used'] - $bank['requested']]), $banks);
+        return array_map(fn($bank) => array_merge($bank, ['left' => $bank['saved'] + $bank['adjusted'] - $bank['used'] - $bank['requested']]), $banks);
+    }
+
+    // Someone's adjustments of banked time, newest first, with the name of the administrator who
+    // added each one.
+    public static function bankAdjustments(int $userId): array {
+        $rows = Database::all(
+            'SELECT a.id, a.minutes, a.effective_date, a.reason, a.created_at, u.name AS created_by
+               FROM banked_time_adjustments a LEFT JOIN users u ON u.id = a.created_by
+              WHERE a.user_id = ? ORDER BY a.effective_date DESC, a.id DESC', [$userId]);
+        return array_map(fn($row) => ['id' => (int) $row['id'], 'minutes' => (int) $row['minutes']] + $row, $rows);
+    }
+
+    // Adds $minutes of banked time, negative to take some away, or whatever leaves $left, and
+    // returns the adjustment's id and minutes.
+    public static function adjustBank(int $userId, int $adminId, ?int $minutes, ?int $left, string $date, string $reason): array {
+        return Database::transaction(function () use ($userId, $adminId, $minutes, $left, $date, $reason) {
+            // Adjustments to one person's banked time wait for each other, so "set what's left"
+            // sees the last one.
+            TimeOff::lockPerson($userId);
+            if ($left !== null) {
+                $minutes = $left - self::bank($userId)['left'];
+                if ($minutes === 0) throw new ApiException('Banked time left is already ' . TimeOffRules::duration($left), 422);
+                if (abs($minutes) > self::MOST_ADJUSTED) throw new ApiException('An adjustment can add or take away at most 999 hours', 422);
+            }
+            $id = Database::insert('INSERT INTO banked_time_adjustments (user_id, minutes, effective_date, reason, created_by, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)', [$userId, $minutes, $date, $reason, $adminId, gmdate('Y-m-d H:i:s')]);
+            return ['id' => $id, 'minutes' => $minutes];
+        });
     }
 
     // Days in the last two weeks when someone logged more than their working day and hasn't yet

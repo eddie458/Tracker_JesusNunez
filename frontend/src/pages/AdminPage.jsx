@@ -6,6 +6,7 @@ import AddPersonPanel from '../components/admin/AddPersonPanel.jsx';
 import { DayOffPanel } from '../components/admin/DaysOff.jsx';
 import EditUserDialog from '../components/admin/EditUserDialog.jsx';
 import { LimitsPanel, SavingPanel } from '../components/admin/Overtime.jsx';
+import { EmployerPanel, PremiumPanel } from '../components/admin/Payroll.jsx';
 import PeopleTab from '../components/admin/PeopleTab.jsx';
 import { KindPanel } from '../components/admin/PermissionKinds.jsx';
 import ProjectsTab, { ProjectPanel } from '../components/admin/ProjectsTab.jsx';
@@ -46,7 +47,7 @@ export default function AdminPage() {
   // 'overtime-5'.
   const [deciding, setDeciding] = useState(null);
   // The side panel open, if any: { kind: 'person' | 'edit' | 'project' | 'access' | 'employment'
-  // | 'adjust' | 'policy' | 'saving' | 'limits' | 'day-off' | 'permission-kind', ... }.
+  // | 'adjust' | 'policy' | 'saving' | 'premium' | 'employer' | 'limits' | 'day-off' | 'permission-kind', ... }.
   const [panel, setPanel] = useState(null);
   // Bumped after a change that Viewer access or Time off shows, so they reload.
   const [revision, setRevision] = useState(0);
@@ -184,7 +185,8 @@ export default function AdminPage() {
             <TimeOffTab revision={revision} waiting={waiting} deciding={deciding} onDecide={decide} onDecideOvertime={decideEntry}
               onEdit={(person, context) => setPanel({ kind: 'employment', person, ...context })}
               onAdjust={(person, context) => setPanel({ kind: 'adjust', person, ...context })} onPolicy={context => setPanel({ kind: 'policy', ...context })}
-              onSaving={saving => setPanel({ kind: 'saving', saving })} onLimits={set => setPanel({ kind: 'limits', set })}
+              onSaving={saving => setPanel({ kind: 'saving', saving })} onPremium={premium => setPanel({ kind: 'premium', premium })}
+              onEmployer={employer => setPanel({ kind: 'employer', employer })} onLimits={set => setPanel({ kind: 'limits', set })}
               onAddDayOff={() => setPanel({ kind: 'day-off' })} onRemoveDayOff={removeDay}
               onEditKind={permissionKind => setPanel({ kind: 'permission-kind', permissionKind })} />
           )}
@@ -211,13 +213,20 @@ export default function AdminPage() {
       )}
       {panel?.kind === 'adjust' && (
         <AdjustPanel person={panel.person} today={panel.today} onClose={() => setPanel(null)}
-          onSaved={person => done(`Adjusted the vacation days for ${person.name}.`)} />
+          onSaved={(person, balance) => done(`Adjusted the ${balance === 'bank' ? 'banked time' : 'vacation days'} for ${person.name}.`)} />
       )}
       {panel?.kind === 'policy' && (
         <PolicyPanel companyRule={panel.companyRule} onClose={() => setPanel(null)} onSaved={() => done('Saved when vacation days start.')} />
       )}
       {panel?.kind === 'saving' && (
         <SavingPanel saving={panel.saving} onClose={() => setPanel(null)} onSaved={() => done('Saved how overtime is saved as time off.')} />
+      )}
+      {panel?.kind === 'premium' && (
+        <PremiumPanel premium={panel.premium} onClose={() => setPanel(null)} onSaved={() => done('Saved when the vacation premium is paid.')} />
+      )}
+      {panel?.kind === 'employer' && (
+        <EmployerPanel employer={panel.employer} onClose={() => setPanel(null)}
+          onSaved={name => done(name ? 'Saved the employer’s name for the yearly statements.' : 'The yearly statements now leave the employer’s name blank.')} />
       )}
       {panel?.kind === 'limits' && (
         <LimitsPanel set={panel.set} onClose={() => setPanel(null)}

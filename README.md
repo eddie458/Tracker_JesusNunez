@@ -49,9 +49,10 @@ that viewer can read. Those users need not be the administrator making the grant
   account.
 - **Time off** lists the requests and overtime waiting for approval (the tab
   shows how many), everyone's start date, working days, rule, vacation days and
-  banked time left, work logged on official rest days, the company's days off,
-  the kinds of permission, the company's rules for vacation and overtime, and
-  the law's overtime limits. See [Time off](#time-off).
+  banked time left, the payroll export for a pay period, work logged on official
+  rest days, the company's days off, the kinds of permission, the company's
+  rules for vacation, overtime and the vacation premium, and the law's overtime
+  limits. See [Time off](#time-off).
 
 In **People**, use **Edit** to change someone's name, email, role, active
 status, or password. Leave the new-password fields blank to keep the existing
@@ -261,8 +262,9 @@ cd frontend && npm test
 
 **Time off**, for administrators and employees, counts your vacation days from
 your start date as the Ley Federal del Trabajo sets them out, keeps your
-overtime and banked time, and shows a month calendar with Mexico's official
-rest days.
+overtime and banked time, and shows a calendar of the month or the year with
+Mexico's official rest days. Administrators prepare payroll from it and print
+each person's yearly statement.
 
 - **Vacation days (article 76).** 12 days for the first year of service and 2
   more for each year after, up to 20 in the fifth. From then on, 2 more every
@@ -284,10 +286,14 @@ rest days.
 The page shows the days you have left, when the oldest are due, when the next
 ones arrive and your next time off. A statement lists each year's days as they
 arrived, each adjustment with its reason and each request that holds days, with
-a running total. The calendar marks official rest days, the company's days off,
-the days you don't work, your time off, anniversaries and use-by dates; on
-phones it lists the month's days that have something on them. Dates are counted
-in Mexico City time.
+a running total; **Yearly statement** under it opens the one article 81 asks
+for (see [Payroll and yearly statements](#payroll-and-yearly-statements)). The
+calendar marks official rest days, the company's days off, the days you don't
+work, your time off, overtime, anniversaries and use-by dates. **Month** shows a
+month, as a grid from tablet widths and on phones as a list of the days that
+have something on them; **Year** shows twelve small months, with a dot for
+overtime, the day vacation days arrive and a use-by date, and a month's name
+opens it. Dates are counted in Mexico City time.
 
 **Request time off** asks for vacation, in whole days (article 78), or a
 permission of a kind the administrators keep, in whole days or part of a day.
@@ -305,6 +311,14 @@ inside approved vacation gives that day back.
 employee from tablet widths, and a list of the time off on phones. It shows
 vacation, banked time or permission, never the reason, and the kind of
 permission only to administrators and to the person it belongs to.
+
+A person's page, opened from **Administration** or, for viewers, from
+**People**, has their time off on a **Time off** tab beside the dashboard: their
+figures, calendar, vacation days, banked time, requests and overtime.
+Viewers read it without the reasons or the kinds of permission and change
+nothing. Administrators can also cancel the person's time off until it ends and
+their overtime while it waits or once approved, and open their yearly
+statement.
 
 ### Overtime and banked time
 
@@ -344,10 +358,13 @@ triple hours, and **Banked time** adds up what's saved, used and requested.
 
 In **Administration → Time off**, administrators set each person's start date
 (their fecha de ingreso), working days and rule, and the company's rule.
-**Adjust** adds days, takes them away, or sets what's left (Tracker records the
-difference). Each adjustment has a date and a reason the person sees; use one,
-for example, for days taken before Tracker. Adjustments can't be changed or
-removed; to undo one, add the opposite.
+**Adjust** changes vacation days or banked time: it adds some, takes some away,
+or sets what's left (Tracker records the difference). Banked time is adjusted in
+hours, by the quarter hour. Each adjustment has a date and a reason the person
+sees; use one, for example, for days taken or overtime banked before Tracker.
+Adjustments can't be changed or removed; to undo one, add the opposite. A
+person's name opens their page at its **Time off** tab, and **Statement** opens
+their yearly statement.
 
 The same tab holds the rest:
 
@@ -360,6 +377,8 @@ The same tab holds the rest:
 - **People** shows each person's vacation days and banked time left. **Edit**
   sets the length of their working day too (8 hours unless changed), which
   overtime is counted from and a whole day of banked time spends.
+- **Payroll** adds up a pay period for each person; see
+  [Payroll and yearly statements](#payroll-and-yearly-statements).
 - **Work on official rest days** lists the days in the last year anyone logged
   time on an official rest day, for payroll.
 - **Days off** adds the company's own days off and election days, one or up to
@@ -372,11 +391,54 @@ The same tab holds the rest:
   (unpaid), Medical appointment, Bereavement, Paternity (5 working days, article
   132), Maternity (84 days, article 170) and Sick leave (unpaid, with an IMSS
   certificate).
-- **Policy** sets when vacation days start and whether overtime can be saved as
-  time off: at the pay rate (the default), hour for hour, or not at all.
+- **Policy** sets when vacation days start, whether overtime can be saved as
+  time off (at the pay rate, the default, hour for hour, or not at all), when
+  the vacation premium is paid, and the employer's name the yearly statements
+  show.
 - **Overtime limits** keeps the law's limits by the date each set starts,
   seeded with the decree's from May 1, 2026. **Add limits** or **Edit** when the
   law changes; overtime already logged splits again at once.
+
+### Payroll and yearly statements
+
+**Payroll**, in **Administration → Time off**, adds up a pay period so payroll
+can be prepared without retyping anything: a fortnight (the 1st to the 15th, or
+the 16th to the month's end), a week (Monday to Sunday), a month, or any dates up
+to a year. For each active administrator and employee, and anyone deactivated
+since who has something in it (marked as deactivated), it shows:
+
+- overtime paid at double and at triple, with the days it fell on, as each week
+  splits at the limits in force (see [Overtime and banked time](#overtime-and-banked-time));
+- overtime saved as time off, and the banked time it adds;
+- work on official rest days, paid double on top of the day's pay (article 75);
+- vacation days taken, and the vacation premium's days;
+- paid and unpaid permissions, in whole days and in hours on part days, a kind
+  that uses vacation days counting as vacation;
+- banked time taken, in hours and whole days.
+
+Only what's approved counts; the section says how many requests and entries of
+overtime in the period still wait for approval. **Download summary** saves a row
+for each person and **Download each item** a row for each overtime entry, day of
+work on a rest day, request and premium, as CSV files: UTF-8 with a byte order
+mark and Windows line ends, hours as decimals (1.50 is an hour and a half), so a
+spreadsheet or payroll software opens them as they are.
+
+**The vacation premium (article 80)** is at least 25% of the wages for the
+vacation days. **Policy** says when the company pays it, which decides the
+premium days payroll counts: **When the days are taken** (the default) counts
+each vacation day taken in the period; **On each anniversary** counts a year's
+days on the date they arrive, for people still active.
+
+**The yearly statement (article 81)** states a person's service and, by it,
+their vacation days for a year of service, when they arrive and the date to take
+them by, with the days still left from that year and earlier ones and when the
+premium is paid. It has the Spanish and the English side by side, opens on its
+own page to print and sign, and leaves the employer's name blank until an
+administrator adds it in **Policy**. Each person opens their own from **Yearly
+statement** on **Time off**; administrators open anyone's from **Statement** in
+**Administration → Time off** or from their page. It shows the latest year whose
+days have arrived, and **Year of service** chooses another, up to the next one,
+so it can be printed ahead of the anniversary.
 
 ### Updating an existing database
 
@@ -385,7 +447,9 @@ the updated API (fresh databases include them in `api/schema.sql`). This applies
 [migration 005](api/migrations/005_time_off.sql), then
 [migration 006](api/migrations/006_time_off_requests.sql) for requests, kinds of
 permission and days off, then [migration 007](api/migrations/007_overtime.sql)
-for overtime, banked time, the overtime limits and the working day's length:
+for overtime, banked time, the overtime limits and the working day's length,
+then [migration 008](api/migrations/008_payroll.sql) for banked time adjusted by
+hand and room for the integration permissions for time off:
 
 ```bash
 php api/migrate_time_off.php
@@ -400,6 +464,7 @@ temporary SQLite database, never the app's:
 ```bash
 php api/tests/time_off.php
 php api/tests/overtime.php
+php api/tests/payroll.php
 ```
 
 ## Account
@@ -525,8 +590,8 @@ php api/tests/task_import.php
 ## AI integrations and Notes
 
 Open **Account → Integrations**, choose **New token** and name the client. Choose
-**Read notes**, **Save notes**, **Read tasks**, **Log tasks**, **Edit tasks**, or
-**List projects** as needed. Set the token’s lifetime and project access, then copy the secret
+**Read notes**, **Save notes**, **Read tasks**, **Log tasks**, **Edit tasks**,
+**List projects**, **Read time off** or **Log overtime** as needed. Set the token’s lifetime and project access, then copy the secret
 from the panel into the client’s credential settings; it is shown only once.
 Each token shows its status, permissions and projects, when it expires and when
 it was last used, and **Revoke** ends its access. Tokens act on behalf of the
@@ -562,6 +627,8 @@ Send `Authorization: Bearer <token>` with agent requests over HTTPS in productio
 | `GET /api/v1/tasks` | Read existing time entries and their notes |
 | `POST /api/v1/tasks` | Log a timed task |
 | `PATCH /api/v1/tasks/{task_id}` | Change an existing task |
+| `GET /api/v1/time-off` | Read your vacation days, banked time, time off and overtime |
+| `POST /api/v1/overtime` | Log overtime for an administrator to approve |
 | `POST /api/mcp` | Discover and call authorized tools through Streamable HTTP |
 
 A token with **Read notes** (`notes:read`) can use `GET /api/v1/notes` or the
@@ -616,8 +683,32 @@ curl --fail-with-body -X PATCH https://tracker.jesusnunez.top/api/v1/tasks/42 \
   --data '{"request_id":"edit-2026-12-04-01","end_time":"17:30","notes":"Finished the import review."}'
 ```
 
-Use the same `request_id` and payload when retrying any write. A new note or
-task returns HTTP 201 with the saved `id`, and an edit returns HTTP 200. A
+A token with **Read time off** (`time-off:read`) can use `GET /api/v1/time-off`
+or the MCP `get_time_off` tool to read the account's own time off: the vacation
+days left, the days due and their use-by dates and the next to arrive (or
+`null` before a start date is added), the banked time left, waiting and
+requested, the requests waiting or approved that haven't ended, the overtime
+from the last 30 days with its rate and what it adds to banked time, and the
+next official rest day. It never returns the reasons given for requests.
+
+A token with **Log overtime** (`overtime:create`) can use `POST /api/v1/overtime`
+or the MCP `log_overtime` tool. Send a `request_id`, the `date` (from 30 days ago
+to 30 days ahead), `start_time`, `end_time` and `compensation`: `paid`, or
+`saved` as time off when the company allows it. `task_id` links one of the
+tasks **Read tasks** would list for the token. The overtime waits for an
+administrator's approval, as when it's logged in Tracker, and the reply says
+how it splits at double and triple pay and any of the law's limits it goes past.
+
+```sh
+curl --fail-with-body https://tracker.jesusnunez.top/api/v1/overtime \
+  -H "Authorization: Bearer $TRACKER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"request_id":"overtime-2026-12-04-01","date":"2026-12-04","start_time":"18:00","end_time":"20:00","compensation":"paid"}'
+```
+
+Use the same `request_id` and payload when retrying any write. A new note,
+task or entry of overtime returns HTTP 201 with the saved `id`, and an edit
+returns HTTP 200. A
 replay returns HTTP 200 with the same `id` and `replayed: true` and saves
 nothing again, so a retried edit never overwrites later changes. Reusing the ID
 with different content returns HTTP 409. Tokens can complete up to 60 requests
@@ -637,8 +728,8 @@ per minute.
   [GPT Actions setup](https://developers.openai.com/api/docs/actions/getting-started)
 
 Run `php api/tests/integrations.php` to verify token ownership, note and task
-reads, task edits, project access, revocation, and write retries using a
-disposable SQLite database.
+reads, task edits, time off reads, logged overtime, project access, revocation,
+and write retries using a disposable SQLite database.
 
 ## Task evidence attachments
 
@@ -713,7 +804,9 @@ php api/tests/attachments.php
 | GET | `/api/time-off/summary?user_id=` | self / admin / assigned viewer (no reasons) |
 | GET | `/api/time-off/calendar?from=&to=&user_id=` | rest days: authenticated; someone's dates: self / admin / assigned viewer |
 | GET | `/api/time-off/people` | admin |
-| PUT | `/api/time-off/people/{id}` (start date, working days and day length, rule) · `/api/time-off/policy` (`vacation_rule`, `overtime_saving`) · POST `/api/time-off/people/{id}/adjustments` | admin |
+| PUT | `/api/time-off/people/{id}` (start date, working days and day length, rule) · `/api/time-off/policy` (`vacation_rule`, `overtime_saving`, `vacation_premium`, `employer`) · POST `/api/time-off/people/{id}/adjustments` · `/bank-adjustments` | admin |
+| GET | `/api/time-off/payroll?from=&to=` (up to a year) | admin |
+| GET | `/api/time-off/statement?user_id=&year=` | admin / employee, own |
 | GET | `/api/time-off/team?from=&to=` (up to three months) | authenticated; viewers see assigned people |
 | GET | `/api/time-off/requests/preview?type=&kind_id=&start_date=&end_date=&start_time=&end_time=` · POST `/api/time-off/requests` | admin / employee, own |
 | POST | `/api/time-off/requests/{id}/cancel` | own before it starts / admin |
