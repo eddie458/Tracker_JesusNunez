@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { decideTimeOffRequest, listWaitingRequests, removeDayOff } from '../api/timeOff.js';
+import { decideOvertime, decideTimeOffRequest, listWaitingRequests, removeDayOff } from '../api/timeOff.js';
 import { deactivateUser, deleteProject, listProjects, listUsers } from '../api/users.js';
 import AccessTab, { AccessPanel } from '../components/admin/AccessTab.jsx';
 import AddPersonPanel from '../components/admin/AddPersonPanel.jsx';
 import { DayOffPanel } from '../components/admin/DaysOff.jsx';
 import EditUserDialog from '../components/admin/EditUserDialog.jsx';
+import { LimitsPanel, SavingPanel } from '../components/admin/Overtime.jsx';
 import PeopleTab from '../components/admin/PeopleTab.jsx';
 import { KindPanel } from '../components/admin/PermissionKinds.jsx';
 import ProjectsTab, { ProjectPanel } from '../components/admin/ProjectsTab.jsx';
@@ -17,6 +18,7 @@ import PageHeader from '../components/ui/PageHeader.jsx';
 import { TabList, TabPanel, useTab, useTabIds } from '../components/ui/Tabs.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { fmtDuration } from '../utils/format.js';
 import { dateText, requestKindText, requestWhen } from '../utils/timeOff.js';
 
 const TABS = [
@@ -37,12 +39,14 @@ export default function AdminPage() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  // Requests for time off waiting for approval: null until they load.
+  // Requests for time off and overtime waiting for approval, { requests, overtime }: null until
+  // they load.
   const [waiting, setWaiting] = useState(null);
-  // The request being approved or declined, while it saves.
+  // The request or overtime being approved or declined while it saves, as 'request-3' or
+  // 'overtime-5'.
   const [deciding, setDeciding] = useState(null);
   // The side panel open, if any: { kind: 'person' | 'edit' | 'project' | 'access' | 'employment'
-  // | 'adjust' | 'policy' | 'day-off' | 'permission-kind', ... }.
+  // | 'adjust' | 'policy' | 'saving' | 'limits' | 'day-off' | 'permission-kind', ... }.
   const [panel, setPanel] = useState(null);
   // Bumped after a change that Viewer access or Time off shows, so they reload.
   const [revision, setRevision] = useState(0);
@@ -56,7 +60,7 @@ export default function AdminPage() {
       const [people, list, pending] = await Promise.all([listUsers(), listProjects(), listWaitingRequests()]);
       setUsers(people);
       setProjects(list);
-      setWaiting(pending.requests);
+      setWaiting({ requests: pending.requests, overtime: pending.overtime ?? [] });
     } catch (err) { setError(err.message); }
     finally { setLoading(false); }
   }, []);
@@ -101,10 +105,33 @@ export default function AdminPage() {
       confirmLabel: 'Decline request',
       cancelLabel: 'Keep it waiting',
     }))) return;
-    setDeciding(request.id);
+    setDeciding(`request-${request.id}`);
     try {
       await decideTimeOffRequest(request.id, decision);
       await done(`${decision === 'approve' ? 'Approved' : 'Declined'} ${first}’s request for ${when}.`);
+    } catch (err) {
+      show(err.message, { tone: 'error' });
+      await load();
+    } finally {
+      setDeciding(null);
+    }
+  };
+
+  // Approving overtime makes it count for pay or banked time; declining, which asks first, leaves
+  // it out.
+  const decideEntry = async (entry, decision) => {
+    const first = entry.person.split(' ')[0];
+    const when = `${dateText(entry.date, { month: 'short', year: false })}, ${entry.start_time}–${entry.end_time}`;
+    if (decision === 'decline' && !(await confirm({
+      title: `Decline ${first}’s overtime?`,
+      message: `${fmtDuration(entry.minutes)} on ${when}. ${first} sees it as declined and can log it again.`,
+      confirmLabel: 'Decline overtime',
+      cancelLabel: 'Keep it waiting',
+    }))) return;
+    setDeciding(`overtime-${entry.id}`);
+    try {
+      await decideOvertime(entry.id, decision);
+      await done(`${decision === 'approve' ? 'Approved' : 'Declined'} ${first}’s overtime on ${when}.`);
     } catch (err) {
       show(err.message, { tone: 'error' });
       await load();
@@ -124,9 +151,10 @@ export default function AdminPage() {
     catch (err) { show(err.message, { tone: 'error' }); }
   };
 
-  // The Time off tab shows how many requests wait for approval.
-  const tabs = TABS.map(item => (item.id === 'time-off' && waiting?.length
-    ? { ...item, count: waiting.length, countLabel: `${waiting.length} waiting for approval` } : item));
+  // The Time off tab shows how many requests and entries of overtime wait for approval.
+  const waitingCount = waiting ? waiting.requests.length + waiting.overtime.length : 0;
+  const tabs = TABS.map(item => (item.id === 'time-off' && waitingCount
+    ? { ...item, count: waitingCount, countLabel: `${waitingCount} waiting for approval` } : item));
 
   const action = {
     people: <button type="button" className="btn-band-primary" onClick={() => setPanel({ kind: 'person', role: 'employee' })}><Icon name="plus" className="h-4 w-4" />Add person</button>,
@@ -153,9 +181,10 @@ export default function AdminPage() {
             <AccessTab users={users} revision={revision} onChange={(viewer, current) => setPanel({ kind: 'access', viewer, current })} />
           )}
           {tab === 'time-off' && (
-            <TimeOffTab revision={revision} waiting={waiting} deciding={deciding} onDecide={decide}
+            <TimeOffTab revision={revision} waiting={waiting} deciding={deciding} onDecide={decide} onDecideOvertime={decideEntry}
               onEdit={(person, context) => setPanel({ kind: 'employment', person, ...context })}
               onAdjust={(person, context) => setPanel({ kind: 'adjust', person, ...context })} onPolicy={context => setPanel({ kind: 'policy', ...context })}
+              onSaving={saving => setPanel({ kind: 'saving', saving })} onLimits={set => setPanel({ kind: 'limits', set })}
               onAddDayOff={() => setPanel({ kind: 'day-off' })} onRemoveDayOff={removeDay}
               onEditKind={permissionKind => setPanel({ kind: 'permission-kind', permissionKind })} />
           )}
@@ -186,6 +215,13 @@ export default function AdminPage() {
       )}
       {panel?.kind === 'policy' && (
         <PolicyPanel companyRule={panel.companyRule} onClose={() => setPanel(null)} onSaved={() => done('Saved when vacation days start.')} />
+      )}
+      {panel?.kind === 'saving' && (
+        <SavingPanel saving={panel.saving} onClose={() => setPanel(null)} onSaved={() => done('Saved how overtime is saved as time off.')} />
+      )}
+      {panel?.kind === 'limits' && (
+        <LimitsPanel set={panel.set} onClose={() => setPanel(null)}
+          onSaved={limits => done(`Saved the overtime limits from ${dateText(limits.starts_on)}.`)} />
       )}
       {panel?.kind === 'day-off' && <DayOffPanel onClose={() => setPanel(null)} onSaved={done} />}
       {panel?.kind === 'permission-kind' && (

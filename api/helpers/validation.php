@@ -166,16 +166,17 @@ function v_optional_text($value, string $field, int $max): ?string {
     return v_string($value, $field, 1, $max);
 }
 
-// A request for time off: vacation, or a permission of kind_id, from start_date to end_date
-// (the same day when left out), or part of one day from start_time to end_time. Vacation is
-// whole days from today on; a permission can start up to 30 days back, for a sick day reported
-// afterwards. A request covers at most 366 days and ends at most two years ahead.
+// A request for time off: vacation, a permission of kind_id, or banked time, from start_date
+// to end_date (the same day when left out), or part of one day from start_time to end_time.
+// Vacation is whole days from today on; a permission or banked time can start up to 30 days
+// back, for a sick day or an early finish reported afterwards. A request covers at most 366
+// days and ends at most two years ahead.
 function v_time_off_request(array $body, string $today): array {
     $type = $body['type'] ?? null;
-    if (!in_array($type, TimeOffRequests::TYPES, true)) throw new ApiException('type must be vacation or permission', 422);
+    if (!in_array($type, TimeOffRequests::TYPES, true)) throw new ApiException('type must be vacation, permission or banked', 422);
     $kind = $body['kind_id'] ?? null;
     if ($type === 'permission') $kind = v_record_id($kind, 'kind_id');
-    elseif ($kind !== null) throw new ApiException('Vacation has no kind_id', 422);
+    elseif ($kind !== null) throw new ApiException('Only a permission has a kind_id', 422);
     $start = v_date($body['start_date'] ?? null, 'start_date');
     $end = ($body['end_date'] ?? null) === null ? $start : v_date($body['end_date'], 'end_date');
     if ($end < $start) throw new ApiException('end_date must be on or after start_date', 422);
@@ -190,7 +191,9 @@ function v_time_off_request(array $body, string $today): array {
         if ($to <= $from) throw new ApiException('end_time must be after start_time', 422);
     }
     if ($type === 'vacation' && $start < $today) throw new ApiException('Vacation can’t start before today', 422);
-    if ($start < TimeOffRules::addDays($today, -30)) throw new ApiException('A permission can start at most 30 days ago', 422);
+    if ($start < TimeOffRules::addDays($today, -30)) {
+        throw new ApiException($type === 'banked' ? 'Banked time can start at most 30 days ago' : 'A permission can start at most 30 days ago', 422);
+    }
     if ($end > TimeOffRules::addMonths($today, 24)) throw new ApiException('Time off can be asked for at most two years ahead', 422);
     if (TimeOffRules::daysBetween($start, $end) > 366) throw new ApiException('A request can cover at most 366 days', 422);
     return ['type' => $type, 'kind_id' => $kind, 'start_date' => $start, 'end_date' => $end, 'start_time' => $from, 'end_time' => $to,
@@ -216,4 +219,50 @@ function v_time_off_kind(array $body): array {
     }
     return ['name' => v_string($body['name'] ?? null, 'name', 1, 60), 'paid' => $paid, 'uses' => $uses, 'days' => $days, 'day_unit' => $unit,
         'note' => v_optional_text($body['note'] ?? null, 'note', 200), 'active' => $active];
+}
+
+// The length of a working day in minutes: from 1 hour to 12, in quarter hours.
+function v_day_minutes($value): int {
+    if (!is_int($value) || $value < 60 || $value > 720 || $value % 15) {
+        throw new ApiException('day_minutes must be from 60 to 720, in steps of 15', 422);
+    }
+    return $value;
+}
+
+function v_overtime_saving($value): string {
+    if (!in_array($value, TimeOffRules::SAVING, true)) throw new ApiException('overtime_saving must be pay_rate, hour_for_hour or off', 422);
+    return $value;
+}
+
+// Overtime: a date from 30 days ago to 30 days ahead, start and end times on it, whether it's
+// paid or saved as time off, and the task it was for, if any.
+function v_overtime_entry(array $body, string $today): array {
+    $date = v_date($body['date'] ?? null, 'date');
+    if ($date < TimeOffRules::addDays($today, -30) || $date > TimeOffRules::addDays($today, 30)) {
+        throw new ApiException('Overtime can be logged from 30 days ago to 30 days ahead', 422);
+    }
+    $start = v_time($body['start_time'] ?? null, 'start_time');
+    $end = v_time($body['end_time'] ?? null, 'end_time');
+    if ($end <= $start) throw new ApiException('end_time must be after start_time', 422);
+    $compensation = $body['compensation'] ?? null;
+    if (!in_array($compensation, Overtime::COMPENSATIONS, true)) throw new ApiException('compensation must be paid or saved', 422);
+    $task = $body['task_id'] ?? null;
+    return ['date' => $date, 'start_time' => $start, 'end_time' => $end, 'compensation' => $compensation,
+        'task_id' => $task === null ? null : v_record_id($task, 'task_id')];
+}
+
+// A set of the law's overtime limits and the date it starts: the ordinary week's hours, the
+// overtime hours a week paid double and then triple, and the overtime hours a day and days a
+// week allowed. Whole numbers in sensible ranges.
+function v_overtime_limits(array $body): array {
+    v_allowed_fields($body, ['starts_on', ...Overtime::LIMIT_FIELDS]);
+    $start = v_date($body['starts_on'] ?? null, 'starts_on');
+    if ($start < '2000-01-01' || $start > '2100-12-31') throw new ApiException('starts_on must be from 2000 to 2100', 422);
+    $set = ['starts_on' => $start];
+    foreach (['week_hours' => [1, 72], 'double_hours' => [0, 40], 'triple_hours' => [0, 40], 'day_hours' => [1, 12], 'week_days' => [1, 7]] as $field => [$least, $most]) {
+        $value = $body[$field] ?? null;
+        if (!is_int($value) || $value < $least || $value > $most) throw new ApiException("$field must be a whole number from $least to $most", 422);
+        $set[$field] = $value;
+    }
+    return $set;
 }

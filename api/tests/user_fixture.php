@@ -73,6 +73,13 @@ $router->put('/api/time-off/kinds/{id}', [TimeOffController::class,'updateKind']
 $router->get('/api/time-off/days-off', [TimeOffController::class,'daysOff']);
 $router->post('/api/time-off/days-off', [TimeOffController::class,'addDaysOff']);
 $router->del('/api/time-off/days-off/{id}', [TimeOffController::class,'removeDayOff']);
+$router->get('/api/time-off/overtime/preview', [TimeOffController::class,'previewOvertime']);
+$router->post('/api/time-off/overtime', [TimeOffController::class,'logOvertime']);
+$router->post('/api/time-off/overtime/{id}/cancel', [TimeOffController::class,'cancelOvertime']);
+$router->post('/api/time-off/overtime/{id}/approve', [TimeOffController::class,'approveOvertime']);
+$router->post('/api/time-off/overtime/{id}/decline', [TimeOffController::class,'declineOvertime']);
+$router->post('/api/time-off/overtime-limits', [TimeOffController::class,'addLimits']);
+$router->put('/api/time-off/overtime-limits/{id}', [TimeOffController::class,'saveLimits']);
 try {
     if (!($request->method === 'POST' && $request->path === '/api/auth/login')) Auth::verifyCsrf($request);
     $router->dispatch($request);

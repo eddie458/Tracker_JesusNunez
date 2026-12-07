@@ -67,6 +67,27 @@ const CHECKS = [
       await expect(page.getByText('Alex Rivera').first()).toBeVisible();
     },
   },
+  {
+    name: 'log overtime panel', path: '/time-off', role: 'admin', dialog: 'Log overtime',
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Log overtime' }).click();
+      const panel = page.getByRole('dialog', { name: 'Log overtime' });
+      await panel.getByRole('button', { name: 'Use 17:35–20:05, 2h 30m' }).click();
+      await expect(panel.getByRole('status')).toContainText('This week');
+    },
+  },
+  {
+    name: 'request banked time panel', path: '/time-off', role: 'employee', dialog: 'Request time off',
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Request time off' }).click();
+      const panel = page.getByRole('dialog', { name: 'Request time off' });
+      await panel.getByText('Banked time', { exact: true }).click();
+      await panel.getByLabel('First day').fill('2026-12-11');
+      await expect(panel.getByRole('status')).toContainText('banked time left');
+    },
+  },
+  { name: 'overtime limits panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Edit the limits from May 1, 2026' }).click(), dialog: 'Edit overtime limits' },
+  { name: 'overtime saving panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Change how overtime is saved as time off' }).click(), dialog: 'Overtime saved as time off' },
   { name: 'day off panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Add day off' }).click(), dialog: 'Add a day off' },
   { name: 'kind of permission panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Edit Paternity' }).click(), dialog: 'Edit kind of permission' },
   { name: 'profile settings', path: '/account', role: 'admin' },

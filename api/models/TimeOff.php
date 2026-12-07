@@ -1,11 +1,15 @@
 <?php
 declare(strict_types=1);
 
-// Each person's employment details, the company's vacation rule and the balance adjustments,
-// and the summaries built from them. TimeOffRules does the arithmetic.
+// Each person's employment details, the company's settings and the balance adjustments, and
+// the summaries built from them. TimeOffRules does the arithmetic; Overtime keeps overtime and
+// banked time.
 final class TimeOff {
     // Time off is kept for the people who use the workspace.
     public const ROLES = ['admin', 'employee'];
+    // The working days and the day's length of someone whose details aren't in Tracker yet.
+    public const WEEKDAYS = [1, 2, 3, 4, 5];
+    public const DAY_MINUTES = 480;
     private const RULE_SETTING = 'time_off.vacation_rule';
 
     // An active administrator or employee, or a 404.
@@ -18,30 +22,39 @@ final class TimeOff {
     }
 
     public static function companyRule(): string {
-        $row = Database::one('SELECT value FROM app_settings WHERE name = ?', [self::RULE_SETTING]);
-        return $row && in_array($row['value'], TimeOffRules::RULES, true) ? $row['value'] : TimeOffRules::DEFAULT_RULE;
+        $rule = self::setting(self::RULE_SETTING);
+        return in_array($rule, TimeOffRules::RULES, true) ? $rule : TimeOffRules::DEFAULT_RULE;
     }
 
     public static function setCompanyRule(string $rule): void {
+        self::saveSetting(self::RULE_SETTING, $rule);
+    }
+
+    // A company setting from app_settings, or null when it has never been set.
+    public static function setting(string $name): ?string {
+        return Database::one('SELECT value FROM app_settings WHERE name = ?', [$name])['value'] ?? null;
+    }
+
+    public static function saveSetting(string $name, string $value): void {
         $now = gmdate('Y-m-d H:i:s');
         Database::exec('INSERT INTO app_settings (name, value, updated_at) VALUES (?, ?, ?) '
-            . self::onConflict('name') . ' value = ?, updated_at = ?', [self::RULE_SETTING, $rule, $now, $rule, $now]);
+            . self::onConflict('name') . ' value = ?, updated_at = ?', [$name, $value, $now, $value, $now]);
     }
 
     public static function employment(int $userId): ?array {
-        $row = Database::one('SELECT start_date, work_days, vacation_rule FROM employment_details WHERE user_id = ?', [$userId]);
+        $row = Database::one('SELECT start_date, work_days, day_minutes, vacation_rule FROM employment_details WHERE user_id = ?', [$userId]);
         return $row ? self::employmentRow($row) : null;
     }
 
-    // $rule null follows the company's rule.
-    public static function saveEmployment(int $userId, string $start, array $workDays, ?string $rule): void {
-        Database::transaction(function () use ($userId, $start, $workDays, $rule) {
+    // $rule null follows the company's rule. $dayMinutes is the length of the working day.
+    public static function saveEmployment(int $userId, string $start, array $workDays, ?string $rule, int $dayMinutes = self::DAY_MINUTES): void {
+        Database::transaction(function () use ($userId, $start, $workDays, $rule, $dayMinutes) {
             self::lockPerson($userId);
             $now = gmdate('Y-m-d H:i:s');
             $days = implode(',', $workDays);
-            Database::exec('INSERT INTO employment_details (user_id, start_date, work_days, vacation_rule, updated_at) VALUES (?, ?, ?, ?, ?) '
-                . self::onConflict('user_id') . ' start_date = ?, work_days = ?, vacation_rule = ?, updated_at = ?',
-                [$userId, $start, $days, $rule, $now, $start, $days, $rule, $now]);
+            Database::exec('INSERT INTO employment_details (user_id, start_date, work_days, day_minutes, vacation_rule, updated_at) VALUES (?, ?, ?, ?, ?, ?) '
+                . self::onConflict('user_id') . ' start_date = ?, work_days = ?, day_minutes = ?, vacation_rule = ?, updated_at = ?',
+                [$userId, $start, $days, $dayMinutes, $rule, $now, $start, $days, $dayMinutes, $rule, $now]);
         });
     }
 
@@ -91,15 +104,17 @@ final class TimeOff {
         return self::vacation($employment, self::companyRule(), self::adjustments($userId), $today, $used);
     }
 
-    // Everything the Time off page shows for one person, with their requests from the last year
-    // and any earlier ones that hold vacation days. Viewers see neither the reasons nor the kinds
-    // of permission.
-    public static function summary(int $userId, string $today, bool $withReasons): array {
+    // Everything the Time off page shows for one person, with their requests and overtime from
+    // the last year, any earlier requests that hold vacation days, and their banked time. Viewers
+    // see neither the reasons nor the kinds of permission. Only the person themselves ($own) get
+    // the overtime Tracker spots in their logged tasks.
+    public static function summary(int $userId, string $today, bool $withReasons, bool $own = false): array {
         $person = self::person($userId);
         $companyRule = self::companyRule();
         $employment = self::employment($userId);
         $adjustments = self::adjustments($userId);
-        $requests = TimeOffRequests::forPerson($userId, TimeOffRules::addMonths($today, -12));
+        $since = TimeOffRules::addMonths($today, -12);
+        $requests = TimeOffRequests::forPerson($userId, $since);
         $used = TimeOffRequests::vacationUsed($userId)[$userId] ?? 0;
         return [
             'today' => $today,
@@ -110,6 +125,11 @@ final class TimeOff {
             'adjustments' => $withReasons ? $adjustments : array_map(fn($row) => ['reason' => null] + $row, $adjustments),
             'requests' => $withReasons ? $requests : array_map(fn($row) => ['kind' => null, 'note' => null] + $row, $requests),
             'next_rest_day' => TimeOffRules::restDaysBetween($today, TimeOffRules::addMonths($today, 13))[0] ?? null,
+            'overtime_saving' => Overtime::saving(),
+            'overtime' => Overtime::forPerson($userId, $since),
+            'bank' => Overtime::bank($userId),
+            'suggestions' => $own ? Overtime::suggestions($userId, $today) : [],
+            'rest_day_work' => Overtime::restDayWork([$userId], $since, $today),
         ];
     }
 
@@ -138,23 +158,26 @@ final class TimeOff {
         return $events;
     }
 
-    // The Administration tab: the company's rule, and every active administrator and
-    // employee with their details and balance.
+    // The Administration tab: the company's rule, how it saves overtime and the law's overtime
+    // limits, every active administrator and employee with their details, vacation and banked
+    // time, and the work logged on official rest days in the last year.
     public static function people(string $today): array {
         $companyRule = self::companyRule();
         $used = TimeOffRequests::vacationUsed();
+        $banks = Overtime::banks();
         $totals = [];
         foreach (Database::all('SELECT user_id, SUM(days) AS days FROM time_off_adjustments GROUP BY user_id') as $row) {
             $totals[(int) $row['user_id']] = [['days' => (int) $row['days']]];
         }
         $rows = Database::all(
-            "SELECT u.id, u.name, u.role, e.start_date, e.work_days, e.vacation_rule
+            "SELECT u.id, u.name, u.role, e.start_date, e.work_days, e.day_minutes, e.vacation_rule
                FROM users u LEFT JOIN employment_details e ON e.user_id = u.id
               WHERE u.is_active = 1 AND u.role IN ('admin', 'employee') ORDER BY u.name, u.id");
         $people = [];
         foreach ($rows as $row) {
             $id = (int) $row['id'];
-            $person = ['id' => $id, 'name' => $row['name'], 'role' => $row['role'], 'employment' => null, 'vacation' => null];
+            $person = ['id' => $id, 'name' => $row['name'], 'role' => $row['role'], 'employment' => null, 'vacation' => null,
+                'bank' => $banks[$id] ?? Overtime::EMPTY_BANK];
             if ($row['start_date'] !== null) {
                 $employment = self::employmentRow($row);
                 $vacation = self::vacation($employment, $companyRule, $totals[$id] ?? [], $today, $used[$id] ?? 0);
@@ -163,7 +186,14 @@ final class TimeOff {
             }
             $people[] = $person;
         }
-        return ['today' => $today, 'company_rule' => $companyRule, 'people' => $people];
+        return [
+            'today' => $today,
+            'company_rule' => $companyRule,
+            'overtime_saving' => Overtime::saving(),
+            'overtime_limits' => Overtime::limits(),
+            'people' => $people,
+            'rest_day_work' => Overtime::restDayWork(null, TimeOffRules::addMonths($today, -12), $today),
+        ];
     }
 
     private static function describe(array $employment, string $companyRule, string $today): array {
@@ -177,6 +207,7 @@ final class TimeOff {
         return [
             'start_date' => $row['start_date'],
             'work_days' => array_map('intval', explode(',', $row['work_days'])),
+            'day_minutes' => (int) $row['day_minutes'],
             'vacation_rule' => $row['vacation_rule'],
         ];
     }

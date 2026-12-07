@@ -1,17 +1,16 @@
 <?php
 declare(strict_types=1);
 
-// Requests for vacation and permissions, the kinds of permission, and the company's days off.
-// A request waits for an administrator to approve or decline it, and the person can cancel it
-// until it starts. The days a request uses are worked out from its dates every time, so they
-// follow the days off as administrators change them.
+// Requests for vacation, permissions and banked time, the kinds of permission, and the
+// company's days off. A request waits for an administrator to approve or decline it, and the
+// person can cancel it until it starts. The days a request uses are worked out from its dates
+// every time, so they follow the days off as administrators change them; a whole day of banked
+// time is the length of the person's working day.
 final class TimeOffRequests {
-    public const TYPES = ['vacation', 'permission'];
+    public const TYPES = ['vacation', 'permission', 'banked'];
     public const DAY_OFF_KINDS = ['company', 'election'];
     public const USES = ['none', 'vacation'];
     public const DAY_UNITS = ['working', 'calendar'];
-    // The working days of someone whose details aren't in Tracker yet.
-    private const WEEKDAYS = [1, 2, 3, 4, 5];
     // What the calendar and the team view show of a request.
     private const SHOWN = ['id', 'user_id', 'type', 'kind', 'start_date', 'end_date', 'start_time', 'end_time', 'status', 'days', 'minutes', 'dates'];
     private const SELECT = 'SELECT r.id, r.user_id, u.name AS person, r.type, r.kind_id, k.name AS kind_name, k.paid, k.uses,
@@ -95,10 +94,10 @@ final class TimeOffRequests {
     }
 
     // Someone's requests that end on or after $since, and every earlier one that holds vacation
-    // days, so their balance can be explained line by line. Newest first.
+    // days or banked time, so their balances can be explained line by line. Newest first.
     public static function forPerson(int $userId, string $since): array {
         return self::describe(Database::all(self::SELECT . " WHERE r.user_id = ? AND (r.end_date >= ?
-            OR (r.status IN ('pending', 'approved') AND (r.type = 'vacation' OR k.uses = 'vacation')))
+            OR (r.status IN ('pending', 'approved') AND (r.type IN ('vacation', 'banked') OR k.uses = 'vacation')))
             ORDER BY r.start_date DESC, r.id DESC", [$userId, $since]));
     }
 
@@ -111,20 +110,37 @@ final class TimeOffRequests {
     }
 
     // What waits for an administrator, earliest first, from people still active. Requests that
-    // use vacation days say how many the person has left, counting every request that holds
-    // days, this one included.
+    // use vacation days say how many the person has left, and requests for banked time how much
+    // of it, counting every request that holds time, this one included.
     public static function waiting(string $today): array {
         $requests = self::describe(Database::all(self::SELECT . " WHERE r.status = 'pending' AND u.is_active = 1 ORDER BY r.start_date, r.id"));
         $left = [];
-        return array_map(function ($request) use ($today, &$left) {
+        $banks = [];
+        return array_map(function ($request) use ($today, &$left, &$banks) {
             $id = $request['user_id'];
             $uses = self::usesVacation($request);
             if ($uses && !array_key_exists($id, $left)) {
                 $employment = TimeOff::employment($id);
                 $left[$id] = $employment ? TimeOff::vacationFor($id, $employment, $today)['left'] : null;
             }
-            return $request + ['left' => $uses ? $left[$id] : null, 'warning' => self::warning($request['kind'], $request, $request)];
+            $banked = $request['type'] === 'banked';
+            if ($banked && !array_key_exists($id, $banks)) $banks[$id] = Overtime::bank($id)['left'];
+            return $request + ['left' => $uses ? $left[$id] : null, 'bank_left' => $banked ? $banks[$id] : null,
+                'warning' => self::warning($request['kind'], $request, $request)];
         }, $requests);
+    }
+
+    // Banked time that requests hold, in minutes, by person: 'used' by approved ones and
+    // 'requested' by those waiting for approval.
+    public static function bankUsed(?int $userId = null): array {
+        $rows = Database::all(self::SELECT . " WHERE r.status IN ('pending', 'approved') AND r.type = 'banked'"
+            . ($userId === null ? '' : ' AND r.user_id = ?'), $userId === null ? [] : [$userId]);
+        $used = [];
+        foreach (self::describe($rows) as $request) {
+            $used[$request['user_id']] ??= ['used' => 0, 'requested' => 0];
+            $used[$request['user_id']][$request['status'] === 'approved' ? 'used' : 'requested'] += $request['bank_minutes'];
+        }
+        return $used;
     }
 
     // Vacation days held by requests waiting for approval or approved, by person.
@@ -148,17 +164,23 @@ final class TimeOffRequests {
             throw new ApiException("{$kind['name']} uses vacation days, so it’s taken in whole days", 422);
         }
         $daysOff = array_column(self::daysOff($input['start_date'], $input['end_date']), null, 'date');
-        $count = self::count($input, $employment['work_days'] ?? self::WEEKDAYS, $daysOff);
+        $count = self::count($input, $employment['work_days'] ?? TimeOff::WEEKDAYS, $daysOff);
         $usesVacation = self::usesVacation($input + ['kind' => $kind]);
         $vacation = $usesVacation && $employment ? TimeOff::vacationFor($userId, $employment, $today) : null;
         $after = $vacation && $count['days'] ? TimeOff::vacationFor($userId, $employment, $today, $count['days']) : $vacation;
+        // Banked time is spent in hours: a whole day is the length of the person's working day.
+        $bank = $input['type'] === 'banked' ? Overtime::bank($userId) : null;
+        $bankMinutes = $bank === null ? null : self::bankMinutes($count, $employment['day_minutes'] ?? TimeOff::DAY_MINUTES);
         return $count + [
             'uses_vacation' => $usesVacation,
             'left' => $vacation['left'] ?? null,
             'left_after' => $after['left'] ?? null,
             'due_after' => $after['due'][0] ?? null,
+            'bank_minutes' => $bankMinutes,
+            'bank_left' => $bank['left'] ?? null,
+            'bank_left_after' => $bank === null ? null : $bank['left'] - $bankMinutes,
             'warning' => self::warning($kind, $input, $count),
-            'problem' => self::problem($userId, $input, $count, $usesVacation, $employment, $vacation),
+            'problem' => self::problem($userId, $input, $count, $usesVacation, $employment, $vacation, $bank, $bankMinutes),
         ];
     }
 
@@ -214,7 +236,7 @@ final class TimeOffRequests {
                 WHERE u.is_active = 1 AND u.role IN ('admin', 'employee') ORDER BY u.name, u.id") as $row) {
             $id = (int) $row['id'];
             if ($only !== null && !in_array($id, $only, true)) continue;
-            $workDays = $row['work_days'] === null ? self::WEEKDAYS : array_map('intval', explode(',', $row['work_days']));
+            $workDays = $row['work_days'] === null ? TimeOff::WEEKDAYS : array_map('intval', explode(',', $row['work_days']));
             $people[$id] = ['id' => $id, 'name' => $row['name'], 'work_days' => $workDays, 'requests' => []];
         }
         foreach (self::holding(array_keys($people), $from, $to) as $request) {
@@ -239,11 +261,13 @@ final class TimeOffRequests {
         $userIds = array_values(array_unique(array_map(fn($row) => (int) $row['user_id'], $rows)));
         $marks = implode(', ', array_fill(0, count($userIds), '?'));
         $workDays = [];
-        foreach (Database::all("SELECT user_id, work_days FROM employment_details WHERE user_id IN ($marks)", $userIds) as $row) {
+        $dayMinutes = [];
+        foreach (Database::all("SELECT user_id, work_days, day_minutes FROM employment_details WHERE user_id IN ($marks)", $userIds) as $row) {
             $workDays[(int) $row['user_id']] = array_map('intval', explode(',', $row['work_days']));
+            $dayMinutes[(int) $row['user_id']] = (int) $row['day_minutes'];
         }
         $daysOff = array_column(self::daysOff(min(array_column($rows, 'start_date')), max(array_column($rows, 'end_date'))), null, 'date');
-        return array_map(function ($row) use ($workDays, $daysOff) {
+        return array_map(function ($row) use ($workDays, $dayMinutes, $daysOff) {
             $request = [
                 'id' => (int) $row['id'],
                 'user_id' => (int) $row['user_id'],
@@ -264,10 +288,17 @@ final class TimeOffRequests {
                 'cancelled_at' => $row['cancelled_at'],
                 'created_at' => $row['created_at'],
             ];
-            $count = self::count($request, $workDays[$request['user_id']] ?? self::WEEKDAYS, $daysOff);
+            $count = self::count($request, $workDays[$request['user_id']] ?? TimeOff::WEEKDAYS, $daysOff);
             unset($count['skipped']);
-            return $request + $count;
+            $bank = $request['type'] === 'banked' ? self::bankMinutes($count, $dayMinutes[$request['user_id']] ?? TimeOff::DAY_MINUTES) : null;
+            return $request + $count + ['bank_minutes' => $bank];
         }, $rows);
+    }
+
+    // The banked minutes a request for banked time spends: its minutes for part of a day, or a
+    // working day's length for each day.
+    private static function bankMinutes(array $count, int $dayMinutes): int {
+        return $count['minutes'] ?? $count['days'] * $dayMinutes;
     }
 
     // The working days a request covers, and how much it uses: days, or minutes for part of a day.
@@ -284,7 +315,8 @@ final class TimeOffRequests {
     }
 
     // Why a request can't be sent, or null.
-    private static function problem(int $userId, array $input, array $count, bool $usesVacation, ?array $employment, ?array $vacation): ?string {
+    private static function problem(int $userId, array $input, array $count, bool $usesVacation, ?array $employment, ?array $vacation,
+            ?array $bank = null, ?int $bankMinutes = null): ?string {
         if ($usesVacation && !$employment) return 'Your start date isn’t in Tracker yet, so there are no vacation days to use.';
         if (!$count['dates']) {
             if ($input['start_date'] !== $input['end_date']) return 'Those dates are all rest days or days off, so there’s nothing to ask for.';
@@ -300,6 +332,9 @@ final class TimeOffRequests {
         }
         if ($usesVacation && $count['days'] > $vacation['left']) {
             return 'That’s ' . self::days($count['days']) . ', and you have ' . self::days(max(0, $vacation['left'])) . ' left.';
+        }
+        if ($bank !== null && $bankMinutes > $bank['left']) {
+            return 'That’s ' . TimeOffRules::duration($bankMinutes) . ', and you have ' . ($bank['left'] > 0 ? TimeOffRules::duration($bank['left']) . ' of' : 'no') . ' banked time left.';
         }
         return null;
     }

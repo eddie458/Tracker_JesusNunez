@@ -148,6 +148,8 @@ CREATE TABLE IF NOT EXISTS employment_details (
   start_date DATE NOT NULL,
   -- ISO weekdays the person works, Monday = 1 to Sunday = 7, such as '1,2,3,4,5'.
   work_days VARCHAR(13) CHARACTER SET ascii NOT NULL DEFAULT '1,2,3,4,5',
+  -- The working day's length in minutes: 8 hours by day, 7 by night, 7½ mixed (article 61).
+  day_minutes SMALLINT NOT NULL DEFAULT 480,
   -- NULL follows the company's rule in app_settings.
   vacation_rule ENUM('after_year','from_start') NULL,
   updated_at DATETIME NOT NULL,
@@ -194,13 +196,13 @@ CREATE TABLE IF NOT EXISTS time_off_kinds (
   UNIQUE KEY uq_time_off_kind_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- A request for vacation or a permission: whole days from start_date to end_date, or part of
--- one day, from start_time to end_time. The note is the person's reason: only they and
--- administrators see it.
+-- A request for vacation, a permission or banked time: whole days from start_date to end_date,
+-- or part of one day, from start_time to end_time. The note is the person's reason: only they
+-- and administrators see it.
 CREATE TABLE IF NOT EXISTS time_off_requests (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
-  type ENUM('vacation','permission') NOT NULL,
+  type ENUM('vacation','permission','banked') NOT NULL,
   kind_id INT NULL,
   start_date DATE NOT NULL,
   end_date DATE NOT NULL,
@@ -248,6 +250,63 @@ SELECT seed.name, seed.paid, 'none', seed.days, seed.day_unit, seed.note, UTC_TI
     UNION ALL SELECT 'Sick leave', 0, NULL, NULL, 'With an IMSS certificate (incapacidad)'
   ) AS seed
  WHERE NOT EXISTS (SELECT 1 FROM time_off_kinds);
+
+-- The law's limits, from the date each set takes effect. The reform of 1 May 2026 shortens the
+-- ordinary week by 2 hours every 1 January to 40 in 2030 (article 59), and raises the overtime
+-- paid double from 9 hours a week to 12 (article 66). Up to 4 more are paid triple (article 68),
+-- with at most 4 hours of overtime a day on 4 days a week (article 66). Administrators can
+-- correct a set or add one when the law changes again.
+CREATE TABLE IF NOT EXISTS overtime_limits (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  starts_on DATE NOT NULL,
+  week_hours SMALLINT NOT NULL,
+  double_hours SMALLINT NOT NULL,
+  triple_hours SMALLINT NOT NULL,
+  day_hours SMALLINT NOT NULL,
+  week_days SMALLINT NOT NULL,
+  updated_at DATETIME NOT NULL,
+  UNIQUE KEY uq_overtime_limits_start (starts_on)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Overtime someone worked or will work: a date, start and end times on it, the task it was
+-- for, and whether it's paid or saved as time off. bank_rate keeps how the company saved
+-- overtime when the entry was made, so changing that later doesn't change banked time already
+-- earned. An administrator approves it, since the employer has to authorise overtime.
+CREATE TABLE IF NOT EXISTS overtime_entries (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  date DATE NOT NULL,
+  start_time TIME NOT NULL,
+  end_time TIME NOT NULL,
+  task_id INT NULL,
+  compensation ENUM('paid','saved') NOT NULL,
+  bank_rate ENUM('pay_rate','hour_for_hour') NULL,
+  status ENUM('pending','approved','declined','cancelled') NOT NULL DEFAULT 'pending',
+  decided_by INT NULL,
+  decided_at DATETIME NULL,
+  cancelled_by INT NULL,
+  cancelled_at DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE SET NULL,
+  FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL,
+  FOREIGN KEY (cancelled_by) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX idx_overtime_user_date (user_id, date),
+  INDEX idx_overtime_status (status, date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The reform's limits, added only while there are none, so running this again keeps an
+-- administrator's changes.
+INSERT INTO overtime_limits (starts_on, week_hours, double_hours, triple_hours, day_hours, week_days, updated_at)
+SELECT seed.starts_on, seed.week_hours, seed.double_hours, 4, 4, 4, UTC_TIMESTAMP()
+  FROM (
+    SELECT '2026-05-01' AS starts_on, 48 AS week_hours, 9 AS double_hours
+    UNION ALL SELECT '2027-01-01', 46, 9
+    UNION ALL SELECT '2028-01-01', 44, 10
+    UNION ALL SELECT '2029-01-01', 42, 11
+    UNION ALL SELECT '2030-01-01', 40, 12
+  ) AS seed
+ WHERE NOT EXISTS (SELECT 1 FROM overtime_limits);
 
 -- No accounts here on purpose. The admin account is created by
 -- `php api/seed_admin.php`, which reads ADMIN_NAME / ADMIN_EMAIL /

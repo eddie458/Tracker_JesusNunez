@@ -1,7 +1,8 @@
-// The time-off part of the mock API. It answers as api/models/TimeOff.php and
-// api/models/TimeOffRequests.php do, using the rules of api/models/TimeOffRules.php worked out
-// again here, for screenshot tests and front-end work without PHP. The people, their dates and
-// their requests are fictional, and dated from the mock's today.
+// The time-off part of the mock API. It answers as api/models/TimeOff.php,
+// api/models/TimeOffRequests.php and api/models/Overtime.php do, using the rules of
+// api/models/TimeOffRules.php worked out again here, for screenshot tests and front-end work
+// without PHP. The people, their dates, requests and overtime are fictional, and dated from the
+// mock's today.
 
 const pad = (n) => String(n).padStart(2, '0');
 const parts = (iso) => iso.split('-').map(Number);
@@ -15,6 +16,17 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 const longDate = (iso) => { const [year, month, day] = parts(iso); return `${WEEKDAY_NAMES[weekday(iso) - 1]} ${day} ${MONTH_NAMES[month - 1]} ${year}`; };
 const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
 const minutesOf = (time) => { const [hours, minutes] = time.split(':').map(Number); return hours * 60 + minutes; };
+const weekStart = (iso) => addDays(iso, 1 - weekday(iso));
+// Minutes since midnight as HH:MM.
+const clock = (minutes) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+// "1h 05m", as TimeOffRules::duration writes it.
+const duration = (minutes) => {
+  const sign = minutes < 0 ? '−' : '';
+  const hours = Math.floor(Math.abs(minutes) / 60);
+  const rest = Math.abs(minutes) % 60;
+  if (!hours) return `${sign}${rest}m`;
+  return sign + (rest ? `${hours}h ${pad(rest)}m` : `${hours}h`);
+};
 
 export const vacationDays = (years) => (years < 1 ? 0 : years <= 5 ? 10 + 2 * years : 22 + 2 * Math.floor((years - 6) / 5));
 
@@ -101,11 +113,25 @@ const KINDS = [
   { id: 7, name: 'Moving day', paid: true, uses: 'vacation', days: 1, day_unit: 'working', note: null, active: false },
 ];
 
+// The law's overtime limits, as migration 007 starts them: the ordinary week shrinks to 40 hours by
+// 2030 while the overtime hours paid double grow, and up to 4 more a week are paid triple.
+const limits = (id, starts_on, week_hours, double_hours) => ({ id, starts_on, week_hours, double_hours, triple_hours: 4, day_hours: 4, week_days: 4 });
+const LIMITS = [
+  limits(1, '2026-05-01', 48, 9), limits(2, '2027-01-01', 46, 9), limits(3, '2028-01-01', 44, 10),
+  limits(4, '2029-01-01', 42, 11), limits(5, '2030-01-01', 40, 12),
+];
+
 // Alex, the administrator, has days due in two weeks and a week of vacation approved before then.
 // Marta, the employee, has three years of service, vacation approved over Christmas Eve, which the
 // company gives off, and a medical appointment and two more days waiting for approval. Sam is a
 // viewer and Priya is deactivated, so neither has time off.
-export function timeOffFixtures(today) {
+//
+// Overtime: Marta worked late four evenings last week, 11 hours that split into 9 at double pay
+// and 2 at triple, and saved two evenings as banked time, 12 hours of it, a day of which she's
+// taking soon. Two days ago she logged an evening longer than the law allows, which waits for
+// approval. Alex logged the end of this Tuesday's late finish, from the task it ended with; his
+// other long days are left for Tracker to suggest. `tasks` are the mock's logged tasks.
+export function timeOffFixtures(today, tasks = []) {
   const adjustment = (id, days, effective_date, reason) => ({ id, days, effective_date, reason, created_at: `${effective_date} 16:20:00`, created_by: 'Alex Rivera' });
   const year = Number(today.slice(0, 4));
   // Dates are days from today; a decided request was decided `decided` days from today.
@@ -114,12 +140,31 @@ export function timeOffFixtures(today) {
     note, status, decided_by: decided === null ? null : 'Alex Rivera', decided_at: decided === null ? null : `${addDays(today, decided)} 15:05:00`,
     cancelled_at: null, created_at: `${addDays(today, Math.min(from, decided ?? -1) - 2)} 17:30:00`,
   });
+  // Overtime is logged the morning after, and a decided entry was decided that afternoon.
+  const overtime = (id, user_id, date, times, compensation, status, task_id = null) => ({
+    id, user_id, date, start_time: times[0], end_time: times[1], task_id, compensation, bank_rate: compensation === 'saved' ? 'pay_rate' : null,
+    status, decided_by: status === 'pending' ? null : 'Alex Rivera', decided_at: status === 'pending' ? null : `${addDays(date, 1)} 15:05:00`,
+    cancelled_at: null, created_at: `${addDays(date, 1)} 09:10:00`,
+  });
+  const lastWeek = addDays(weekStart(today), -7);
+  const tuesday = addDays(weekStart(today), 1);
+  const lateTask = tasks.find((task) => task.user_id === 1 && task.start_datetime === `${tuesday} 22:20:00`);
   return {
     companyRule: 'after_year',
     employment: {
-      1: { start_date: addMonths(addDays(today, 14), -90), work_days: [1, 2, 3, 4, 5], vacation_rule: null },
-      2: { start_date: addDays(addMonths(today, -36), -50), work_days: [1, 2, 3, 4, 5], vacation_rule: null },
+      1: { start_date: addMonths(addDays(today, 14), -90), work_days: [1, 2, 3, 4, 5], day_minutes: 480, vacation_rule: null },
+      2: { start_date: addDays(addMonths(today, -36), -50), work_days: [1, 2, 3, 4, 5], day_minutes: 480, vacation_rule: null },
     },
+    saving: 'pay_rate',
+    limits: LIMITS,
+    overtime: [
+      overtime(1, 2, lastWeek, ['18:00', '21:00'], 'paid', 'approved'),
+      overtime(2, 2, addDays(lastWeek, 1), ['18:00', '21:00'], 'saved', 'approved'),
+      overtime(3, 2, addDays(lastWeek, 2), ['18:00', '21:00'], 'paid', 'approved'),
+      overtime(4, 2, addDays(lastWeek, 3), ['18:00', '20:00'], 'saved', 'approved'),
+      overtime(5, 2, addDays(today, -2), ['18:00', '22:30'], 'saved', 'pending'),
+      ...(lateTask && tuesday < today ? [overtime(6, 1, tuesday, ['21:40', '23:10'], 'paid', 'approved', lateTask.id)] : []),
+    ],
     // Newest first, as the API lists them.
     adjustments: {
       1: [adjustment(1, -110, addDays(today, -31), 'Days taken before Tracker')],
@@ -139,6 +184,7 @@ export function timeOffFixtures(today) {
       request(4, 2, 'vacation', null, 18, 21, null, 'approved', 'Family visit', -1),
       request(5, 2, 'permission', 2, 5, 5, ['10:00', '12:00'], 'pending', 'Dentist'),
       request(6, 2, 'vacation', null, 32, 33, null, 'pending', null),
+      request(7, 2, 'banked', null, 11, 11, null, 'approved', 'School play', -1),
     ],
   };
 }
@@ -154,6 +200,7 @@ function vacation(employment, companyRule, adjustments, today, used = 0) {
 const holdsTime = (request) => request.status === 'pending' || request.status === 'approved';
 const daysOffBetween = (data, from, to) => data.timeOff.daysOff.filter((day) => day.date >= from && day.date <= to).sort((a, b) => a.date.localeCompare(b.date));
 const workDaysOf = (data, userId) => data.timeOff.employment[userId]?.work_days ?? [1, 2, 3, 4, 5];
+const dayMinutesOf = (data, userId) => data.timeOff.employment[userId]?.day_minutes ?? 480;
 const kindOf = (data, id) => data.timeOff.kinds.find((kind) => kind.id === id) ?? null;
 
 // The dates a request uses: the person's working days that aren't official rest days or days
@@ -190,15 +237,17 @@ function describe(data, row) {
     kind: kind && { id: kind.id, name: kind.name, paid: kind.paid, uses: kind.uses, days: kind.days, day_unit: kind.day_unit },
   };
   const { skipped: __, ...used } = count(data, request, workDaysOf(data, row.user_id));
-  return { ...request, ...used };
+  // Banked time is spent in hours: a whole day is the length of the person's working day.
+  return { ...request, ...used, bank_minutes: row.type === 'banked' ? used.minutes ?? used.days * dayMinutesOf(data, row.user_id) : null };
 }
 
 const described = (data, filter) => data.timeOff.requests.filter(filter).map((row) => describe(data, row));
 const byStart = (a, b) => a.start_date.localeCompare(b.start_date) || a.id - b.id;
 
-// Someone's requests from `since`, and earlier ones that still hold vacation days, newest first.
+// Someone's requests from `since`, and earlier ones that still hold vacation days or banked time,
+// newest first.
 const forPerson = (data, userId, since) => described(data, (row) => row.user_id === userId)
-  .filter((request) => request.end_date >= since || (holdsTime(request) && usesVacation(request)))
+  .filter((request) => request.end_date >= since || (holdsTime(request) && (usesVacation(request) || request.type === 'banked')))
   .sort((a, b) => b.start_date.localeCompare(a.start_date) || b.id - a.id);
 
 const holding = (data, userIds, from, to) => described(data, (row) => userIds.includes(row.user_id) && holdsTime(row) && row.start_date <= to && row.end_date >= from)
@@ -236,11 +285,14 @@ function vacationFor(data, userId, extra = 0) {
 function preview(data, userId, query) {
   const field = (name) => (query.get(name) === '' ? null : query.get(name));
   const type = field('type');
-  if (!['vacation', 'permission'].includes(type)) return json(422, { error: 'type must be vacation or permission' });
+  if (!['vacation', 'permission', 'banked'].includes(type)) return json(422, { error: 'type must be vacation, permission or banked' });
   const start = field('start_date');
   const input = { type, start_date: start, end_date: field('end_date') ?? start, start_time: field('start_time'), end_time: field('end_time') };
   if (!isDate(input.start_date) || !isDate(input.end_date) || input.end_date < input.start_date) return json(422, { error: 'start_date and end_date must be dates, in order' });
   if (type === 'vacation' && input.start_date < data.today) return json(422, { error: 'Vacation can’t start before today' });
+  if (input.start_date < addDays(data.today, -30)) {
+    return json(422, { error: type === 'banked' ? 'Banked time can start at most 30 days ago' : 'A permission can start at most 30 days ago' });
+  }
   const kind = type === 'permission' ? kindOf(data, Number(field('kind_id'))) : null;
   if (type === 'permission' && !kind?.active) return json(422, { error: 'Choose one of the kinds of permission on offer' });
   if (kind?.uses === 'vacation' && input.start_time !== null) return json(422, { error: `${kind.name} uses vacation days, so it’s taken in whole days` });
@@ -249,6 +301,8 @@ function preview(data, userId, query) {
   const uses = usesVacation({ ...input, kind });
   const before = uses && employment ? vacationFor(data, userId) : null;
   const after = before && used.days ? vacationFor(data, userId, used.days) : before;
+  const bank = type === 'banked' ? bankFor(data, userId) : null;
+  const bankMinutes = bank === null ? null : used.minutes ?? used.days * dayMinutesOf(data, userId);
 
   let problem = null;
   if (uses && !employment) problem = 'Your start date isn’t in Tracker yet, so there are no vacation days to use.';
@@ -261,10 +315,254 @@ function preview(data, userId, query) {
     const other = holding(data, [userId], input.start_date, input.end_date).find((request) => overlaps(input, request));
     if (other) problem = `You’ve already asked for time off on ${longDate(input.start_date > other.start_date ? input.start_date : other.start_date)}.`;
     else if (uses && used.days > before.left) problem = `That’s ${dayText(used.days)}, and you have ${dayText(Math.max(0, before.left))} left.`;
+    else if (bank && bankMinutes > bank.left) problem = `That’s ${duration(bankMinutes)}, and you have ${bank.left > 0 ? `${duration(bank.left)} of` : 'no'} banked time left.`;
   }
   return json(200, {
     ...used, uses_vacation: uses, left: before?.left ?? null, left_after: after?.left ?? null, due_after: after?.due[0] ?? null,
+    bank_minutes: bankMinutes, bank_left: bank?.left ?? null, bank_left_after: bank === null ? null : bank.left - bankMinutes,
     warning: warning(kind, input, used), problem,
+  });
+}
+
+// --- Overtime and banked time, as api/models/Overtime.php works them out ---
+
+const MAX_DAY_MINUTES = 720;
+const SUGGESTION_DAYS = 14;
+const SMALLEST_SUGGESTION = 15;
+const EMPTY_BANK = { saved: 0, waiting: 0, used: 0, requested: 0, left: 0 };
+const holdsOvertime = (entry) => entry.status === 'pending' || entry.status === 'approved';
+const byTime = (a, b) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time) || a.id - b.id;
+const isTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value ?? '');
+
+// The limits in force on a date: the latest set that has started, or the first.
+function limitsOn(sets, date) {
+  let found = sets[0];
+  for (const set of sets) if (set.starts_on <= date) found = set;
+  return found;
+}
+
+// Someone's entries that wait or are approved in the week from `monday`, in order.
+const weekEntries = (data, userId, monday) => data.timeOff.overtime
+  .filter((entry) => entry.user_id === userId && holdsOvertime(entry) && entry.date >= monday && entry.date <= addDays(monday, 6))
+  .sort(byTime);
+
+// A week's overtime in order: the first double_hours are paid double, the rest triple.
+function splitWeek(entries, sets) {
+  const split = new Map();
+  if (!entries.length) return split;
+  let left = limitsOn(sets, weekStart(entries[0].date)).double_hours * 60;
+  for (const entry of entries) {
+    const minutes = minutesOf(entry.end_time) - minutesOf(entry.start_time);
+    const double = Math.min(minutes, left);
+    left -= double;
+    split.set(entry.id, { double, triple: minutes - double });
+  }
+  return split;
+}
+
+const banked = (part, saving) => (saving === 'hour_for_hour' ? part.double + part.triple : part.double * 2 + part.triple * 3);
+
+// Where an entry's week goes past the law's limits. `ordinary` is the working day's minutes on its date.
+function overtimeWarnings(entry, week, sets, ordinary) {
+  const set = limitsOn(sets, weekStart(entry.date));
+  let day = 0;
+  let total = 0;
+  let through = 0;
+  const dates = new Set();
+  for (const other of week) {
+    const minutes = minutesOf(other.end_time) - minutesOf(other.start_time);
+    total += minutes;
+    if (other.id === entry.id) through = total;
+    if (other.date === entry.date) day += minutes;
+    dates.add(other.date);
+  }
+  const most = set.double_hours + set.triple_hours;
+  const warnings = [];
+  if (day > set.day_hours * 60) warnings.push(`More than the ${set.day_hours} hours of overtime a day the law allows`);
+  if ([...dates].sort().indexOf(entry.date) >= set.week_days) warnings.push(`Overtime on more than the ${set.week_days} days a week the law allows`);
+  if (through > most * 60) warnings.push(`More than the ${most} hours of overtime a week the law allows`);
+  if (ordinary + day > MAX_DAY_MINUTES) warnings.push('More than the 12 hours of work a day the law allows, counting the working day');
+  return warnings;
+}
+
+// The dates nobody works between two dates: official rest days and the company's days off.
+const offDates = (data, from, to) => new Set([...restDaysBetween(from, to), ...daysOffBetween(data, from, to)].map((day) => day.date));
+
+// The minutes of someone's working day on `date`: none on the days they don't work or in `off`.
+const ordinary = (data, userId, date, off) => (off.has(date) || !workDaysOf(data, userId).includes(weekday(date)) ? 0 : dayMinutesOf(data, userId));
+
+// Entries as the API returns them: their minutes and, for those that wait or are approved, their
+// week's split into double and triple minutes, what saved ones add to banked time and where their
+// week goes past the law's limits.
+function describeOvertime(data, rows) {
+  const sets = data.timeOff.limits;
+  const split = new Map();
+  const warnings = new Map();
+  for (const key of new Set(rows.map((row) => `${row.user_id} ${weekStart(row.date)}`))) {
+    const [userId, monday] = [Number(key.split(' ')[0]), key.split(' ')[1]];
+    const week = weekEntries(data, userId, monday);
+    const off = offDates(data, monday, addDays(monday, 6));
+    for (const [id, part] of splitWeek(week, sets)) split.set(id, part);
+    for (const entry of week) warnings.set(entry.id, overtimeWarnings(entry, week, sets, ordinary(data, userId, entry.date, off)));
+  }
+  return rows.map((row) => {
+    const part = split.get(row.id) ?? null;
+    const task = row.task_id === null ? null : data.tasks.find((item) => item.id === row.task_id);
+    return {
+      id: row.id, user_id: row.user_id, person: data.users.find((user) => user.id === row.user_id).name,
+      date: row.date, start_time: row.start_time, end_time: row.end_time, minutes: minutesOf(row.end_time) - minutesOf(row.start_time),
+      task: task ? { id: task.id, name: task.name } : null, compensation: row.compensation, status: row.status,
+      double: part?.double ?? null, triple: part?.triple ?? null,
+      banked: part && row.compensation === 'saved' ? banked(part, row.bank_rate ?? 'pay_rate') : null,
+      warnings: warnings.get(row.id) ?? [],
+      decided_by: row.decided_by, decided_at: row.decided_at, cancelled_at: row.cancelled_at, created_at: row.created_at,
+    };
+  });
+}
+
+const overtimeWhere = (data, filter) => describeOvertime(data, data.timeOff.overtime.filter(filter));
+
+// Someone's overtime on or after `since`, and every earlier entry saved and approved, newest first.
+const overtimeOf = (data, userId, since) => overtimeWhere(data, (row) => row.user_id === userId
+  && (row.date >= since || (row.compensation === 'saved' && row.status === 'approved'))).sort((a, b) => byTime(b, a));
+
+const overtimeHolding = (data, userIds, from, to) => overtimeWhere(data, (row) => userIds.includes(row.user_id) && holdsOvertime(row)
+  && row.date >= from && row.date <= to).sort(byTime);
+
+// Banked time by person, in minutes: what approved saved overtime added, what saved overtime
+// waiting for approval would add, and what approved and waiting requests for banked time spend.
+function banks(data) {
+  const result = {};
+  const bankOf = (id) => (result[id] ??= { ...EMPTY_BANK });
+  for (const entry of overtimeWhere(data, (row) => row.compensation === 'saved' && holdsOvertime(row))) {
+    bankOf(entry.user_id)[entry.status === 'approved' ? 'saved' : 'waiting'] += entry.banked;
+  }
+  for (const request of described(data, (row) => row.type === 'banked' && holdsTime(row))) {
+    bankOf(request.user_id)[request.status === 'approved' ? 'used' : 'requested'] += request.bank_minutes;
+  }
+  for (const bank of Object.values(result)) bank.left = bank.saved - bank.used - bank.requested;
+  return result;
+}
+
+const bankFor = (data, userId) => banks(data)[userId] ?? { ...EMPTY_BANK };
+
+// Official rest days and election days between two dates, by date, with their names.
+function restDayNames(data, from, to) {
+  const days = new Map(restDaysBetween(from, to).map((day) => [day.date, day.name]));
+  for (const day of daysOffBetween(data, from, to)) if (day.kind === 'election') days.set(day.date, day.name);
+  return days;
+}
+
+// Days in the last two weeks when someone logged more than their working day and hasn't yet logged
+// the difference as overtime, newest first. The latest free stretch up to the end of the day's last
+// task is suggested. The mock's tasks all end on the day they start.
+function suggestions(data, userId) {
+  const { today } = data;
+  const from = addDays(today, 1 - SUGGESTION_DAYS);
+  const logged = new Map();
+  const last = new Map();
+  for (const task of data.tasks) {
+    const date = task.start_datetime.slice(0, 10);
+    if (task.user_id !== userId || date < from || date > today) continue;
+    const end = task.end_datetime.slice(11, 16);
+    logged.set(date, (logged.get(date) ?? 0) + task.duration_minutes);
+    if (!last.has(date) || last.get(date).end < end) last.set(date, { end, id: task.id, name: task.name });
+  }
+  const off = offDates(data, from, today);
+  const rest = restDayNames(data, from, today);
+  // Time off taken from each date's working day: all of it for whole days.
+  const away = new Map();
+  for (const request of holding(data, [userId], from, today)) {
+    for (const date of request.dates) away.set(date, (away.get(date) ?? 0) + (request.minutes ?? MAX_DAY_MINUTES));
+  }
+  const done = new Map();
+  for (const entry of overtimeHolding(data, [userId], from, today)) {
+    done.set(entry.date, [...(done.get(entry.date) ?? []), [minutesOf(entry.start_time), minutesOf(entry.end_time)]]);
+  }
+  const list = [];
+  for (const [date, minutes] of logged) {
+    if (rest.has(date)) continue;
+    const working = Math.max(0, ordinary(data, userId, date, off) - (away.get(date) ?? 0));
+    const over = minutes - working;
+    const spans = done.get(date) ?? [];
+    const already = spans.reduce((sum, [start, end]) => sum + end - start, 0);
+    if (over - already < SMALLEST_SUGGESTION) continue;
+    const end = Math.min(minutesOf(last.get(date).end), 23 * 60 + 59);
+    let free = [[Math.max(0, end - over), end]];
+    for (const [spanStart, spanEnd] of spans) {
+      free = free.flatMap(([freeStart, freeEnd]) => (spanEnd <= freeStart || spanStart >= freeEnd ? [[freeStart, freeEnd]]
+        : [...(freeStart < spanStart ? [[freeStart, spanStart]] : []), ...(spanEnd < freeEnd ? [[spanEnd, freeEnd]] : [])]));
+    }
+    const stretch = free.filter(([start, finish]) => finish - start >= SMALLEST_SUGGESTION)
+      .reduce((latest, span) => (latest === null || span[1] > latest[1] ? span : latest), null);
+    if (stretch === null) continue;
+    const length = Math.min(over - already, stretch[1] - stretch[0]);
+    list.push({
+      date, logged: minutes, working_day: working, overtime: already, minutes: length,
+      start_time: clock(stretch[1] - length), end_time: clock(stretch[1]), task: { id: last.get(date).id, name: last.get(date).name },
+    });
+  }
+  return list.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// Work logged on official rest days between two dates, which article 75 pays double on top of the
+// day's pay, by person and date, newest first. `userIds` null means every active administrator and
+// employee.
+function restDayWork(data, userIds, from, to) {
+  const days = restDayNames(data, from, to);
+  const rows = new Map();
+  for (const task of data.tasks) {
+    const date = task.start_datetime.slice(0, 10);
+    const user = data.users.find((item) => item.id === task.user_id);
+    if (!days.has(date) || !user.is_active || !['admin', 'employee'].includes(user.role) || (userIds !== null && !userIds.includes(user.id))) continue;
+    const key = `${user.id} ${date}`;
+    if (!rows.has(key)) rows.set(key, { user_id: user.id, person: user.name, date, name: days.get(date), minutes: 0 });
+    rows.get(key).minutes += task.duration_minutes;
+  }
+  return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date) || a.person.localeCompare(b.person));
+}
+
+// What overtime of your own would come to, as the panel's fields change.
+function previewOvertime(data, userId, query) {
+  const field = (name) => (query.get(name) === '' ? null : query.get(name));
+  const { today, timeOff } = data;
+  const date = field('date');
+  if (!isDate(date)) return json(422, { error: 'date must be a YYYY-MM-DD date' });
+  if (date < addDays(today, -30) || date > addDays(today, 30)) return json(422, { error: 'Overtime can be logged from 30 days ago to 30 days ahead' });
+  const [start, end] = [field('start_time'), field('end_time')];
+  if (!isTime(start)) return json(422, { error: 'start_time must be a HH:MM time' });
+  if (!isTime(end)) return json(422, { error: 'end_time must be a HH:MM time' });
+  if (end <= start) return json(422, { error: 'end_time must be after start_time' });
+  const compensation = field('compensation');
+  if (!['paid', 'saved'].includes(compensation)) return json(422, { error: 'compensation must be paid or saved' });
+  const taskId = field('task_id') === null ? null : Number(field('task_id'));
+  if (taskId !== null && !data.tasks.some((task) => task.id === taskId && task.user_id === userId)) return json(422, { error: 'task_id must be one of your own tasks' });
+  const monday = weekStart(date);
+  const entry = { id: 0, date, start_time: start, end_time: end };
+  // The new entry takes its place by date and time, after any that start at the same moment.
+  const others = weekEntries(data, userId, monday);
+  const week = [...others, entry].sort((a, b) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time));
+  const split = splitWeek(week, timeOff.limits);
+  const parts = [...split.values()];
+  const employment = timeOff.employment[userId] ?? null;
+  const overlapping = others.find((other) => other.date === date && start < other.end_time && other.start_time < end);
+  let problem = null;
+  if (compensation === 'saved' && timeOff.saving === 'off') problem = 'The company pays all overtime, so it can’t be saved as time off.';
+  else if (employment && date < employment.start_date) problem = `That’s before your start date, ${longDate(employment.start_date)}.`;
+  else if (overlapping) problem = `You’ve already logged overtime from ${overlapping.start_time} to ${overlapping.end_time} that day.`;
+  return json(200, {
+    minutes: minutesOf(end) - minutesOf(start),
+    double: split.get(0).double,
+    triple: split.get(0).triple,
+    banked: timeOff.saving === 'off' ? null : banked(split.get(0), timeOff.saving),
+    saving: timeOff.saving,
+    week: {
+      from: monday, to: addDays(monday, 6),
+      double: parts.reduce((sum, part) => sum + part.double, 0), triple: parts.reduce((sum, part) => sum + part.triple, 0),
+      double_limit: limitsOn(timeOff.limits, monday).double_hours * 60,
+    },
+    warnings: overtimeWarnings(entry, week, timeOff.limits, ordinary(data, userId, date, offDates(data, date, date))),
+    problem,
   });
 }
 
@@ -272,11 +570,13 @@ const details = (employment, companyRule, today) => ({
   ...employment, rule: employment.vacation_rule ?? companyRule, service: service(employment.start_date, today),
 });
 
-function summary(data, person, withReasons) {
+// Only the person themselves (`own`) get the overtime Tracker spots in their logged tasks.
+function summary(data, person, withReasons, own) {
   const { timeOff, today } = data;
   const employment = timeOff.employment[person.id] ?? null;
   const adjustments = timeOff.adjustments[person.id] ?? [];
-  const requests = forPerson(data, person.id, addMonths(today, -12));
+  const since = addMonths(today, -12);
+  const requests = forPerson(data, person.id, since);
   return {
     today,
     person: { id: person.id, name: person.name, role: person.role },
@@ -286,6 +586,11 @@ function summary(data, person, withReasons) {
     adjustments: withReasons ? adjustments : adjustments.map((row) => ({ ...row, reason: null })),
     requests: withReasons ? requests : requests.map((row) => ({ ...row, kind: null, note: null })),
     next_rest_day: restDaysBetween(today, addMonths(today, 13))[0] ?? null,
+    overtime_saving: timeOff.saving,
+    overtime: overtimeOf(data, person.id, since),
+    bank: bankFor(data, person.id),
+    suggestions: own ? suggestions(data, person.id) : [],
+    rest_day_work: restDayWork(data, [person.id], since, today),
   };
 }
 
@@ -323,7 +628,7 @@ export function respondTimeOff(data, path, query, signedIn) {
     if (!canRead(id)) return json(403, { error: 'Forbidden' });
     const target = person(id);
     if (!target) return json(404, { error: 'Time off is kept for active administrators and employees' });
-    return json(200, summary(data, target, signedIn.role === 'admin' || signedIn.id === id));
+    return json(200, summary(data, target, signedIn.role === 'admin' || signedIn.id === id, signedIn.id === id));
   }
   if (path === '/api/time-off/calendar') {
     const from = query.get('from');
@@ -338,6 +643,8 @@ export function respondTimeOff(data, path, query, signedIn) {
       from, to, rest_days: restDaysBetween(from, to), days_off: daysOffBetween(data, from, to),
       events: target ? events(data, target, from, to) : [],
       requests: target ? holding(data, [id], from, to).map((request) => shown(request, full)) : [],
+      overtime: target ? overtimeHolding(data, [id], from, to) : [],
+      rest_day_work: target ? restDayWork(data, [id], from, to) : [],
     });
   }
   // Who's away: every active administrator and employee, or the people assigned to a viewer.
@@ -357,16 +664,23 @@ export function respondTimeOff(data, path, query, signedIn) {
     if (!['admin', 'employee'].includes(signedIn.role)) return json(403, { error: 'Forbidden' });
     return preview(data, signedIn.id, query);
   }
-  // What waits for an administrator, earliest first, with what each person has left.
+  if (path === '/api/time-off/overtime/preview') {
+    if (!['admin', 'employee'].includes(signedIn.role)) return json(403, { error: 'Forbidden' });
+    return previewOvertime(data, signedIn.id, query);
+  }
+  // What waits for an administrator, earliest first, with what each person has left: requests,
+  // and overtime.
   if (path === '/api/time-off/requests') {
     if (signedIn.role !== 'admin') return json(403, { error: 'Forbidden' });
     const requests = described(data, (row) => row.status === 'pending' && person(row.user_id)).sort(byStart)
       .map((request) => ({
         ...request,
         left: usesVacation(request) ? vacationFor(data, request.user_id)?.left ?? null : null,
+        bank_left: request.type === 'banked' ? bankFor(data, request.user_id).left : null,
         warning: warning(request.kind, request, request),
       }));
-    return json(200, { requests });
+    const overtime = overtimeWhere(data, (row) => row.status === 'pending' && data.users.find((user) => user.id === row.user_id).is_active).sort(byTime);
+    return json(200, { requests, overtime });
   }
   if (path === '/api/time-off/kinds') {
     const all = query.get('all') === '1';
@@ -382,16 +696,20 @@ export function respondTimeOff(data, path, query, signedIn) {
   if (path === '/api/time-off/people') {
     if (signedIn.role !== 'admin') return json(403, { error: 'Forbidden' });
     const { timeOff, today } = data;
+    const everyone = banks(data);
     const people = data.users.filter((user) => user.is_active && ['admin', 'employee'].includes(user.role))
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((user) => {
         const employment = timeOff.employment[user.id];
-        const row = { id: user.id, name: user.name, role: user.role, employment: null, vacation: null };
+        const row = { id: user.id, name: user.name, role: user.role, employment: null, vacation: null, bank: everyone[user.id] ?? { ...EMPTY_BANK } };
         if (!employment) return row;
         const { grants: _, ...figures } = vacationFor(data, user.id);
         return { ...row, employment: details(employment, timeOff.companyRule, today), vacation: figures };
       });
-    return json(200, { today, company_rule: timeOff.companyRule, people });
+    return json(200, {
+      today, company_rule: timeOff.companyRule, overtime_saving: timeOff.saving, overtime_limits: timeOff.limits, people,
+      rest_day_work: restDayWork(data, null, addMonths(today, -12), today),
+    });
   }
   return json(404, { error: `Not in the mock API: GET ${path}` });
 }

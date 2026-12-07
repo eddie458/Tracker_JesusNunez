@@ -137,7 +137,7 @@ export function createFixtures(today) {
   // Sam, the viewer, can read Marta's dashboard.
   const assignments = [{ id: 1, viewer_id: 3, target_user_id: 2 }];
 
-  return { today, users, projects, tasks, notes, tokens, logins, assignments, timeOff: timeOffFixtures(today) };
+  return { today, users, projects, tasks, notes, tokens, logins, assignments, timeOff: timeOffFixtures(today, tasks) };
 }
 
 function tasksInRange(data, query) {

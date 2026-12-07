@@ -2,13 +2,24 @@
 declare(strict_types=1);
 
 // Mexico's Ley Federal del Trabajo as Tracker applies it: vacation days by years of service
-// (article 76), the six months to take them (article 81) and the official rest days (article 74).
-// Plain functions of YYYY-MM-DD dates, so the tests cover them without a database.
+// (article 76), the six months to take them (article 81), the official rest days (article 74)
+// and overtime (articles 66 to 68). Plain functions of YYYY-MM-DD dates, so the tests cover them
+// without a database.
 final class TimeOffRules {
     // after_year is the law: a year's days arrive when it's complete. from_start puts each
     // year's days at its beginning, so a new person can use 12 days straight away.
     public const RULES = ['after_year', 'from_start'];
     public const DEFAULT_RULE = 'after_year';
+    // How overtime saved as time off adds to someone's banked time: at the pay rate, 2 hours
+    // off for each double-rate hour and 3 for each triple-rate one; hour for hour; or not at
+    // all, when the company pays every hour. The law only knows pay, so saving is the company's
+    // arrangement.
+    public const SAVING = ['pay_rate', 'hour_for_hour', 'off'];
+    public const DEFAULT_SAVING = 'pay_rate';
+    // Ordinary and overtime hours together can't pass 12 in a day (article 68).
+    public const MAX_DAY_MINUTES = 720;
+    // The limits the reform of 1 May 2026 set for that year, for when none are kept.
+    public const DEFAULT_LIMITS = ['starts_on' => '2026-05-01', 'week_hours' => 48, 'double_hours' => 9, 'triple_hours' => 4, 'day_hours' => 4, 'week_days' => 4];
     // Dates are counted in Mexico City, whatever the server's clock.
     public const TIMEZONE = 'America/Mexico_City';
     // The tests fix today's date and the time here; they stay null everywhere else.
@@ -129,6 +140,88 @@ final class TimeOffRules {
         if ($a['start_date'] > $b['end_date'] || $b['start_date'] > $a['end_date']) return false;
         if ($a['start_time'] === null || $b['start_time'] === null) return true;
         return $a['start_time'] < $b['end_time'] && $b['start_time'] < $a['end_time'];
+    }
+
+    // The Monday of $date's week. Overtime is counted by week, from Monday to Sunday.
+    public static function weekStart(string $date): string {
+        return self::addDays($date, 1 - self::weekday($date));
+    }
+
+    // The overtime limits in force on $date: the latest set that starts on or before it, or the
+    // earliest. $limits is in starts_on order. Each set has starts_on, week_hours (the ordinary
+    // week, article 59), double_hours and triple_hours (overtime a week at double pay, then at
+    // triple), day_hours (overtime a day) and week_days (days a week with overtime).
+    public static function limitsOn(array $limits, string $date): array {
+        $found = $limits[0] ?? self::DEFAULT_LIMITS;
+        foreach ($limits as $set) {
+            if ($set['starts_on'] <= $date) $found = $set;
+        }
+        return $found;
+    }
+
+    // One person's overtime in one week, split at the limits in force on its Monday: in date and
+    // time order, the first double_hours are paid double (article 66) and the rest triple
+    // (article 68). Each entry has id, date, start_time and end_time, and they come in order.
+    // Returns each entry's minutes at each rate, by id.
+    public static function splitWeek(array $entries, array $limits): array {
+        if (!$entries) return [];
+        $left = self::limitsOn($limits, self::weekStart($entries[0]['date']))['double_hours'] * 60;
+        $split = [];
+        foreach ($entries as $entry) {
+            $minutes = self::minutes($entry['start_time'], $entry['end_time']);
+            $double = min($minutes, $left);
+            $left -= $double;
+            $split[$entry['id']] = ['double' => $double, 'triple' => $minutes - $double];
+        }
+        return $split;
+    }
+
+    // The banked minutes that overtime saved as time off adds, from its split: at the pay rate,
+    // 2 minutes off for each double-rate minute and 3 for each triple-rate one, or hour for hour.
+    public static function banked(array $split, string $saving): int {
+        [$double, $triple] = $saving === 'hour_for_hour' ? [1, 1] : [2, 3];
+        return $split['double'] * $double + $split['triple'] * $triple;
+    }
+
+    // Where $entry's week goes past the law's limits: more overtime on its date than a day
+    // allows, overtime on more days than a week allows (from the first date past them), more
+    // overtime in the week than double and triple pay together allow (from the entry that passes
+    // them), or more than 12 hours of work on its date, counting $ordinary, the minutes of the
+    // person's working day then. $week is every entry of the week that waits or is approved, in
+    // order, $entry included.
+    public static function overtimeWarnings(array $entry, array $week, array $limits, int $ordinary): array {
+        $set = self::limitsOn($limits, self::weekStart($entry['date']));
+        $day = 0;
+        $total = 0;
+        $through = 0;
+        $dates = [];
+        foreach ($week as $other) {
+            $minutes = self::minutes($other['start_time'], $other['end_time']);
+            $total += $minutes;
+            if ($other['id'] === $entry['id']) $through = $total;
+            if ($other['date'] === $entry['date']) $day += $minutes;
+            $dates[$other['date']] = true;
+        }
+        ksort($dates);
+        $most = $set['double_hours'] + $set['triple_hours'];
+        $warnings = [];
+        if ($day > $set['day_hours'] * 60) $warnings[] = "More than the {$set['day_hours']} hours of overtime a day the law allows";
+        if (array_search($entry['date'], array_keys($dates), true) >= $set['week_days']) {
+            $warnings[] = "Overtime on more than the {$set['week_days']} days a week the law allows";
+        }
+        if ($through > $most * 60) $warnings[] = "More than the $most hours of overtime a week the law allows";
+        if ($ordinary + $day > self::MAX_DAY_MINUTES) $warnings[] = 'More than the 12 hours of work a day the law allows, counting the working day';
+        return $warnings;
+    }
+
+    // Minutes as the app writes them: 8h, 1h 30m, 45m, with a minus sign below zero.
+    public static function duration(int $minutes): string {
+        $sign = $minutes < 0 ? '−' : '';
+        $minutes = abs($minutes);
+        $hours = intdiv($minutes, 60);
+        $rest = $minutes % 60;
+        if (!$hours) return "$sign{$rest}m";
+        return $sign . ($rest ? sprintf('%dh %02dm', $hours, $rest) : "{$hours}h");
     }
 
     public static function addDays(string $date, int $days): string {

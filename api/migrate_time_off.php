@@ -7,7 +7,7 @@ require __DIR__ . '/config/config.php';
 require __DIR__ . '/config/database.php';
 
 // Every time-off migration, in order. Each one can run again safely.
-foreach (['005_time_off.sql', '006_time_off_requests.sql'] as $file) {
+foreach (['005_time_off.sql', '006_time_off_requests.sql', '007_overtime.sql'] as $file) {
     db()->exec(file_get_contents(__DIR__ . '/migrations/' . $file));
     echo "Applied $file.\n";
 }

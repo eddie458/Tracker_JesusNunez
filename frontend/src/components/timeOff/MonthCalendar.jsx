@@ -5,15 +5,16 @@ import Choice, { SEGMENT, Segments } from '../ui/Choice.jsx';
 import useMediaQuery from '../ui/useMediaQuery.js';
 import TeamMonth from './TeamMonth.jsx';
 import {
-  DAY_OFF_KINDS, WEEKDAYS, calendarIndex, dateText, eventText, isoWeekday, monthText, monthWeeks, requestClass, requestLabel, restDayText,
-  shiftMonth,
+  DAY_OFF_KINDS, WEEKDAYS, calendarIndex, dateText, eventText, isoWeekday, monthText, monthWeeks, overtimeClass, overtimeLabel, requestClass,
+  requestLabel, restDayText, shiftMonth, workedLabel,
 } from '../../utils/timeOff.js';
 
 const LABEL = { start: 'month-label-start', anniversary: 'month-label-days', due: 'month-label-due' };
 const VIEWS = [{ id: 'me', label: 'Me' }, { id: 'team', label: 'Team' }];
 
 // A day's labels: the official rest day or the company's day off first, then the person's own
-// dates, then their time off where each week's run of it starts.
+// dates, then their time off where each week's run of it starts, then their overtime and any work
+// on an official rest day.
 function DayLabels({ entry }) {
   if (!entry) return null;
   return (
@@ -32,6 +33,16 @@ function DayLabels({ entry }) {
           <span aria-hidden="true">{requestLabel(request, { first })}</span><span className="sr-only">{requestLabel(request, { long: true })}</span>
         </span>
       ) : <span key={request.id} className="sr-only">{requestLabel(request, { long: true })}</span>))}
+      {entry.overtime.map(item => (
+        <span key={`overtime-${item.id}`} className={`month-label ${overtimeClass(item)}`}>
+          <span aria-hidden="true">{overtimeLabel(item)}</span><span className="sr-only">{overtimeLabel(item, { long: true })}</span>
+        </span>
+      ))}
+      {entry.worked && (
+        <span className="month-label month-label-worked">
+          <span aria-hidden="true">{workedLabel(entry.worked)}</span><span className="sr-only">{workedLabel(entry.worked, { long: true })}</span>
+        </span>
+      )}
     </>
   );
 }
@@ -108,6 +119,10 @@ function MonthList({ month, today, index }) {
               {entry.requests.map(({ request }) => (
                 <span key={request.id} className={`month-label ${requestClass(request)} mt-0 block w-fit`}>{requestLabel(request, { long: true })}</span>
               ))}
+              {entry.overtime.map(item => (
+                <span key={`overtime-${item.id}`} className={`month-label ${overtimeClass(item)} mt-0 block`}>{overtimeLabel(item, { long: true })}</span>
+              ))}
+              {entry.worked && <span className="month-label month-label-worked mt-0 block">{workedLabel(entry.worked, { long: true })}</span>}
             </span>
           </li>
         );
@@ -116,12 +131,21 @@ function MonthList({ month, today, index }) {
   );
 }
 
-function Legend({ hasWorkDays, hasDaysOff, hasRequests }) {
+// The key names what the month can hold: time off and overtime only once there is some.
+function Legend({ hasWorkDays, hasDaysOff, requests, overtime, worked }) {
+  const types = new Set(requests.map(request => request.type));
   const items = [
     ['month-rest', 'Official rest day'],
     ...(hasDaysOff ? [['month-dayoff', 'Company day off']] : []),
     ...(hasWorkDays ? [['month-off', 'Not a working day']] : []),
-    ...(hasRequests ? [['month-label-vacation', 'Vacation'], ['month-label-permission', 'Permission'], ['month-label-pending', 'Waiting for approval']] : []),
+    ...(requests.length ? [
+      ['month-label-vacation', 'Vacation'],
+      ...(types.has('banked') ? [['month-label-banked', 'Banked time']] : []),
+      ['month-label-permission', 'Permission'],
+      ['month-label-pending', 'Waiting for approval'],
+    ] : []),
+    ...(overtime ? [['month-label-overtime', 'Overtime, paid'], ['month-label-overtime month-label-overtime-saved', 'Overtime, saved as time off']] : []),
+    ...(worked ? [['month-label-worked', 'Worked on an official rest day']] : []),
     ['month-label-days', 'Vacation days arrive'],
     ['month-label-due', 'Use-by date'],
   ];
@@ -134,15 +158,18 @@ function Legend({ hasWorkDays, hasDaysOff, hasRequests }) {
   );
 }
 
-// The month: official rest days, the company's days off, and the person's own dates and time
-// off, with a way to move between months. From tablet widths it's a grid of the whole month; on
-// phones, a list of its days with something on them. The Team view shows who's away instead.
+// The month: official rest days, the company's days off, and the person's own dates, time off,
+// overtime and work on official rest days, with a way to move between months. From tablet widths
+// it's a grid of the whole month; on phones, a list of its days with something on them. The Team
+// view shows who's away instead.
 export default function MonthCalendar({
-  month, today, workDays, restDays, events, daysOff = [], requests = [], error, onRetry, onMonth, view = 'me', onView, team, className = '',
+  month, today, workDays, restDays, events, daysOff = [], requests = [], overtime = [], worked = [], error, onRetry, onMonth, view = 'me', onView, team,
+  className = '',
 }) {
   const id = useId();
   const grid = useMediaQuery('(min-width: 640px)');
-  const index = calendarIndex(restDays, events, daysOff, requests);
+  const index = calendarIndex(restDays, events, daysOff, requests, overtime, worked);
+  const inMonth = (date) => date.slice(0, 7) === month;
   const current = today.slice(0, 7);
   return (
     <section aria-labelledby={`${id}-month`} className={className}>
@@ -180,7 +207,10 @@ export default function MonthCalendar({
           {grid
             ? <MonthTable month={month} today={today} workDays={workDays} index={index} labelledBy={`${id}-month`} />
             : <MonthList month={month} today={today} index={index} />}
-          {grid && <Legend hasWorkDays={!!workDays} hasDaysOff={daysOff.length > 0} hasRequests={requests.length > 0} />}
+          {grid && (
+            <Legend hasWorkDays={!!workDays} hasDaysOff={daysOff.length > 0} requests={requests}
+              overtime={overtime.some(item => inMonth(item.date))} worked={worked.some(day => inMonth(day.date))} />
+          )}
         </>
       )}
     </section>

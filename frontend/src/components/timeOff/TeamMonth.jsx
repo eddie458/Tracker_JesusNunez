@@ -25,7 +25,7 @@ function byDate(person) {
 
 function Legend() {
   const items = [
-    ['month-label-vacation', 'Vacation'], ['month-label-permission', 'Permission'], ['month-label-pending', 'Waiting for approval'],
+    ['month-label-vacation', 'Vacation'], ['month-label-banked', 'Banked time'], ['month-label-permission', 'Permission'], ['month-label-pending', 'Waiting for approval'],
     ['month-rest', 'Official rest day'], ['month-dayoff', 'Company day off'], ['month-off', 'Not a working day'],
   ];
   return (

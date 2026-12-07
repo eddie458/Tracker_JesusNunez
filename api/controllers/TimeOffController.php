@@ -2,22 +2,24 @@
 declare(strict_types=1);
 
 // Time off: vacation balances from start dates, the official rest days, requests and their
-// approval, and the details, rules, kinds of permission and days off administrators keep.
-// TimeOff, TimeOffRequests and TimeOffRules do the work.
+// approval, overtime and banked time, and the details, rules, kinds of permission, days off and
+// overtime limits administrators keep. TimeOff, TimeOffRequests, Overtime and TimeOffRules do
+// the work.
 class TimeOffController {
     // GET /api/time-off/summary?user_id= — your own, or that of someone you may read.
     public function summary(Request $req): void {
         $user = Auth::require();
         $id = $req->queryParam('user_id') === null ? (int) $user['id'] : v_record_id($req->queryParam('user_id'), 'user_id');
         Auth::assertCanRead($user, $id);
-        $full = $user['role'] === 'admin' || (int) $user['id'] === $id;
-        Response::json(TimeOff::summary($id, TimeOffRules::today(), $full));
+        $own = (int) $user['id'] === $id;
+        Response::json(TimeOff::summary($id, TimeOffRules::today(), $user['role'] === 'admin' || $own, $own));
     }
 
     // GET /api/time-off/calendar?from=&to=&user_id= — the official rest days and the company's
-    // days off between two dates, and the dates and time off of one person: yours unless you
-    // name someone you may read. Viewers, who have no time off of their own, get only the days
-    // off unless they name someone, and never the kinds of permission.
+    // days off between two dates, and the dates, time off, overtime and work on official rest
+    // days of one person: yours unless you name someone you may read. Viewers, who have no time
+    // off of their own, get only the days off unless they name someone, and never the kinds of
+    // permission.
     public function calendar(Request $req): void {
         $user = Auth::require();
         [$from, $to] = $this->range($req, 24, 'two years');
@@ -35,6 +37,8 @@ class TimeOffController {
             'days_off' => TimeOffRequests::daysOff($from, $to),
             'events' => $id === null ? [] : TimeOff::events($id, $from, $to, TimeOffRules::today()),
             'requests' => $id === null ? [] : array_map(fn($request) => TimeOffRequests::shown($request, $full), TimeOffRequests::holding([$id], $from, $to)),
+            'overtime' => $id === null ? [] : Overtime::holding([$id], $from, $to),
+            'rest_day_work' => $id === null ? [] : Overtime::restDayWork([$id], $from, $to),
         ]);
     }
 
@@ -74,10 +78,11 @@ class TimeOffController {
         Response::json(['request' => TimeOffRequests::create((int) $user['id'], v_time_off_request($body, $today), $today)], 201);
     }
 
-    // GET /api/time-off/requests — what waits for an administrator's approval.
+    // GET /api/time-off/requests — what waits for an administrator's approval: requests for
+    // time off, and overtime.
     public function waiting(Request $req): void {
         Auth::requireRole(['admin']);
-        Response::json(['requests' => TimeOffRequests::waiting(TimeOffRules::today())]);
+        Response::json(['requests' => TimeOffRequests::waiting(TimeOffRules::today()), 'overtime' => Overtime::waiting()]);
     }
 
     // POST /api/time-off/requests/{id}/cancel — yours until it starts, or anyone's for an administrator.
@@ -94,6 +99,58 @@ class TimeOffController {
     // POST /api/time-off/requests/{id}/decline
     public function decline(Request $req): void {
         $this->decide($req, 'declined');
+    }
+
+    // GET /api/time-off/overtime/preview?date=&start_time=&end_time=&compensation=&task_id= —
+    // what overtime of your own would be paid or add to your banked time, where its week goes
+    // past the law's limits, and why it can't be sent, if it can't.
+    public function previewOvertime(Request $req): void {
+        $user = Auth::requireRole(TimeOff::ROLES);
+        $input = [];
+        foreach (['date', 'start_time', 'end_time', 'compensation', 'task_id'] as $field) {
+            $value = $req->queryParam($field);
+            if ($value !== null && $value !== '') $input[$field] = $value;
+        }
+        $today = TimeOffRules::today();
+        Response::json(Overtime::preview((int) $user['id'], v_overtime_entry($input, $today), $today));
+    }
+
+    // POST /api/time-off/overtime — overtime of your own, which waits for approval.
+    public function logOvertime(Request $req): void {
+        $user = Auth::requireRole(TimeOff::ROLES);
+        $body = get_object_vars($req->jsonObject());
+        v_allowed_fields($body, ['date', 'start_time', 'end_time', 'compensation', 'task_id']);
+        $today = TimeOffRules::today();
+        Response::json(['overtime' => Overtime::create((int) $user['id'], v_overtime_entry($body, $today), $today)], 201);
+    }
+
+    // POST /api/time-off/overtime/{id}/cancel — yours while it waits, or anyone's for an administrator.
+    public function cancelOvertime(Request $req): void {
+        $user = Auth::requireRole(TimeOff::ROLES);
+        Response::json(['overtime' => Overtime::cancel(v_record_id($req->params['id'] ?? null, 'id'), $user)]);
+    }
+
+    // POST /api/time-off/overtime/{id}/approve
+    public function approveOvertime(Request $req): void {
+        $this->decideOvertime($req, 'approved');
+    }
+
+    // POST /api/time-off/overtime/{id}/decline
+    public function declineOvertime(Request $req): void {
+        $this->decideOvertime($req, 'declined');
+    }
+
+    // POST /api/time-off/overtime-limits — the law's overtime limits from a new date.
+    public function addLimits(Request $req): void {
+        Auth::requireRole(['admin']);
+        Response::json(['limits' => Overtime::saveLimits(null, v_overtime_limits(get_object_vars($req->jsonObject())))], 201);
+    }
+
+    // PUT /api/time-off/overtime-limits/{id} — a set of limits, whole.
+    public function saveLimits(Request $req): void {
+        Auth::requireRole(['admin']);
+        $id = v_record_id($req->params['id'] ?? null, 'id');
+        Response::json(['limits' => Overtime::saveLimits($id, v_overtime_limits(get_object_vars($req->jsonObject())))]);
     }
 
     // GET /api/time-off/kinds — the kinds of permission on offer; with all=1, administrators
@@ -156,13 +213,14 @@ class TimeOffController {
         Response::json(TimeOff::people(TimeOffRules::today()));
     }
 
-    // PUT /api/time-off/people/{id} — the start date, working days and the person's own rule,
-    // or null to follow the company's.
+    // PUT /api/time-off/people/{id} — the start date, working days, the person's own rule or
+    // null to follow the company's, and the working day's length in minutes, which stays as it
+    // is when left out (8 hours at first).
     public function saveEmployment(Request $req): void {
         Auth::requireRole(['admin']);
         $id = v_record_id($req->params['id'] ?? null, 'id');
         $body = get_object_vars($req->jsonObject());
-        v_allowed_fields($body, ['start_date', 'work_days', 'vacation_rule']);
+        v_allowed_fields($body, ['start_date', 'work_days', 'vacation_rule', 'day_minutes']);
         $today = TimeOffRules::today();
         $start = v_date($body['start_date'] ?? null, 'start_date');
         if ($start < '1950-01-01' || $start > TimeOffRules::addMonths($today, 12)) {
@@ -173,7 +231,9 @@ class TimeOffController {
             throw new ApiException('vacation_rule is required: after_year, from_start, or null for the company rule', 422);
         }
         $rule = $body['vacation_rule'] === null ? null : v_vacation_rule($body['vacation_rule']);
-        TimeOff::saveEmployment($id, $start, $workDays, $rule);
+        $dayMinutes = array_key_exists('day_minutes', $body) ? v_day_minutes($body['day_minutes'])
+            : (TimeOff::employment($id)['day_minutes'] ?? TimeOff::DAY_MINUTES);
+        TimeOff::saveEmployment($id, $start, $workDays, $rule, $dayMinutes);
         Response::json(TimeOff::summary($id, $today, true));
     }
 
@@ -198,19 +258,28 @@ class TimeOffController {
         Response::json(['adjustment' => $adjustment, 'summary' => TimeOff::summary($id, $today, true)], 201);
     }
 
-    // PUT /api/time-off/policy — the company's rule for when vacation days start.
+    // PUT /api/time-off/policy — the company's rule for when vacation days start, how it saves
+    // overtime as time off, or both.
     public function savePolicy(Request $req): void {
         Auth::requireRole(['admin']);
         $body = get_object_vars($req->jsonObject());
-        v_allowed_fields($body, ['vacation_rule']);
-        $rule = v_vacation_rule($body['vacation_rule'] ?? null);
-        TimeOff::setCompanyRule($rule);
-        Response::json(['company_rule' => $rule]);
+        v_allowed_fields($body, ['vacation_rule', 'overtime_saving']);
+        if (!$body) throw new ApiException('Send vacation_rule, overtime_saving or both', 422);
+        $rule = array_key_exists('vacation_rule', $body) ? v_vacation_rule($body['vacation_rule']) : null;
+        $saving = array_key_exists('overtime_saving', $body) ? v_overtime_saving($body['overtime_saving']) : null;
+        if ($rule !== null) TimeOff::setCompanyRule($rule);
+        if ($saving !== null) Overtime::setSaving($saving);
+        Response::json(['company_rule' => TimeOff::companyRule(), 'overtime_saving' => Overtime::saving()]);
     }
 
     private function decide(Request $req, string $status): void {
         $admin = Auth::requireRole(['admin']);
         Response::json(['request' => TimeOffRequests::decide(v_record_id($req->params['id'] ?? null, 'id'), (int) $admin['id'], $status)]);
+    }
+
+    private function decideOvertime(Request $req, string $status): void {
+        $admin = Auth::requireRole(['admin']);
+        Response::json(['overtime' => Overtime::decide(v_record_id($req->params['id'] ?? null, 'id'), (int) $admin['id'], $status)]);
     }
 
     // The from and to dates of a query: at most $months apart, from 2000 to 2100.

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  calendarIndex, canCancel, dateText, dueState, eventText, holdsTime, isoWeekday, kindLength, kindTerms, listText, monthText,
-  monthWeeks, ordinal, rangeText, requestAmount, requestKindText, requestLabel, requestState, requestWhen, restDayText,
-  serviceText, shiftMonth, signedDays, skippedText, usesVacation, vacationStatement, workDaysText,
+  calendarIndex, canCancel, canCancelOvertime, compensationText, dateText, dueState, durationText, eventText, holdsTime, isoWeekday, kindLength,
+  kindTerms, listText, monthText, monthWeeks, ordinal, overtimeClass, overtimeLabel, overtimeWeeks, rangeText, rateText, requestAmount, requestClass,
+  requestKindText, requestLabel, requestState, requestWhen, restDayText, savingText, serviceText, shiftMonth, signedDays, signedDuration, skippedText,
+  usesVacation, vacationStatement, workDaysText, workedLabel,
 } from './timeOff.js';
 
 // Requests as the API describes them.
@@ -122,7 +123,9 @@ test('the calendar puts rest days and a person’s dates on their days', () => {
   );
   assert.equal(index.get('2026-12-25').rest.name, 'Christmas Day');
   assert.equal(index.get('2026-12-25').events.length, 1);
-  assert.deepEqual(index.get('2026-12-14'), { rest: null, dayOff: null, events: [{ date: '2026-12-14', kind: 'anniversary', years: 3, days: 16 }], requests: [] });
+  assert.deepEqual(index.get('2026-12-14'), {
+    rest: null, dayOff: null, events: [{ date: '2026-12-14', kind: 'anniversary', years: 3, days: 16 }], requests: [], overtime: [], worked: null,
+  });
   assert.equal(index.has('2026-12-01'), false);
 });
 
@@ -184,4 +187,86 @@ test('a person’s dates and rest days in words', () => {
   assert.equal(eventText({ kind: 'due', year: 3, days: 1 }, { long: true }), 'Last day to use the 1 day left from your 3rd year');
   assert.equal(restDayText({ name: 'Constitution Day', for: '2027-02-05' }, { locale: 'en-US' }), 'Constitution Day, for February 5');
   assert.equal(restDayText({ name: 'Christmas Day', for: null }), 'Christmas Day');
+});
+
+// Overtime as the API describes it: Ana's week of 30 November, 11 hours split into 9 at double pay
+// and 2 at triple.
+const entry = (fields) => ({
+  id: 1, user_id: 2, person: 'Ana Torres', date: '2026-11-30', start_time: '18:00', end_time: '21:00', minutes: 180, task: null,
+  compensation: 'paid', status: 'approved', double: 180, triple: 0, banked: null, warnings: [], ...fields,
+});
+const week = [
+  entry({ id: 1 }),
+  entry({ id: 2, date: '2026-12-01', compensation: 'saved', banked: 360 }),
+  entry({ id: 3, date: '2026-12-02' }),
+  entry({ id: 4, date: '2026-12-03', start_time: '17:00', end_time: '19:00', minutes: 120, compensation: 'saved', status: 'pending', double: 0, triple: 120, banked: 360 }),
+  entry({ id: 5, date: '2026-12-04', start_time: '18:00', end_time: '19:00', minutes: 60, status: 'cancelled', double: null, triple: null }),
+  entry({ id: 6, date: '2026-11-24', start_time: '18:00', end_time: '20:00', minutes: 120 }),
+];
+
+test('banked time reads in hours and minutes, with a true minus sign below zero', () => {
+  assert.equal(durationText(480), '8h');
+  assert.equal(durationText(-240), '−4h');
+  assert.equal(durationText(0), '0h');
+  assert.equal(signedDuration(360), '+6h');
+  assert.equal(signedDuration(-90), '−1h 30m');
+});
+
+test('a request for banked time says so, and whole days say the hours they spend', () => {
+  const banked = request({ type: 'banked', days: 1, bank_minutes: 480, start_date: '2026-12-08', end_date: '2026-12-08' });
+  assert.equal(requestKindText(banked), 'Banked time');
+  assert.equal(requestAmount(banked), '1 day, 8h');
+  assert.equal(requestAmount({ ...banked, days: null, minutes: 240, bank_minutes: 240 }), '4h');
+  assert.equal(requestAmount({ ...banked, bank_minutes: undefined }), '1 day');
+  assert.equal(usesVacation(banked), false);
+  assert.equal(requestClass({ ...banked, status: 'pending' }), 'month-label-banked month-label-pending');
+});
+
+test('the saving rule reads as the Policy says it', () => {
+  assert.equal(savingText('pay_rate'), 'On · 2 hours off per double-rate hour, 3 per triple-rate hour');
+  assert.equal(savingText('hour_for_hour'), 'On · 1 hour off per hour of overtime');
+  assert.equal(savingText('off'), 'Off · all overtime is paid');
+});
+
+test('overtime says its rates and what saving it adds', () => {
+  assert.equal(rateText(week[0]), '3h at double pay');
+  assert.equal(rateText(week[3]), '2h at triple pay');
+  assert.equal(rateText({ double: 60, triple: 120 }), '1h at double pay and 2h at triple');
+  assert.equal(rateText(week[4]), null);
+  assert.equal(compensationText(week[0]), 'Paid');
+  assert.equal(compensationText(week[1]), 'Saved as time off, adds 6h');
+  assert.equal(compensationText({ ...week[1], banked: null }), 'Saved as time off');
+});
+
+test('overtime on the calendar is a pill: short in the grid, whole for screen readers', () => {
+  assert.equal(overtimeLabel(week[0]), '+3h · paid');
+  assert.equal(overtimeLabel(week[3]), '+2h · saved · pending');
+  assert.equal(overtimeLabel(week[0], { long: true }), 'Overtime, 18:00–21:00, 3h paid, 3h at double pay');
+  assert.equal(overtimeLabel(week[3], { long: true }), 'Overtime, 17:00–19:00, 2h saved as time off, adds 6h, waiting for approval');
+  assert.equal(overtimeClass(week[0]), 'month-label-overtime');
+  assert.equal(overtimeClass(week[3]), 'month-label-overtime month-label-overtime-saved month-label-overtime-pending');
+  assert.equal(workedLabel({ minutes: 240 }), 'Worked 4h');
+  assert.equal(workedLabel({ minutes: 240 }, { long: true }), 'Worked 4h on an official rest day, paid double on top (article 75)');
+});
+
+test('a week with 11 overtime hours shows 9 double and 2 triple, newest week first', () => {
+  const weeks = overtimeWeeks(week);
+  assert.deepEqual(weeks.map(item => [item.monday, item.sunday, item.double, item.triple, item.entries.length]), [
+    ['2026-11-30', '2026-12-06', 540, 120, 5],
+    ['2026-11-23', '2026-11-29', 180, 0, 1],
+  ]);
+});
+
+test('only overtime waiting for approval can be cancelled by its owner', () => {
+  assert.equal(canCancelOvertime(week[3]), true);
+  assert.equal(canCancelOvertime(week[0]), false);
+  assert.equal(canCancelOvertime(week[4]), false);
+});
+
+test('the calendar holds overtime and work on official rest days by date', () => {
+  const worked = { user_id: 2, person: 'Ana Torres', date: '2026-11-16', name: 'Revolution Day', minutes: 240 };
+  const index = calendarIndex([{ date: '2026-11-16', name: 'Revolution Day', for: '2026-11-20' }], [], [], [], [week[0], entry({ id: 7, start_time: '21:00', end_time: '21:30', minutes: 30 })], [worked]);
+  assert.deepEqual(index.get('2026-11-30').overtime.map(item => item.id), [1, 7]);
+  assert.equal(index.get('2026-11-16').worked, worked);
+  assert.equal(index.get('2026-11-16').rest.name, 'Revolution Day');
 });

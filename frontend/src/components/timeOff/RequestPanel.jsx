@@ -1,14 +1,14 @@
 import { useEffect, useId, useState } from 'react';
 import { listTimeOffKinds, previewTimeOffRequest, sendTimeOffRequest } from '../../api/timeOff.js';
 import { addDays, fmtDuration } from '../../utils/format.js';
-import { dayCount, kindLength, kindTerms, skippedText, workingDayCount } from '../../utils/timeOff.js';
+import { dayCount, durationText, kindLength, kindTerms, skippedText, workingDayCount } from '../../utils/timeOff.js';
 import Icon from '../Icon.jsx';
 import Alert from '../ui/Alert.jsx';
 import Choice, { SEGMENT, Segments } from '../ui/Choice.jsx';
 import Dialog, { DialogBody, DialogFooter } from '../ui/Dialog.jsx';
 
 const HINT = 'mt-1.5 block text-[12.5px] leading-snug text-ink-3';
-const TYPES = [{ id: 'vacation', label: 'Vacation' }, { id: 'permission', label: 'Permission' }];
+const TYPES = [{ id: 'vacation', label: 'Vacation' }, { id: 'banked', label: 'Banked time' }, { id: 'permission', label: 'Permission' }];
 const SPANS = [{ id: 'days', label: 'Whole days' }, { id: 'part', label: 'Part of a day' }];
 
 // The request's fields as the API takes them, or null while something is missing or out of order.
@@ -27,8 +27,8 @@ function Problem({ children }) {
   return <p className="flex items-start gap-2 font-medium text-danger"><Icon name="alert" className="mt-px h-[18px] w-[18px] shrink-0" /><span>{children}</span></p>;
 }
 
-// What the request would use, from the API: the working days or hours, what's left after it, the
-// days it leaves out, and why it can't be sent, if it can't.
+// What the request would use, from the API: the working days or hours, the vacation days or
+// banked time left after it, the days it leaves out, and why it can't be sent, if it can't.
 function Count({ ready, part, count, kind }) {
   let body;
   if (!ready) body = <p className="text-ink-3">{part ? 'Choose the date and times to see how long this is.' : 'Choose the dates to see how many days this uses.'}</p>;
@@ -37,13 +37,21 @@ function Count({ ready, part, count, kind }) {
   else {
     const { days, minutes, skipped, left, warning } = count.data;
     const amount = minutes !== null ? fmtDuration(minutes) : workingDayCount(days);
+    const bank = count.data.bank_minutes ?? null;
+    let uses = <> away. {kind ? kindTerms(kind) : ''}</>;
+    if (count.data.uses_vacation) uses = <>, which leaves you {dayCount(count.data.left_after)} of your {left}.</>;
+    else if (bank !== null) {
+      uses = (
+        <>
+          {minutes === null && <>, <strong className="font-semibold">{fmtDuration(bank)}</strong></>} of banked time,
+          which leaves you {durationText(count.data.bank_left_after)} of your {durationText(count.data.bank_left)}.
+        </>
+      );
+    }
     body = (
       <>
         <p className="text-ink">
-          <strong className="font-semibold">{amount}</strong>
-          {count.data.uses_vacation
-            ? <>, which leaves you {dayCount(count.data.left_after)} of your {left}.</>
-            : <> away. {kind ? kindTerms(kind) : ''}</>}
+          <strong className="font-semibold">{amount}</strong>{uses}
         </p>
         {skipped.length > 0 && <p className="mt-1 text-ink-2">Leaves out {skippedText(skipped)}.</p>}
         {warning && <p className="mt-1.5 flex items-start gap-1.5 font-medium text-warn"><Icon name="alert" className="mt-px h-4 w-4 shrink-0" />{warning}</p>}
@@ -53,10 +61,12 @@ function Count({ ready, part, count, kind }) {
   return <div role="status" className="rounded-control bg-surface px-3.5 py-3 text-sm leading-relaxed">{body}</div>;
 }
 
-// A request for time off: vacation in whole days, or a permission of a kind the administrators
-// keep, in whole days or part of one. As the dates change, the API counts the working days or
-// hours it uses and what it leaves; the request then waits for an administrator.
-export default function RequestPanel({ today, onSent, onClose }) {
+// A request for time off: vacation in whole days, banked time in hours or whole working days, or a
+// permission of a kind the administrators keep, in whole days or part of one. As the dates change,
+// the API counts the working days or hours it uses and what it leaves; the request then waits for
+// an administrator. Banked time is on offer while the company saves overtime, or while the person
+// has some left.
+export default function RequestPanel({ today, banked = false, onSent, onClose }) {
   const id = useId();
   const [kinds, setKinds] = useState(null);
   const [type, setType] = useState('vacation');
@@ -125,7 +135,7 @@ export default function RequestPanel({ today, onSent, onClose }) {
             <fieldset>
               <legend className="field-label">Time off</legend>
               <Segments>
-                {TYPES.map(option => (
+                {TYPES.filter(option => banked || option.id !== 'banked').map(option => (
                   <Choice key={option.id} name={`${id}-type`} checked={type === option.id} onSelect={() => setType(option.id)} className={SEGMENT}>{option.label}</Choice>
                 ))}
               </Segments>

@@ -75,9 +75,12 @@ assets with the backed-up HTML for rollback.
 
 1. Back up the existing Tracker database and site files. In phpMyAdmin, select
    the Tracker database and import `api/migrations/005_time_off.sql`, then
-   `api/migrations/006_time_off_requests.sql`. Both can run again safely, and
-   006 adds the starting kinds of permission only while there are none. New
-   deployments get the full schema from `api/schema.sql`.
+   `api/migrations/006_time_off_requests.sql`, then
+   `api/migrations/007_overtime.sql`, in that order and before uploading the
+   backend. Each can run again safely: 006 adds the starting kinds of
+   permission only while there are none, and 007 adds the overtime limits from
+   the May 1, 2026 decree only while there are none. New deployments get the
+   full schema from `api/schema.sql`.
 2. Build React and create packages with `--update`. Install the backend before
    the frontend, keeping the production `.env` and HTTPS settings in place.
 3. Sign in as an administrator. In **Administration → Time off**, add each
@@ -85,3 +88,8 @@ assets with the backed-up HTML for rollback.
    the year, and review the kinds of permission. To try a request, send one from
    your own account, approve it, check that the balance and the calendar follow,
    then cancel it.
+4. For overtime, check **Policy** (overtime is saved as time off at the pay rate
+   unless changed) and **Overtime limits** (five sets, from May 1, 2026 to
+   January 1, 2030). To try overtime, log an hour from your own account, check
+   that **Time off** shows it in its week and that it waits in **Waiting for
+   approval** with its rate, then decline it.

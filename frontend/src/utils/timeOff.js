@@ -1,5 +1,5 @@
-// Time off in words and in the month grid. The API works out every balance and date (see
-// api/models/TimeOffRules.php); these only describe them. Dates are yyyy-mm-dd strings, read in
+// Time off in words and in the month grid. The API works out every balance, date and overtime
+// split (see api/models/TimeOffRules.php and api/models/Overtime.php); these only describe them. Dates are yyyy-mm-dd strings, read in
 // UTC so a time zone can never move one by a day.
 import { shiftDays, weekStart } from './dateRange.js';
 import { fmtDuration } from './format.js';
@@ -13,6 +13,12 @@ export const workingDayCount = (n) => plural(n, 'working day');
 
 // A change in days with its sign, for a statement: +16, −36 (with a true minus sign).
 export const signedDays = (n) => (n < 0 ? `−${-n}` : `+${n}`);
+
+// Hours and minutes that can fall below zero, as banked time can: 8h, 1h 30m, −4h, and 0h for none.
+export const durationText = (minutes) => (minutes < 0 ? `−${fmtDuration(-minutes)}` : minutes ? fmtDuration(minutes) : '0h');
+
+// A change in hours and minutes with its sign: +6h, −4h.
+export const signedDuration = (minutes) => (minutes < 0 ? `−${fmtDuration(-minutes)}` : `+${fmtDuration(minutes)}`);
 
 // A date in the reader's language: "October 14, 2026" in American English. `month: 'short'` gives
 // "Oct 14, 2026", `year: false` leaves the year out and `weekday` adds the day's name.
@@ -112,17 +118,20 @@ export function dueState(useBy, today) {
 }
 
 // What each date holds: an official rest day, a day off the company added, the person's own
-// dates, and their time off on each working day it covers. `start` marks where a run of time off
-// begins in a week's row, where its label goes.
-export function calendarIndex(restDays, events, daysOff = [], requests = []) {
+// dates, their time off on each working day it covers, their overtime, and any work they logged on
+// an official rest day. `start` marks where a run of time off begins in a week's row, where its
+// label goes.
+export function calendarIndex(restDays, events, daysOff = [], requests = [], overtime = [], worked = []) {
   const index = new Map();
   const at = (date) => {
-    if (!index.has(date)) index.set(date, { rest: null, dayOff: null, events: [], requests: [] });
+    if (!index.has(date)) index.set(date, { rest: null, dayOff: null, events: [], requests: [], overtime: [], worked: null });
     return index.get(date);
   };
   for (const day of restDays) at(day.date).rest = day;
   for (const day of daysOff) at(day.date).dayOff = day;
   for (const event of events) at(event.date).events.push(event);
+  for (const entry of overtime) at(entry.date).overtime.push(entry);
+  for (const day of worked) at(day.date).worked = day;
   for (const request of requests) {
     request.dates.forEach((date, position) => {
       const previous = request.dates[position - 1];
@@ -193,14 +202,21 @@ export function requestWhen(request, options) {
   return request.start_time ? `${dates}, ${request.start_time}–${request.end_time}` : dates;
 }
 
-// What a request is: vacation, the kind of permission when it's known, or just a permission.
+// What a request is: vacation, banked time, the kind of permission when it's known, or just a
+// permission.
 export function requestKindText(request) {
   if (request.type === 'vacation') return 'Vacation';
+  if (request.type === 'banked') return 'Banked time';
   return request.kind?.name ?? 'Permission';
 }
 
-// How much it uses: "8 days", or "2h" for part of a day.
-export const requestAmount = (request) => (request.minutes !== null ? fmtDuration(request.minutes) : dayCount(request.days));
+// How much it uses: "8 days", or "2h" for part of a day. Whole days of banked time also say the
+// hours they spend, when the API sends them: "1 day, 8h".
+export function requestAmount(request) {
+  if (request.minutes !== null) return fmtDuration(request.minutes);
+  const days = dayCount(request.days);
+  return request.type === 'banked' && request.bank_minutes != null ? `${days}, ${fmtDuration(request.bank_minutes)}` : days;
+}
 
 // What a kind of permission means for pay and balances: "Paid. Uses no vacation days."
 export function kindTerms(kind) {
@@ -239,6 +255,78 @@ export function requestLabel(request, { first = false, long = false } = {}) {
   return [what, amount, pending ? 'pending' : null].filter(Boolean).join(' · ');
 }
 
-// The classes that draw time off, in a label or a bar: solid for vacation, outlined for a
-// permission, dashed while it waits for approval.
+// The classes that draw time off, in a label or a bar: solid for vacation, tinted for banked
+// time, outlined for a permission, dashed while it waits for approval.
 export const requestClass = (request) => `month-label-${request.type}${request.status === 'pending' ? ' month-label-pending' : ''}`;
+
+// How the company saves overtime as time off, set in Administration.
+export const SAVING = {
+  pay_rate: { name: 'At the pay rate', note: '2 hours off for each double-rate hour, 3 for each triple-rate hour, so time off is worth as much as the pay' },
+  hour_for_hour: { name: 'Hour for hour', note: '1 hour off for each hour of overtime, whatever its rate' },
+  off: { name: 'Not saved', note: 'All overtime is paid, at double or triple' },
+};
+
+// The saving rule on one line: "On · 2 hours off per double-rate hour, 3 per triple-rate hour".
+export function savingText(saving) {
+  if (saving === 'off') return 'Off · all overtime is paid';
+  return saving === 'hour_for_hour' ? 'On · 1 hour off per hour of overtime' : 'On · 2 hours off per double-rate hour, 3 per triple-rate hour';
+}
+
+// What an entry of overtime comes to at each rate, from its week's split: "3h at double pay",
+// "2h at triple pay", or "1h at double pay and 2h at triple". Null when it holds no time, as
+// declined or cancelled overtime doesn't.
+export function rateText({ double, triple }) {
+  if (double === null || double === undefined) return null;
+  if (!triple) return `${fmtDuration(double)} at double pay`;
+  if (!double) return `${fmtDuration(triple)} at triple pay`;
+  return `${fmtDuration(double)} at double pay and ${fmtDuration(triple)} at triple`;
+}
+
+// How overtime is compensated: "Paid" or "Saved as time off", with what it adds to banked time.
+export function compensationText(entry) {
+  if (entry.compensation !== 'saved') return 'Paid';
+  return entry.banked === null ? 'Saved as time off' : `Saved as time off, adds ${fmtDuration(entry.banked)}`;
+}
+
+// Overtime on a day of the calendar: short for the grid, long for screen readers and the list on
+// phones.
+export function overtimeLabel(entry, { long = false } = {}) {
+  const pending = entry.status === 'pending';
+  const saved = entry.compensation === 'saved';
+  if (long) {
+    const how = saved ? compensationText(entry).toLowerCase() : ['paid', rateText(entry)].filter(Boolean).join(', ');
+    return `Overtime, ${entry.start_time}–${entry.end_time}, ${fmtDuration(entry.minutes)} ${how}${pending ? ', waiting for approval' : ''}`;
+  }
+  return [`+${fmtDuration(entry.minutes)}`, saved ? 'saved' : 'paid', pending ? 'pending' : null].filter(Boolean).join(' · ');
+}
+
+// Overtime is drawn as a pill: outlined, in the accent when it's saved, dashed while it waits.
+export function overtimeClass(entry) {
+  return ['month-label-overtime', entry.compensation === 'saved' ? 'month-label-overtime-saved' : '', entry.status === 'pending' ? 'month-label-overtime-pending' : '']
+    .filter(Boolean).join(' ');
+}
+
+// Work logged on an official rest day: short for the grid, long for screen readers and the list.
+export function workedLabel(day, { long = false } = {}) {
+  return long ? `Worked ${fmtDuration(day.minutes)} on an official rest day, paid double on top (article 75)` : `Worked ${fmtDuration(day.minutes)}`;
+}
+
+// Overtime by week, Monday to Sunday, newest first, with each week's minutes at double and
+// triple pay from the entries that wait or are approved.
+export function overtimeWeeks(entries) {
+  const weeks = new Map();
+  for (const entry of entries) {
+    const monday = weekStart(entry.date);
+    if (!weeks.has(monday)) weeks.set(monday, { monday, sunday: shiftDays(monday, 6), entries: [], double: 0, triple: 0 });
+    const week = weeks.get(monday);
+    week.entries.push(entry);
+    if (holdsTime(entry)) {
+      week.double += entry.double ?? 0;
+      week.triple += entry.triple ?? 0;
+    }
+  }
+  return [...weeks.values()].sort((a, b) => b.monday.localeCompare(a.monday));
+}
+
+// Whether the person can still cancel their overtime: only while it waits for approval.
+export const canCancelOvertime = (entry) => entry.status === 'pending';

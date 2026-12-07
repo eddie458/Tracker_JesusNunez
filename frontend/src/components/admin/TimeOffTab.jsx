@@ -2,20 +2,20 @@ import { useEffect, useId, useState } from 'react';
 import {
   adjustVacation, getTimeOffSummary, listDaysOff, listTimeOffKinds, listTimeOffPeople, saveEmployment, saveTimeOffPolicy,
 } from '../../api/timeOff.js';
-import { addDays } from '../../utils/format.js';
+import { addDays, fmtDuration } from '../../utils/format.js';
 import {
-  RULES, WEEKDAYS, dateText, dayCount, dueState, serviceText, signedDays, workDaysText,
+  RULES, WEEKDAYS, dateText, dayCount, dueState, durationText, savingText, serviceText, signedDays, workDaysText,
 } from '../../utils/timeOff.js';
 import Icon from '../Icon.jsx';
 import Alert from '../ui/Alert.jsx';
-import Choice, { SEGMENT, Segments } from '../ui/Choice.jsx';
+import Choice, { SEGMENT, Segments, TILE } from '../ui/Choice.jsx';
 import Dialog, { DialogBody, DialogFooter } from '../ui/Dialog.jsx';
 import { PersonName } from '../ui/Person.jsx';
 import { DaysOffSection } from './DaysOff.jsx';
+import { LimitsSection, RestDayWorkSection, weekLimitText } from './Overtime.jsx';
 import { KindsSection } from './PermissionKinds.jsx';
 import WaitingRequests from './WaitingRequests.jsx';
 
-const TILE = 'flex min-w-0 flex-col gap-0.5 rounded-control px-3.5 pb-3 pt-2.5 ring-1 ring-inset ring-rule-2 transition-shadow hover:ring-ink-3 has-[:checked]:ring-2 has-[:checked]:ring-ink';
 const FOCUS = 'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-signal';
 const HINT = 'mt-1.5 block text-[12.5px] leading-snug text-ink-3';
 // On phones the row's actions show only their icons, as square touch targets.
@@ -30,6 +30,16 @@ function DueWarning({ vacation, today }) {
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap text-[12.5px] font-medium text-warn">
       <Icon name="alert" className="h-4 w-4" />{due === 'past' ? 'Overdue' : `Due ${dateText(vacation.due[0].use_by, { month: 'short', year: false })}`}
+    </span>
+  );
+}
+
+// Someone's banked time left, and what's asked for.
+function BankLeft({ bank }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span className={`font-semibold ${bank.left < 0 ? 'text-danger' : 'text-ink'}`}>{durationText(bank.left)}</span>
+      {bank.requested > 0 && <span className="text-ink-3">{fmtDuration(bank.requested)} requested</span>}
     </span>
   );
 }
@@ -54,12 +64,13 @@ async function loadTimeOff() {
   return { ...people, kinds: kinds.kinds, years, daysOff: daysOff.flatMap(result => result.days_off) };
 }
 
-// Requests waiting for approval, everyone's start date, working days, rule and balance, the
-// company's days off, the kinds of permission and the company's rule. Changing a balance means
-// adding an adjustment with a reason, so it can always be explained. `waiting` comes from the
-// page, which shows how many there are on the tab.
+// Requests and overtime waiting for approval, everyone's start date, working days, rule, balance
+// and banked time, work on official rest days, the company's days off, the kinds of permission,
+// the policy and the law's overtime limits. Changing a balance means adding an adjustment with a
+// reason, so it can always be explained. `waiting` comes from the page, which shows how many
+// items there are on the tab.
 export default function TimeOffTab({
-  revision, waiting, deciding, onDecide, onEdit, onAdjust, onPolicy, onAddDayOff, onRemoveDayOff, onEditKind,
+  revision, waiting, deciding, onDecide, onDecideOvertime, onEdit, onAdjust, onPolicy, onSaving, onLimits, onAddDayOff, onRemoveDayOff, onEditKind,
 }) {
   const id = useId();
   const [data, setData] = useState(null);
@@ -82,10 +93,12 @@ export default function TimeOffTab({
   const exceptions = people.filter(person => person.employment && person.employment.rule !== companyRule).length;
   const missing = people.filter(person => !person.employment).length;
   const context = { companyRule, today };
+  const limits = data.overtime_limits ?? [];
+  const saving = data.overtime_saving ?? 'pay_rate';
 
   return (
     <div className="space-y-8">
-      <WaitingRequests requests={waiting} deciding={deciding} onDecide={onDecide} />
+      <WaitingRequests requests={waiting?.requests ?? null} overtime={waiting?.overtime ?? null} deciding={deciding} onDecide={onDecide} onDecideOvertime={onDecideOvertime} />
 
       <section aria-labelledby={`${id}-people`}>
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -102,6 +115,7 @@ export default function TimeOffTab({
               <th scope="col" className="max-md:hidden">Vacation days start</th>
               <th scope="col" className="max-lg:hidden">Works</th>
               <th scope="col" className="max-sm:hidden">Vacation left</th>
+              <th scope="col" className="max-sm:hidden">Banked time</th>
               <th scope="col"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
@@ -120,6 +134,7 @@ export default function TimeOffTab({
                           <span>Started {dateText(employment.start_date, { month: 'short' })}</span>
                         </>
                       ) : 'No start date yet'}
+                      {person.bank && (person.bank.left !== 0 || person.bank.requested > 0) && <span>{durationText(person.bank.left)} of banked time</span>}
                     </span>
                   </td>
                   {employment ? (
@@ -130,7 +145,7 @@ export default function TimeOffTab({
                         {RULES[employment.rule].name}
                         {own && <span className="ml-2 inline-flex h-6 items-center rounded-chip px-2 text-[12px] font-semibold text-ink-2 ring-1 ring-inset ring-rule-2">Own rule</span>}
                       </td>
-                      <td className="whitespace-nowrap text-ink-2 max-lg:hidden">{workDaysText(employment.work_days, { short: true })}</td>
+                      <td className="whitespace-nowrap text-ink-2 max-lg:hidden">{workDaysText(employment.work_days, { short: true })} · {fmtDuration(employment.day_minutes ?? 480)}</td>
                       <td className="max-sm:hidden"><VacationLeft vacation={vacation} today={today} /></td>
                     </>
                   ) : (
@@ -143,6 +158,7 @@ export default function TimeOffTab({
                       <td className="max-sm:hidden" />
                     </>
                   )}
+                  <td className="max-sm:hidden">{person.bank && <BankLeft bank={person.bank} />}</td>
                   <td className="w-px whitespace-nowrap text-right">
                     {employment ? (
                       <>
@@ -167,6 +183,7 @@ export default function TimeOffTab({
         {!people.length && <p className="py-8 text-center text-sm font-medium text-ink-2">No administrators or employees yet.</p>}
       </section>
 
+      <RestDayWorkSection days={data.rest_day_work ?? []} />
       <DaysOffSection daysOff={data.daysOff} years={data.years} onAdd={onAddDayOff} onRemove={onRemoveDayOff} />
       <KindsSection kinds={data.kinds} onAdd={() => onEditKind(null)} onEdit={onEditKind} />
 
@@ -185,8 +202,23 @@ export default function TimeOffTab({
             <dt className="font-semibold text-ink">Unused days</dt>
             <dd className="text-ink-2">Kept, with a warning as the six months after each anniversary run out (article 81)</dd>
           </div>
+          <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[200px_minmax(0,1fr)_auto]">
+            <dt className="font-semibold text-ink">Approvals</dt>
+            <dd className="text-ink-2">An administrator approves requests and overtime</dd>
+          </div>
+          <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[200px_minmax(0,1fr)_auto] sm:items-center">
+            <dt className="font-semibold text-ink">Overtime saved as time off</dt>
+            <dd className="text-ink-2">{savingText(saving)}</dd>
+            <dd><button type="button" className="btn-text -ml-2.5 sm:ml-0" aria-label="Change how overtime is saved as time off" onClick={() => onSaving(saving)}><Icon name="edit" className="h-4 w-4" />Change</button></dd>
+          </div>
+          <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[200px_minmax(0,1fr)_auto]">
+            <dt className="font-semibold text-ink">Weekly limit</dt>
+            <dd className="text-ink-2">{weekLimitText(limits, today)}</dd>
+          </div>
         </dl>
       </section>
+
+      <LimitsSection limits={limits} today={today} onAdd={() => onLimits(null)} onEdit={onLimits} />
     </div>
   );
 }
@@ -211,25 +243,39 @@ function RuleTiles({ name, value, onChange, company, disabled }) {
   );
 }
 
-// Someone's start date, working days and rule, in the side panel.
+// The working day's usual lengths by shift, article 61's most.
+const SHIFTS = [
+  { minutes: 480, label: '8 hours, a day shift' },
+  { minutes: 450, label: '7½ hours, a mixed shift' },
+  { minutes: 420, label: '7 hours, a night shift' },
+];
+
+// Someone's start date, working days, the length of their working day and their rule, in the side
+// panel.
 export function EmploymentPanel({ person, companyRule, today, onSaved, onClose }) {
   const id = useId();
   const saved = person.employment;
   const [start, setStart] = useState(saved?.start_date ?? '');
   const [workDays, setWorkDays] = useState(saved?.work_days ?? [1, 2, 3, 4, 5]);
+  const savedMinutes = saved?.day_minutes ?? 480;
+  const [shift, setShift] = useState(SHIFTS.some(item => item.minutes === savedMinutes) ? String(savedMinutes) : 'other');
+  const [hours, setHours] = useState(String(savedMinutes / 60));
   const [rule, setRule] = useState(saved?.vacation_rule ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const latest = addDays(today, 365);
   const toggle = (day) => setWorkDays(days => (days.includes(day) ? days.filter(value => value !== day) : [...days, day].sort((a, b) => a - b)));
+  // Another length is in hours, in quarters of an hour from 1 to 12.
+  const dayMinutes = shift === 'other' ? Math.round(Number(hours) * 60) : Number(shift);
+  const lengthValid = Number.isInteger(dayMinutes) && dayMinutes >= 60 && dayMinutes <= 720 && dayMinutes % 15 === 0 && hours.trim() !== '';
 
   async function submit(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !lengthValid) return;
     setBusy(true);
     setError('');
     try {
-      await saveEmployment(person.id, { start_date: start, work_days: workDays, vacation_rule: rule || null });
+      await saveEmployment(person.id, { start_date: start, work_days: workDays, day_minutes: dayMinutes, vacation_rule: rule || null });
       await onSaved(person);
     } catch (err) {
       setError(err.message);
@@ -264,6 +310,32 @@ export function EmploymentPanel({ person, companyRule, today, onSaved, onClose }
               </div>
               <p id={`${id}-days-hint`} className={HINT}>{workDays.length ? `${workDaysText(workDays)}. The other days show as days off on their calendar.` : 'Choose at least one working day.'}</p>
             </fieldset>
+            <div>
+              <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_120px] sm:gap-3">
+                <label className="min-w-0">
+                  <span className="field-label">Working day</span>
+                  <span className="relative flex items-center">
+                    <select className="input-field appearance-none pr-9" value={shift} aria-describedby={`${id}-length-hint`}
+                      onChange={event => { setShift(event.target.value); if (event.target.value !== 'other') setHours(String(Number(event.target.value) / 60)); }}>
+                      {SHIFTS.map(item => <option key={item.minutes} value={item.minutes}>{item.label}</option>)}
+                      <option value="other">Another length</option>
+                    </select>
+                    <Icon name="chevronDown" className="pointer-events-none absolute right-3 h-4 w-4 text-ink-3" />
+                  </span>
+                </label>
+                {shift === 'other' && (
+                  <label className="min-w-0">
+                    <span className="field-label">Hours</span>
+                    <input type="number" inputMode="decimal" required step={0.25} min={1} max={12} className="input-field" value={hours}
+                      aria-describedby={`${id}-length-hint`} onChange={event => setHours(event.target.value)} />
+                  </label>
+                )}
+              </div>
+              <p id={`${id}-length-hint`} className={`${HINT} ${shift === 'other' && !lengthValid ? '!text-danger font-medium' : ''}`}>
+                {shift === 'other' && !lengthValid ? 'Choose from 1 to 12 hours, in quarters of an hour.'
+                  : 'Overtime counts from the end of the working day, and a whole day of banked time is this long. The law allows at most 8 hours by day, 7 by night and 7½ for a mixed shift (article 61).'}
+              </p>
+            </div>
             <fieldset>
               <legend className="field-label">Vacation days start</legend>
               <RuleTiles name={`${id}-rule`} value={rule} onChange={setRule} company={companyRule} />
@@ -273,7 +345,7 @@ export function EmploymentPanel({ person, companyRule, today, onSaved, onClose }
         </DialogBody>
         <DialogFooter>
           <button type="button" className="btn-outline" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn-primary" disabled={busy || !start || !workDays.length}>{busy ? 'Saving…' : 'Save details'}</button>
+          <button type="submit" className="btn-primary" disabled={busy || !start || !workDays.length || !lengthValid}>{busy ? 'Saving…' : 'Save details'}</button>
         </DialogFooter>
       </form>
     </Dialog>

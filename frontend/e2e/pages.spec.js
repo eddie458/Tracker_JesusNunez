@@ -293,7 +293,8 @@ test('time off without a start date', { tag: '@day-only' }, async ({ page, baseU
   expect(problems).toEqual([]);
 });
 
-// Someone's start date, working days and rule. The mock API is read-only, so the save is answered here.
+// Someone's start date, working days, working day's length and rule. The mock API is read-only, so
+// the save is answered here.
 test('time off details panel', async ({ page, baseURL }) => {
   const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
   await page.route('**/api/time-off/people/2', route => (route.request().method() === 'PUT'
@@ -306,12 +307,13 @@ test('time off details panel', async ({ page, baseURL }) => {
   await expect(panel.getByRole('checkbox', { name: 'Saturday' })).toBeChecked();
   await panel.getByText('From the first day, a year ahead').click();
   await expect(panel.getByText('Monday to Saturday. The other days show as days off on their calendar.')).toBeVisible();
+  await panel.getByRole('combobox', { name: /^Working day/ }).selectOption({ label: '7½ hours, a mixed shift' });
   await expect(page).toHaveScreenshot('panel-time-off-details.png');
   const [request] = await Promise.all([
     page.waitForRequest(request => request.url().endsWith('/api/time-off/people/2') && request.method() === 'PUT'),
     panel.getByRole('button', { name: 'Save details' }).click(),
   ]);
-  expect(request.postDataJSON()).toEqual({ start_date: '2023-10-14', work_days: [1, 2, 3, 4, 5, 6], vacation_rule: 'from_start' });
+  expect(request.postDataJSON()).toEqual({ start_date: '2023-10-14', work_days: [1, 2, 3, 4, 5, 6], day_minutes: 450, vacation_rule: 'from_start' });
   await expect(page.getByText('Saved the time off details for Marta Okafor.')).toBeVisible();
   expect(problems).toEqual([]);
 });
@@ -452,7 +454,7 @@ test('cancel a request', { tag: '@day-only' }, async ({ page, baseURL }) => {
   await page.route('**/api/time-off/requests/4/cancel', route => route.fulfill({ json: { request: { id: 4, status: 'cancelled' } } }));
   const requests = page.getByRole('region', { name: 'Requests' });
   // The taken and the declined ones can't be cancelled.
-  await expect(requests.getByRole('button', { name: /^Cancel / })).toHaveCount(3);
+  await expect(requests.getByRole('button', { name: /^Cancel / })).toHaveCount(4);
   await requests.getByRole('button', { name: /^Cancel vacation, Dec 21/ }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Cancel this request?' });
   await expect(dialog).toContainText('Its 3 days go back to your balance.');
@@ -465,14 +467,15 @@ test('cancel a request', { tag: '@day-only' }, async ({ page, baseURL }) => {
   expect(problems).toEqual([]);
 });
 
-// Requests waiting for approval show on the Time off tab, which says how many there are. Approving
-// takes one click; declining asks first. The mock API is read-only, so the decisions are answered here.
+// Requests and overtime waiting for approval show on the Time off tab, which says how many there
+// are. Approving takes one click; declining asks first. The mock API is read-only, so the decisions
+// are answered here.
 test('approve and decline requests', { tag: '@day-only' }, async ({ page, baseURL }) => {
   const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
   await page.route(/\/api\/time-off\/requests\/\d+\/(approve|decline)$/, route => route.fulfill({ json: { request: {} } }));
-  await expect(page.getByRole('tab', { name: /^Time off\W+2 waiting for approval$/ })).toBeVisible();
-  const waiting = page.getByRole('table', { name: 'Requests waiting for approval' });
-  await expect(waiting.getByRole('row')).toHaveCount(3);
+  await expect(page.getByRole('tab', { name: /^Time off\W+3 waiting for approval$/ })).toBeVisible();
+  const waiting = page.getByRole('table', { name: 'Requests and overtime waiting for approval' });
+  await expect(waiting.getByRole('row')).toHaveCount(4);
   await expect(waiting).toContainText('5 days of vacation left after this');
   await expect(waiting).toContainText('“Dentist”');
   const [approval] = await Promise.all([
@@ -491,6 +494,170 @@ test('approve and decline requests', { tag: '@day-only' }, async ({ page, baseUR
   ]);
   expect(decline.method()).toBe('POST');
   await expect(page.getByText(/^Declined Marta’s request for Jan 4/)).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// Overtime waits for approval with what it comes to and where it goes past the law's limits. The
+// mock API is read-only, so the decisions are answered here.
+test('approve and decline overtime', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await page.route(/\/api\/time-off\/overtime\/\d+\/(approve|decline)$/, route => route.fulfill({ json: { overtime: {} } }));
+  const waiting = page.getByRole('table', { name: 'Requests and overtime waiting for approval' });
+  const entry = waiting.getByRole('row').filter({ hasText: 'Overtime, saved as time off, 4h 30m' });
+  await expect(entry).toContainText('Tue, Dec 1, 2026, 18:00–22:30 · 4h 30m at double pay');
+  await expect(entry).toContainText('Adds 9h to their banked time');
+  await expect(entry).toContainText('More than the 4 hours of overtime a day the law allows');
+  await expect(entry).toContainText('More than the 12 hours of work a day the law allows, counting the working day');
+  const [approval] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/overtime/5/approve')),
+    waiting.getByRole('button', { name: 'Approve Marta Okafor’s overtime on Dec 1, 18:00–22:30' }).click(),
+  ]);
+  expect(approval.method()).toBe('POST');
+  await expect(page.getByText('Approved Marta’s overtime on Dec 1, 18:00–22:30.')).toBeVisible();
+
+  await waiting.getByRole('button', { name: 'Decline Marta Okafor’s overtime on Dec 1, 18:00–22:30' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Decline Marta’s overtime?' });
+  await expect(dialog).toContainText('4h 30m on Dec 1, 18:00–22:30. Marta sees it as declined and can log it again.');
+  const [decline] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/overtime/5/decline')),
+    dialog.getByRole('button', { name: 'Decline overtime' }).click(),
+  ]);
+  expect(decline.method()).toBe('POST');
+  await expect(page.getByText('Declined Marta’s overtime on Dec 1, 18:00–22:30.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// The law's overtime limits by the date they start, and how the company saves overtime as time off.
+// The mock API is read-only, so the saves are answered here.
+test('overtime limits and saving', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await page.route('**/api/time-off/overtime-limits/2', route => route.fulfill({
+    json: { limits: { id: 2, starts_on: '2027-01-01', week_hours: 46, double_hours: 9, triple_hours: 4, day_hours: 4, week_days: 4 } },
+  }));
+  await page.route('**/api/time-off/policy', route => route.fulfill({ json: { company_rule: 'after_year', overtime_saving: 'hour_for_hour' } }));
+  const policy = page.getByRole('region', { name: 'Policy' });
+  await expect(policy).toContainText('48 hours a week now · 46 from January 1, 2027');
+  await expect(policy).toContainText('On · 2 hours off per double-rate hour, 3 per triple-rate hour');
+  const limits = page.getByRole('table', { name: 'Overtime limits by the date they start' });
+  await expect(limits.getByRole('row')).toHaveCount(6);
+  await expect(limits.getByRole('row').nth(1)).toContainText('May 1, 2026In force');
+  await limits.getByRole('button', { name: 'Edit the limits from Jan 1, 2027' }).click();
+  const panel = page.getByRole('dialog', { name: 'Edit overtime limits' });
+  await expect(panel.getByLabel('Starts on')).toHaveValue('2027-01-01');
+  await panel.getByRole('spinbutton', { name: 'Double pay' }).fill('41');
+  await expect(panel.getByRole('button', { name: 'Save limits' })).toBeDisabled();
+  await panel.getByRole('spinbutton', { name: 'Double pay' }).fill('9');
+  await expect(page).toHaveScreenshot('panel-overtime-limits.png');
+  const [saved] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/overtime-limits/2')),
+    panel.getByRole('button', { name: 'Save limits' }).click(),
+  ]);
+  expect(saved.method()).toBe('PUT');
+  expect(saved.postDataJSON()).toEqual({ starts_on: '2027-01-01', week_hours: 46, double_hours: 9, triple_hours: 4, day_hours: 4, week_days: 4 });
+  await expect(page.getByText('Saved the overtime limits from January 1, 2027.')).toBeVisible();
+
+  await policy.getByRole('button', { name: 'Change how overtime is saved as time off' }).click();
+  const saving = page.getByRole('dialog', { name: 'Overtime saved as time off' });
+  await expect(saving.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await saving.getByText('Hour for hour', { exact: true }).click();
+  const [changed] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/policy')),
+    saving.getByRole('button', { name: 'Save', exact: true }).click(),
+  ]);
+  expect(changed.postDataJSON()).toEqual({ overtime_saving: 'hour_for_hour' });
+  await expect(page.getByText('Saved how overtime is saved as time off.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// Overtime of your own: Tracker suggests the days the logged tasks went past the working day, less
+// any overtime already logged, and as the fields change the API splits the week into double and
+// triple pay and works out what saving it would add. The mock API is read-only, so logging is
+// answered here.
+test('log overtime', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/time-off', { role: 'admin' });
+  await page.route('**/api/time-off/overtime', route => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 201, json: { overtime: { id: 99 } } })
+    : route.fallback()));
+  await expect(page.getByText('Your logged tasks went past your working day on 5 days in the last two weeks.')).toBeVisible();
+  await page.getByRole('button', { name: 'Log overtime' }).click();
+  const panel = page.getByRole('dialog', { name: 'Log overtime' });
+  const spotted = panel.getByRole('region', { name: 'From your logged tasks' });
+  await expect(spotted.getByRole('listitem')).toHaveCount(3);
+  await expect(spotted).toContainText('On Tuesday, December 1 you logged 10h 55m, 2h 55m more than your working day. You’ve logged 1h 30m of it as overtime.');
+  await spotted.getByRole('button', { name: 'Use 17:35–20:05, 2h 30m' }).click();
+  await expect(panel.getByLabel('Date', { exact: true })).toHaveValue('2026-11-30');
+  await expect(panel.getByText('For your task Interview synthesis')).toBeVisible();
+  await panel.getByText('Save as time off', { exact: true }).click();
+  await expect(panel.getByRole('status')).toHaveText('2h 30m of overtime on Monday, November 30. This week: 4h of 9h at double pay.');
+  await expect(panel.getByText('Adds 5h to your banked time, at the pay rate.')).toBeVisible();
+  await expect(page).toHaveScreenshot('panel-log-overtime.png');
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/overtime') && request.method() === 'POST'),
+    panel.getByRole('button', { name: 'Log overtime' }).click(),
+  ]);
+  expect(request.postDataJSON()).toEqual({ date: '2026-11-30', start_time: '17:35', end_time: '20:05', compensation: 'saved', task_id: expect.any(Number) });
+  await expect(page.getByText('Overtime logged. An administrator approves it.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// A week's overtime splits at the limits in force on its Monday: in 2026 the first 9 hours are paid
+// double and the rest triple. Overtime saved as time off adds to banked time once it's approved, 2
+// hours off per double-rate hour and 3 per triple-rate one. Overtime can be cancelled while it
+// waits; the mock API is read-only, so the cancel is answered here.
+test('overtime and banked time', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/time-off', { role: 'employee' });
+  await page.route('**/api/time-off/overtime/5/cancel', route => route.fulfill({ json: { overtime: { id: 5, status: 'cancelled' } } }));
+  const overtime = page.getByRole('region', { name: 'Overtime', exact: true });
+  const lastWeek = overtime.getByRole('region', { name: 'Week of Nov 23 – 29' });
+  await expect(lastWeek).toContainText('9h double · 2h triple');
+  await expect(lastWeek.getByRole('listitem')).toHaveCount(4);
+  await expect(lastWeek.getByRole('listitem').first()).toContainText('Saved as time off, adds 6h · 2h at triple pay');
+  const bank = page.getByRole('table', { name: 'How your banked time adds up' });
+  await expect(bank.getByRole('row', { name: 'Saved from approved overtime +12h' })).toBeVisible();
+  await expect(bank.getByRole('row', { name: 'Used −8h' })).toBeVisible();
+  await expect(bank.getByRole('row', { name: 'Left after requests 4h' })).toBeVisible();
+  await expect(page.getByText('9h more once an administrator approves the overtime you saved.')).toBeVisible();
+
+  // Approved overtime can't be cancelled by the person.
+  await expect(overtime.getByRole('button', { name: /^Cancel overtime/ })).toHaveCount(1);
+  await overtime.getByRole('button', { name: 'Cancel overtime, Tue, Dec 1, 18:00–22:30' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Cancel this overtime?' });
+  await expect(dialog).toContainText('4h 30m on Tuesday, December 1, 18:00–22:30.');
+  const [cancel] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/overtime/5/cancel')),
+    dialog.getByRole('button', { name: 'Cancel overtime' }).click(),
+  ]);
+  expect(cancel.method()).toBe('POST');
+  await expect(page.getByText('Overtime cancelled.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// Banked time is spent in hours, or a working day's length for each whole day, and the count says
+// when there isn't enough. The mock API is read-only, so sending is answered here.
+test('request banked time', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/time-off', { role: 'employee' });
+  await page.route('**/api/time-off/requests', route => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 201, json: { request: { id: 99 } } })
+    : route.fallback()));
+  await page.getByRole('button', { name: 'Request time off' }).click();
+  const panel = page.getByRole('dialog', { name: 'Request time off' });
+  await panel.getByText('Banked time', { exact: true }).click();
+  await panel.getByLabel('First day').fill('2026-12-11');
+  const count = panel.getByRole('status');
+  await expect(count).toHaveText('That’s 8h, and you have 4h of banked time left.');
+  await expect(panel.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  await panel.getByText('Part of a day', { exact: true }).click();
+  await panel.getByLabel('Date', { exact: true }).fill('2026-12-11');
+  await panel.getByLabel('From', { exact: true }).fill('14:00');
+  await panel.getByLabel('To', { exact: true }).fill('18:00');
+  await expect(count).toHaveText('4h of banked time, which leaves you 0h of your 4h.');
+  await expect(page).toHaveScreenshot('panel-request-banked-time.png');
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/requests') && request.method() === 'POST'),
+    panel.getByRole('button', { name: 'Send request' }).click(),
+  ]);
+  expect(request.postDataJSON()).toEqual({ type: 'banked', start_date: '2026-12-11', start_time: '14:00', end_time: '18:00' });
+  await expect(page.getByText('Request sent. An administrator approves it.')).toBeVisible();
   expect(problems).toEqual([]);
 });
 

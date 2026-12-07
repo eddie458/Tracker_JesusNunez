@@ -692,8 +692,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
 
   /*
    * Days off the company adds are dotted, so they never pass for the law's hatched ones. Time off
-   * tints its days: solid labels for vacation, outlined for a permission, and dashed, with the
-   * day striped, while it waits for approval. The team view draws the same styles as bars.
+   * tints its days: solid labels for vacation, tinted and outlined for banked time, outlined for
+   * a permission, and dashed, with the day striped, while it waits for approval. The team view
+   * draws the same styles as bars.
    */
   .month-dayoff {
     background:
@@ -709,6 +710,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
 
   .month-label-vacation { background: var(--signal); color: var(--on-signal); }
   .month-label-permission { background: var(--canvas); color: var(--signal-ink); box-shadow: inset 0 0 0 1.5px var(--signal); }
+  .month-label-banked { background: color-mix(in srgb, var(--signal) 18%, var(--canvas)); color: var(--signal-ink); box-shadow: inset 0 0 0 1.5px var(--signal); }
 
   .month-label-pending {
     background: var(--canvas);
@@ -717,6 +719,26 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
     outline: 1.5px dashed var(--signal);
     outline-offset: -1.5px;
   }
+
+  /*
+   * Overtime is a pill, so it never passes for time off: outlined in the rule colour when it's
+   * paid, in the accent when it's saved as time off, and dashed while it waits for approval. Work
+   * logged on an official rest day is a pill in the warning colour, as it's owed double pay. The
+   * corners are a line's height, so a label that wraps keeps room for its text.
+   */
+  .month-label-overtime {
+    border-radius: 10px;
+    background: var(--canvas);
+    color: var(--ink-2);
+    box-shadow: inset 0 0 0 1.5px var(--rule-2);
+  }
+
+  .month-label-overtime-saved { color: var(--signal-ink); box-shadow: inset 0 0 0 1.5px var(--signal); }
+  .month-label-overtime-pending { box-shadow: none; outline: 1.5px dashed var(--rule-2); outline-offset: -1.5px; }
+  .month-label-overtime-saved.month-label-overtime-pending { outline-color: var(--signal); }
+  .month-label-worked { border-radius: 10px; background: var(--canvas); color: var(--warn); box-shadow: inset 0 0 0 1.5px currentColor; }
+  .month-label:is(.month-label-overtime, .month-label-worked) { width: fit-content; max-width: 100%; padding-inline: 8px; }
+  .month-swatch:is(.month-label-overtime, .month-label-worked) { width: 26px; }
 
   /* The team view: a row for each person and a narrow column for each day of the month. */
   .team-table {

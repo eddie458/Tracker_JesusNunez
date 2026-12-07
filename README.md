@@ -47,10 +47,11 @@ that viewer can read. Those users need not be the administrator making the grant
 - **Viewer access** lists each viewer and the people whose work they can read.
   **Change access** chooses them in a side panel; **Add viewer** adds a viewer
   account.
-- **Time off** lists the requests waiting for approval (the tab shows how many),
-  everyone's start date, working days, rule and vacation days left, the
-  company's days off, the kinds of permission, and the company's rule for when
-  vacation days start. See [Time off](#time-off).
+- **Time off** lists the requests and overtime waiting for approval (the tab
+  shows how many), everyone's start date, working days, rule, vacation days and
+  banked time left, work logged on official rest days, the company's days off,
+  the kinds of permission, the company's rules for vacation and overtime, and
+  the law's overtime limits. See [Time off](#time-off).
 
 In **People**, use **Edit** to change someone's name, email, role, active
 status, or password. Leave the new-password fields blank to keep the existing
@@ -259,8 +260,9 @@ cd frontend && npm test
 ## Time off
 
 **Time off**, for administrators and employees, counts your vacation days from
-your start date as the Ley Federal del Trabajo sets them out, and shows a month
-calendar with Mexico's official rest days.
+your start date as the Ley Federal del Trabajo sets them out, keeps your
+overtime and banked time, and shows a month calendar with Mexico's official
+rest days.
 
 - **Vacation days (article 76).** 12 days for the first year of service and 2
   more for each year after, up to 20 in the fifth. From then on, 2 more every
@@ -301,8 +303,44 @@ inside approved vacation gives that day back.
 
 **Team** shows who's away in the month: a row for each administrator and
 employee from tablet widths, and a list of the time off on phones. It shows
-vacation or permission, never the reason, and the kind of permission only to
-administrators and to the person it belongs to.
+vacation, banked time or permission, never the reason, and the kind of
+permission only to administrators and to the person it belongs to.
+
+### Overtime and banked time
+
+**Log overtime** records hours past your working day, which an administrator
+approves (you can cancel them while they wait). Tracker looks at your logged
+tasks from the last two weeks and suggests the days you went past your working
+day, from the end of the day's last task back, less any overtime you've already
+logged; on a day you don't work, all of it. As you fill in the panel, it says
+how the hours are paid and where they go past the law's limits.
+
+- **Double and triple pay.** The decree of May 1, 2026 cuts the ordinary week
+  from 48 hours to 40 by 2030 (46 in 2027, 44 in 2028, 42 in 2029). Overtime is
+  paid double up to the week's double-pay hours, 9 in 2026 and 2027, 10 in
+  2028, 11 in 2029 and 12 from 2030 (article 66), and up to 4 more hours a week
+  are paid triple (article 68). Weeks run Monday to Sunday and use the limits in
+  force on their Monday; each week's overtime splits in date order, so its first
+  hours are the double ones. The split is worked out every time, never stored,
+  so it follows the limits as administrators change them.
+- **Warnings.** Tracker warns, without refusing, past 4 hours of overtime a day,
+  on more than 4 days a week, past the week's double and triple hours, and past
+  12 hours of work in a day counting the working day.
+- **Banked time.** Overtime can be saved as time off instead of paid, if the
+  company allows it: at the pay rate, 2 hours off for each double-rate hour and
+  3 for each triple-rate one, or hour for hour. Each entry keeps the rate it was
+  saved at. The Ley Federal del Trabajo provides for pay, not time off, so this
+  is a company arrangement. Saved overtime counts once it's approved; requests
+  for banked time come off as soon as they're sent. **Request time off → Banked
+  time** spends it in hours, or a working day's length for each whole day.
+- **Work on official rest days (article 75)** is paid double on top of the
+  day's pay. Tracker finds it in the logged tasks and lists it rather than
+  suggesting it as overtime. Election days count as official rest days.
+
+**Overtime** on the page lists yours week by week, with each week's double and
+triple hours, and **Banked time** adds up what's saved, used and requested.
+
+### Administration
 
 In **Administration → Time off**, administrators set each person's start date
 (their fecha de ingreso), working days and rule, and the company's rule.
@@ -313,10 +351,17 @@ removed; to undo one, add the opposite.
 
 The same tab holds the rest:
 
-- **Waiting for approval** lists requests, soonest first, with the reason, what
-  each leaves of the person's vacation and a warning when a permission runs
-  longer than its kind usually does. **Approve** keeps the days; **Decline** asks
-  first and gives them back.
+- **Waiting for approval** lists requests and overtime, soonest first. A request
+  shows its reason, what it leaves of the person's vacation or banked time, and
+  a warning when a permission runs longer than its kind usually does. Overtime
+  shows its rate, what it adds to banked time and where it goes past the law's
+  limits. **Approve** keeps a request's days or counts the overtime; **Decline**
+  asks first.
+- **People** shows each person's vacation days and banked time left. **Edit**
+  sets the length of their working day too (8 hours unless changed), which
+  overtime is counted from and a whole day of banked time spends.
+- **Work on official rest days** lists the days in the last year anyone logged
+  time on an official rest day, for payroll.
 - **Days off** adds the company's own days off and election days, one or up to
   31 in a row, for everyone. Removing one asks first, since vacation on it then
   uses a day again.
@@ -327,24 +372,34 @@ The same tab holds the rest:
   (unpaid), Medical appointment, Bereavement, Paternity (5 working days, article
   132), Maternity (84 days, article 170) and Sick leave (unpaid, with an IMSS
   certificate).
+- **Policy** sets when vacation days start and whether overtime can be saved as
+  time off: at the pay rate (the default), hour for hour, or not at all.
+- **Overtime limits** keeps the law's limits by the date each set starts,
+  seeded with the decree's from May 1, 2026. **Add limits** or **Edit** when the
+  law changes; overtime already logged splits again at once.
+
+### Updating an existing database
 
 For an **existing database**, back it up, then add the tables before deploying
 the updated API (fresh databases include them in `api/schema.sql`). This applies
 [migration 005](api/migrations/005_time_off.sql), then
 [migration 006](api/migrations/006_time_off_requests.sql) for requests, kinds of
-permission and days off:
+permission and days off, then [migration 007](api/migrations/007_overtime.sql)
+for overtime, banked time, the overtime limits and the working day's length:
 
 ```bash
 php api/migrate_time_off.php
 ```
 
-On Hostinger, import the two files in phpMyAdmin instead; see the
+On Hostinger, import the files in phpMyAdmin instead; see the
 [Time off update instructions](deployment/hostinger/README.md#time-off-update).
-The migrations are repeatable and change no existing data. Tests of the rules
-and the API use a temporary SQLite database, never the app's:
+The migrations are repeatable and change no existing data; 007 seeds the
+overtime limits only while there are none. Tests of the rules and the API use a
+temporary SQLite database, never the app's:
 
 ```bash
 php api/tests/time_off.php
+php api/tests/overtime.php
 ```
 
 ## Account
@@ -658,10 +713,13 @@ php api/tests/attachments.php
 | GET | `/api/time-off/summary?user_id=` | self / admin / assigned viewer (no reasons) |
 | GET | `/api/time-off/calendar?from=&to=&user_id=` | rest days: authenticated; someone's dates: self / admin / assigned viewer |
 | GET | `/api/time-off/people` | admin |
-| PUT | `/api/time-off/people/{id}` · `/api/time-off/policy` · POST `/api/time-off/people/{id}/adjustments` | admin |
+| PUT | `/api/time-off/people/{id}` (start date, working days and day length, rule) · `/api/time-off/policy` (`vacation_rule`, `overtime_saving`) · POST `/api/time-off/people/{id}/adjustments` | admin |
 | GET | `/api/time-off/team?from=&to=` (up to three months) | authenticated; viewers see assigned people |
 | GET | `/api/time-off/requests/preview?type=&kind_id=&start_date=&end_date=&start_time=&end_time=` · POST `/api/time-off/requests` | admin / employee, own |
 | POST | `/api/time-off/requests/{id}/cancel` | own before it starts / admin |
-| GET | `/api/time-off/requests` (waiting) · POST `/api/time-off/requests/{id}/approve` · `/decline` | admin |
+| GET | `/api/time-off/requests` (requests and overtime waiting) · POST `/api/time-off/requests/{id}/approve` · `/decline` | admin |
+| GET | `/api/time-off/overtime/preview?date=&start_time=&end_time=&compensation=&task_id=` · POST `/api/time-off/overtime` | admin / employee, own |
+| POST | `/api/time-off/overtime/{id}/cancel` | own while it waits / admin |
+| POST | `/api/time-off/overtime/{id}/approve` · `/decline` · `/api/time-off/overtime-limits` · PUT `/api/time-off/overtime-limits/{id}` | admin |
 | GET | `/api/time-off/kinds` (on offer; `?all=1` adds retired, admin) · `/api/time-off/days-off?year=` | authenticated |
 | POST/PUT | `/api/time-off/kinds` · `/api/time-off/kinds/{id}` · POST/DELETE `/api/time-off/days-off` · `/days-off/{id}` | admin |

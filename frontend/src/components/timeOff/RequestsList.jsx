@@ -14,7 +14,7 @@ export default function RequestsList({ requests, today, onCancel, className = ''
     <section aria-labelledby={`${id}-title`} className={className}>
       <SectionHead id={`${id}-title`} title="Requests" note={requests.length ? 'From the last year' : undefined} />
       {!requests.length ? (
-        <p className="text-sm text-ink-3">No requests yet. Ask for vacation or a permission with Request time off.</p>
+        <p className="text-sm text-ink-3">No requests yet. Ask for vacation, banked time or a permission with Request time off.</p>
       ) : (
         <ul>
           {requests.map(request => {
