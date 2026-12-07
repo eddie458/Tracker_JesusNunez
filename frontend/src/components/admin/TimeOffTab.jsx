@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from 'react';
-import { adjustVacation, getTimeOffSummary, listTimeOffPeople, saveEmployment, saveTimeOffPolicy } from '../../api/timeOff.js';
+import {
+  adjustVacation, getTimeOffSummary, listDaysOff, listTimeOffKinds, listTimeOffPeople, saveEmployment, saveTimeOffPolicy,
+} from '../../api/timeOff.js';
 import { addDays } from '../../utils/format.js';
 import {
   RULES, WEEKDAYS, dateText, dayCount, dueState, serviceText, signedDays, workDaysText,
@@ -9,6 +11,9 @@ import Alert from '../ui/Alert.jsx';
 import Choice, { SEGMENT, Segments } from '../ui/Choice.jsx';
 import Dialog, { DialogBody, DialogFooter } from '../ui/Dialog.jsx';
 import { PersonName } from '../ui/Person.jsx';
+import { DaysOffSection } from './DaysOff.jsx';
+import { KindsSection } from './PermissionKinds.jsx';
+import WaitingRequests from './WaitingRequests.jsx';
 
 const TILE = 'flex min-w-0 flex-col gap-0.5 rounded-control px-3.5 pb-3 pt-2.5 ring-1 ring-inset ring-rule-2 transition-shadow hover:ring-ink-3 has-[:checked]:ring-2 has-[:checked]:ring-ink';
 const FOCUS = 'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-signal';
@@ -40,9 +45,22 @@ function VacationLeft({ vacation, today }) {
   );
 }
 
-// The company's rules for time off, and everyone's start date, working days, rule and balance.
-// Changing a balance means adding an adjustment with a reason, so it can always be explained.
-export default function TimeOffTab({ revision, onEdit, onAdjust, onPolicy }) {
+// Everyone's details and balance, the kinds of permission, and the days off this year and next.
+async function loadTimeOff() {
+  const [people, kinds] = await Promise.all([listTimeOffPeople(), listTimeOffKinds({ all: true })]);
+  const year = Number(people.today.slice(0, 4));
+  const years = [year, year + 1];
+  const daysOff = await Promise.all(years.map(listDaysOff));
+  return { ...people, kinds: kinds.kinds, years, daysOff: daysOff.flatMap(result => result.days_off) };
+}
+
+// Requests waiting for approval, everyone's start date, working days, rule and balance, the
+// company's days off, the kinds of permission and the company's rule. Changing a balance means
+// adding an adjustment with a reason, so it can always be explained. `waiting` comes from the
+// page, which shows how many there are on the tab.
+export default function TimeOffTab({
+  revision, waiting, deciding, onDecide, onEdit, onAdjust, onPolicy, onAddDayOff, onRemoveDayOff, onEditKind,
+}) {
   const id = useId();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -50,7 +68,7 @@ export default function TimeOffTab({ revision, onEdit, onAdjust, onPolicy }) {
   useEffect(() => {
     let live = true;
     setError('');
-    listTimeOffPeople().then(result => { if (live) setData(result); }).catch(err => { if (live) setError(err.message); });
+    loadTimeOff().then(result => { if (live) setData(result); }).catch(err => { if (live) setError(err.message); });
     return () => { live = false; };
   }, [revision, attempt]);
 
@@ -67,23 +85,7 @@ export default function TimeOffTab({ revision, onEdit, onAdjust, onPolicy }) {
 
   return (
     <div className="space-y-8">
-      <section aria-labelledby={`${id}-policy`}>
-        <h2 id={`${id}-policy`} className="font-heading text-[21px] font-semibold leading-tight text-ink">Policy</h2>
-        <dl className="mt-2 border-t-2 border-ink text-sm">
-          <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[200px_minmax(0,1fr)_auto] sm:items-center">
-            <dt className="font-semibold text-ink">Vacation days start</dt>
-            <dd className="text-ink-2">
-              {ruleText(companyRule)}
-              {exceptions > 0 && <span className="text-ink-3"> · {exceptions === 1 ? '1 person has' : `${exceptions} people have`} their own rule</span>}
-            </dd>
-            <dd><button type="button" className="btn-text -ml-2.5 sm:ml-0" aria-label="Change when vacation days start" onClick={() => onPolicy(context)}><Icon name="edit" className="h-4 w-4" />Change</button></dd>
-          </div>
-          <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[200px_minmax(0,1fr)_auto]">
-            <dt className="font-semibold text-ink">Unused days</dt>
-            <dd className="text-ink-2">Kept, with a warning as the six months after each anniversary run out (article 81)</dd>
-          </div>
-        </dl>
-      </section>
+      <WaitingRequests requests={waiting} deciding={deciding} onDecide={onDecide} />
 
       <section aria-labelledby={`${id}-people`}>
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -163,6 +165,27 @@ export default function TimeOffTab({ revision, onEdit, onAdjust, onPolicy }) {
           </tbody>
         </table>
         {!people.length && <p className="py-8 text-center text-sm font-medium text-ink-2">No administrators or employees yet.</p>}
+      </section>
+
+      <DaysOffSection daysOff={data.daysOff} years={data.years} onAdd={onAddDayOff} onRemove={onRemoveDayOff} />
+      <KindsSection kinds={data.kinds} onAdd={() => onEditKind(null)} onEdit={onEditKind} />
+
+      <section aria-labelledby={`${id}-policy`}>
+        <h2 id={`${id}-policy`} className="font-heading text-[21px] font-semibold leading-tight text-ink">Policy</h2>
+        <dl className="mt-2 border-t-2 border-ink text-sm">
+          <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[200px_minmax(0,1fr)_auto] sm:items-center">
+            <dt className="font-semibold text-ink">Vacation days start</dt>
+            <dd className="text-ink-2">
+              {ruleText(companyRule)}
+              {exceptions > 0 && <span className="text-ink-3"> · {exceptions === 1 ? '1 person has' : `${exceptions} people have`} their own rule</span>}
+            </dd>
+            <dd><button type="button" className="btn-text -ml-2.5 sm:ml-0" aria-label="Change when vacation days start" onClick={() => onPolicy(context)}><Icon name="edit" className="h-4 w-4" />Change</button></dd>
+          </div>
+          <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[200px_minmax(0,1fr)_auto]">
+            <dt className="font-semibold text-ink">Unused days</dt>
+            <dd className="text-ink-2">Kept, with a warning as the six months after each anniversary run out (article 81)</dd>
+          </div>
+        </dl>
       </section>
     </div>
   );

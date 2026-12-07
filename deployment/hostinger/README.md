@@ -70,3 +70,18 @@ assets with the backed-up HTML for rollback.
    and check that it appears in **Notes**. Revoke the token and confirm the next
    API request receives HTTP 401. The OpenAPI schema is at `/api/v1/openapi.json`
    and the MCP endpoint is `/api/mcp`.
+
+## Time off update
+
+1. Back up the existing Tracker database and site files. In phpMyAdmin, select
+   the Tracker database and import `api/migrations/005_time_off.sql`, then
+   `api/migrations/006_time_off_requests.sql`. Both can run again safely, and
+   006 adds the starting kinds of permission only while there are none. New
+   deployments get the full schema from `api/schema.sql`.
+2. Build React and create packages with `--update`. Install the backend before
+   the frontend, keeping the production `.env` and HTTPS settings in place.
+3. Sign in as an administrator. In **Administration → Time off**, add each
+   person's start date and check the balances, add the company's days off for
+   the year, and review the kinds of permission. To try a request, send one from
+   your own account, approve it, check that the balance and the calendar follow,
+   then cancel it.

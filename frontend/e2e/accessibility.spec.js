@@ -50,6 +50,25 @@ const CHECKS = [
   { name: 'vacation rule panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Change when vacation days start' }).click(), dialog: 'When vacation days start' },
   { name: 'time off', path: '/time-off', role: 'admin' },
   { name: 'employee time off', path: '/time-off', role: 'employee' },
+  {
+    name: 'request time off panel', path: '/time-off', role: 'employee', dialog: 'Request time off',
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Request time off' }).click();
+      const panel = page.getByRole('dialog', { name: 'Request time off' });
+      await panel.getByLabel('First day').fill('2026-12-28');
+      await panel.getByLabel('Last day').fill('2027-01-01');
+      await expect(panel.getByRole('status')).toContainText('3 working days');
+    },
+  },
+  {
+    name: 'team time off', path: '/time-off', role: 'employee',
+    act: async (page) => {
+      await page.getByText('Team', { exact: true }).click();
+      await expect(page.getByText('Alex Rivera').first()).toBeVisible();
+    },
+  },
+  { name: 'day off panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Add day off' }).click(), dialog: 'Add a day off' },
+  { name: 'kind of permission panel', path: '/admin?tab=time-off', role: 'admin', act: page => page.getByRole('button', { name: 'Edit Paternity' }).click(), dialog: 'Edit kind of permission' },
   { name: 'profile settings', path: '/account', role: 'admin' },
   { name: 'appearance settings', path: '/account?tab=appearance', role: 'admin' },
   { name: 'integration tokens', path: '/account?tab=integrations', role: 'admin' },

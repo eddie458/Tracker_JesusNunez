@@ -119,6 +119,19 @@ $router->get ('/api/time-off/people',   [TimeOffController::class, 'people']);
 $router->put ('/api/time-off/people/{id}', [TimeOffController::class, 'saveEmployment']);
 $router->post('/api/time-off/people/{id}/adjustments', [TimeOffController::class, 'adjust']);
 $router->put ('/api/time-off/policy',   [TimeOffController::class, 'savePolicy']);
+$router->get ('/api/time-off/team',     [TimeOffController::class, 'team']);
+$router->get ('/api/time-off/requests/preview', [TimeOffController::class, 'preview']);
+$router->get ('/api/time-off/requests', [TimeOffController::class, 'waiting']);
+$router->post('/api/time-off/requests', [TimeOffController::class, 'createRequest']);
+$router->post('/api/time-off/requests/{id}/cancel',  [TimeOffController::class, 'cancel']);
+$router->post('/api/time-off/requests/{id}/approve', [TimeOffController::class, 'approve']);
+$router->post('/api/time-off/requests/{id}/decline', [TimeOffController::class, 'decline']);
+$router->get ('/api/time-off/kinds',    [TimeOffController::class, 'kinds']);
+$router->post('/api/time-off/kinds',    [TimeOffController::class, 'createKind']);
+$router->put ('/api/time-off/kinds/{id}', [TimeOffController::class, 'updateKind']);
+$router->get ('/api/time-off/days-off', [TimeOffController::class, 'daysOff']);
+$router->post('/api/time-off/days-off', [TimeOffController::class, 'addDaysOff']);
+$router->del ('/api/time-off/days-off/{id}', [TimeOffController::class, 'removeDayOff']);
 
 // Dispatch with a uniform error envelope.
 try {

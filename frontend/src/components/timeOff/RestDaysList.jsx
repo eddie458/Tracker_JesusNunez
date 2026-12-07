@@ -28,7 +28,7 @@ export default function RestDaysList({ year, restDays, today, className = '' }) 
         })}
       </ul>
       <p className="mt-3 text-[12.5px] leading-relaxed text-ink-3">
-        As article 74 of the Ley Federal del Trabajo sets them. Election days aren’t listed: electoral law sets each one.
+        As article 74 of the Ley Federal del Trabajo sets them. Election days, which electoral law sets each time, and the company’s own days off show on the calendar once an administrator adds them.
       </p>
     </section>
   );

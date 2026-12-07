@@ -6,5 +6,9 @@ if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
 require __DIR__ . '/config/config.php';
 require __DIR__ . '/config/database.php';
 
-db()->exec(file_get_contents(__DIR__ . '/migrations/005_time_off.sql'));
+// Every time-off migration, in order. Each one can run again safely.
+foreach (['005_time_off.sql', '006_time_off_requests.sql'] as $file) {
+    db()->exec(file_get_contents(__DIR__ . '/migrations/' . $file));
+    echo "Applied $file.\n";
+}
 echo "Time off tables are ready.\n";

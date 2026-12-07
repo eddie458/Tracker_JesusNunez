@@ -24,7 +24,8 @@ export function useTabIds() {
 
 // Tabs that switch between the parts of a page, on the page's band. The arrow keys, Home and End
 // move between the tabs and show each one, as in the ARIA tabs pattern, and Tab moves on into the
-// panel.
+// panel. A tab with a count, such as requests waiting, shows it beside the label; countLabel says
+// it in words for screen readers.
 export function TabList({ ids, label, tabs, current, onSelect, className = '' }) {
   const buttons = useRef({});
   const move = (event, index) => {
@@ -36,13 +37,18 @@ export function TabList({ ids, label, tabs, current, onSelect, className = '' })
     buttons.current[next.id]?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} className={`flex gap-[26px] border-b border-band-rule ${className}`}>
+    <div role="tablist" aria-label={label} className={`flex gap-5 border-b border-band-rule min-[390px]:gap-[26px] ${className}`}>
       {tabs.map((tab, index) => (
         <button key={tab.id} ref={element => { buttons.current[tab.id] = element; }} type="button" role="tab"
           id={ids.tab(tab.id)} aria-controls={ids.panel} aria-selected={tab.id === current}
           tabIndex={tab.id === current ? 0 : -1} onClick={() => onSelect(tab.id)} onKeyDown={event => move(event, index)}
           className="whitespace-nowrap pb-[11px] pt-2.5 text-[15px] font-medium text-band-ink-2 transition-colors hover:text-band-ink aria-selected:font-semibold aria-selected:text-band-ink aria-selected:shadow-[inset_0_-3px_0_var(--band-ink)]">
           {tab.label}
+          {tab.count > 0 && (
+            <span className="ml-2 inline-grid h-5 min-w-5 place-items-center rounded-full bg-band-action px-1.5 align-[1px] text-[11.5px] font-bold leading-none text-on-band-action">
+              <span aria-hidden="true">{tab.count}</span><span className="sr-only">, {tab.countLabel ?? tab.count}</span>
+            </span>
+          )}
         </button>
       ))}
     </div>

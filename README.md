@@ -47,9 +47,10 @@ that viewer can read. Those users need not be the administrator making the grant
 - **Viewer access** lists each viewer and the people whose work they can read.
   **Change access** chooses them in a side panel; **Add viewer** adds a viewer
   account.
-- **Time off** lists everyone's start date, working days, rule and vacation
-  days left, and the company's rule for when vacation days start. See
-  [Time off](#time-off).
+- **Time off** lists the requests waiting for approval (the tab shows how many),
+  everyone's start date, working days, rule and vacation days left, the
+  company's days off, the kinds of permission, and the company's rule for when
+  vacation days start. See [Time off](#time-off).
 
 In **People**, use **Edit** to change someone's name, email, role, active
 status, or password. Leave the new-password fields blank to keep the existing
@@ -152,7 +153,7 @@ Screenshot tests open every page against the mock API, on port 5179 in your
 installed Google Chrome, at desktop and phone sizes in day and night. They also
 open the entry panel (new, editing and read-only), quick add, search, compact
 density, the weekly report, the charts as tables, a confirmation, the undo
-toast, custom dates, the time off panels and, on phones, the More and Filters
+toast, custom dates, the time off panels and team view and, on phones, the More and Filters
 sheets, and compare each screen with the saved screenshots in
 `frontend/e2e/__screenshots__`. The same run checks the dashboards, Tasks, Time
 off, Appearance and the panels and dialogs they open with axe, against the WCAG
@@ -275,14 +276,33 @@ calendar with Mexico's official rest days.
 - **Official rest days (article 74).** January 1, the first Monday of February,
   the third Monday of March, May 1, September 16, the third Monday of November,
   December 25, and October 1 every six years when a president takes office
-  (next in 2030). Election days aren't listed, since electoral law sets each one.
+  (next in 2030). Election days, which electoral law sets each time, are added
+  by an administrator as days off, as are the company's own.
 
-The page shows the days you have left, when the oldest are due and when the next
-ones arrive. A statement lists each year's days as they arrived and each
-adjustment with its reason, with a running total. The calendar marks official
-rest days, the days you don't work, your anniversaries and use-by dates; on
+The page shows the days you have left, when the oldest are due, when the next
+ones arrive and your next time off. A statement lists each year's days as they
+arrived, each adjustment with its reason and each request that holds days, with
+a running total. The calendar marks official rest days, the company's days off,
+the days you don't work, your time off, anniversaries and use-by dates; on
 phones it lists the month's days that have something on them. Dates are counted
 in Mexico City time.
+
+**Request time off** asks for vacation, in whole days (article 78), or a
+permission of a kind the administrators keep, in whole days or part of a day.
+Before you send it, the panel counts the working days it uses, leaving out your
+rest days, official rest days and the company's days off, or the hours for part
+of a day, and what it leaves of your vacation. It says why a request can't be
+sent: dates you've already asked for, or more days than you have. A request
+waits for an administrator; waiting or approved, it holds its days, and you can
+cancel it until it starts. The reason is optional, and only you and
+administrators see it. **Requests** lists yours from the last year with where
+each stands. Days are always counted from the dates, so a day off added later
+inside approved vacation gives that day back.
+
+**Team** shows who's away in the month: a row for each administrator and
+employee from tablet widths, and a list of the time off on phones. It shows
+vacation or permission, never the reason, and the kind of permission only to
+administrators and to the person it belongs to.
 
 In **Administration → Time off**, administrators set each person's start date
 (their fecha de ingreso), working days and rule, and the company's rule.
@@ -291,14 +311,36 @@ difference). Each adjustment has a date and a reason the person sees; use one,
 for example, for days taken before Tracker. Adjustments can't be changed or
 removed; to undo one, add the opposite.
 
+The same tab holds the rest:
+
+- **Waiting for approval** lists requests, soonest first, with the reason, what
+  each leaves of the person's vacation and a warning when a permission runs
+  longer than its kind usually does. **Approve** keeps the days; **Decline** asks
+  first and gives them back.
+- **Days off** adds the company's own days off and election days, one or up to
+  31 in a row, for everyone. Removing one asks first, since vacation on it then
+  uses a day again.
+- **Kinds of permission** sets whether each is paid, whether it uses vacation
+  days, its usual length and a note people see when they choose it. A kind is
+  retired rather than deleted, so earlier requests keep its name, and what it
+  uses can't change once someone has asked for it. Tracker starts with Personal
+  (unpaid), Medical appointment, Bereavement, Paternity (5 working days, article
+  132), Maternity (84 days, article 170) and Sick leave (unpaid, with an IMSS
+  certificate).
+
 For an **existing database**, back it up, then add the tables before deploying
-the updated API (fresh databases include them in `api/schema.sql`):
+the updated API (fresh databases include them in `api/schema.sql`). This applies
+[migration 005](api/migrations/005_time_off.sql), then
+[migration 006](api/migrations/006_time_off_requests.sql) for requests, kinds of
+permission and days off:
 
 ```bash
 php api/migrate_time_off.php
 ```
 
-The migration is repeatable and changes no existing data. Tests of the rules
+On Hostinger, import the two files in phpMyAdmin instead; see the
+[Time off update instructions](deployment/hostinger/README.md#time-off-update).
+The migrations are repeatable and change no existing data. Tests of the rules
 and the API use a temporary SQLite database, never the app's:
 
 ```bash
@@ -617,3 +659,9 @@ php api/tests/attachments.php
 | GET | `/api/time-off/calendar?from=&to=&user_id=` | rest days: authenticated; someone's dates: self / admin / assigned viewer |
 | GET | `/api/time-off/people` | admin |
 | PUT | `/api/time-off/people/{id}` · `/api/time-off/policy` · POST `/api/time-off/people/{id}/adjustments` | admin |
+| GET | `/api/time-off/team?from=&to=` (up to three months) | authenticated; viewers see assigned people |
+| GET | `/api/time-off/requests/preview?type=&kind_id=&start_date=&end_date=&start_time=&end_time=` · POST `/api/time-off/requests` | admin / employee, own |
+| POST | `/api/time-off/requests/{id}/cancel` | own before it starts / admin |
+| GET | `/api/time-off/requests` (waiting) · POST `/api/time-off/requests/{id}/approve` · `/decline` | admin |
+| GET | `/api/time-off/kinds` (on offer; `?all=1` adds retired, admin) · `/api/time-off/days-off?year=` | authenticated |
+| POST/PUT | `/api/time-off/kinds` · `/api/time-off/kinds/{id}` · POST/DELETE `/api/time-off/days-off` · `/days-off/{id}` | admin |

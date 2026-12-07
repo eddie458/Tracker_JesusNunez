@@ -280,11 +280,11 @@ test('manage time off', { tag: '@day-only' }, async ({ page, baseURL }) => {
 test('time off without a start date', { tag: '@day-only' }, async ({ page, baseURL }) => {
   await page.route('**/api/time-off/summary*', async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), employment: null, vacation: null, adjustments: [] } });
+    await route.fulfill({ response, json: { ...(await response.json()), employment: null, vacation: null, adjustments: [], requests: [] } });
   });
   await page.route('**/api/time-off/calendar*', async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), events: [] } });
+    await route.fulfill({ response, json: { ...(await response.json()), events: [], requests: [] } });
   });
   const problems = await open(page, baseURL, '/time-off', { role: 'employee' });
   await expect(page.getByText('Your start date isn’t in Tracker yet.', { exact: false })).toBeVisible();
@@ -325,15 +325,15 @@ test('adjust vacation panel', async ({ page, baseURL }) => {
   const panel = page.getByRole('dialog', { name: 'Adjust vacation days' });
   await expect(panel.getByText('Days taken before Tracker')).toBeVisible();
   await panel.getByText('Set what’s left').click();
-  await panel.getByRole('spinbutton', { name: 'Days left' }).fill('10');
+  await panel.getByRole('spinbutton', { name: 'Days left' }).fill('5');
   await panel.getByRole('textbox', { name: 'Reason' }).fill('Days taken in November');
-  await expect(panel.getByRole('status')).toHaveText('Records −4 days, so Alex will have 10 days left.');
+  await expect(panel.getByRole('status')).toHaveText('Records −4 days, so Alex will have 5 days left.');
   await expect(page).toHaveScreenshot('panel-time-off-adjust.png');
   const [request] = await Promise.all([
     page.waitForRequest(request => request.url().endsWith('/api/time-off/people/1/adjustments')),
     panel.getByRole('button', { name: 'Save adjustment' }).click(),
   ]);
-  expect(request.postDataJSON()).toEqual({ left: 10, effective_date: '2026-12-03', reason: 'Days taken in November' });
+  expect(request.postDataJSON()).toEqual({ left: 5, effective_date: '2026-12-03', reason: 'Days taken in November' });
   await expect(page.getByText('Adjusted the vacation days for Alex Rivera.')).toBeVisible();
   expect(problems).toEqual([]);
 });
@@ -379,6 +379,217 @@ test('time off without start dates', { tag: '@desktop-only' }, async ({ page, ba
   await expect(panel.getByText('Monday to Friday. The other days show as days off on their calendar.')).toBeVisible();
   await expect(panel.getByRole('radio', { name: /^The company’s rule/ })).toBeChecked();
   await expect(panel.getByRole('button', { name: 'Save details' })).toBeDisabled();
+  expect(problems).toEqual([]);
+});
+
+// A vacation request: the API counts the working days it uses, leaving out days off, and the
+// request then waits for approval. The mock API is read-only, so sending is answered here.
+test('request time off', async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/time-off', { role: 'employee' });
+  await page.route('**/api/time-off/requests', route => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 201, json: { request: { id: 99 } } })
+    : route.fallback()));
+  await page.getByRole('button', { name: 'Request time off' }).click();
+  const panel = page.getByRole('dialog', { name: 'Request time off' });
+  await expect(panel.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  await panel.getByLabel('First day').fill('2026-12-28');
+  await panel.getByLabel('Last day').fill('2027-01-01');
+  const count = panel.getByRole('status');
+  await expect(count).toContainText('3 working days, which leaves you 2 days of your 5.');
+  await expect(count).toContainText("Leaves out New Year's Eve (Dec 31) and New Year's Day (Jan 1).");
+  await panel.getByLabel('Reason').fill('Family visit');
+  await expect(page).toHaveScreenshot('panel-request-time-off.png');
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/requests') && request.method() === 'POST'),
+    panel.getByRole('button', { name: 'Send request' }).click(),
+  ]);
+  expect(request.postDataJSON()).toEqual({ type: 'vacation', start_date: '2026-12-28', end_date: '2027-01-01', note: 'Family visit' });
+  await expect(page.getByText('Request sent. An administrator approves it.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// A permission: its kind says whether it's paid and how long it usually lasts, part of a day is
+// counted in hours, and the count says why a request can't be sent.
+test('request a permission', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/time-off', { role: 'employee' });
+  await page.route('**/api/time-off/requests', route => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 201, json: { request: { id: 99 } } })
+    : route.fallback()));
+  await page.getByRole('button', { name: 'Request time off' }).click();
+  const panel = page.getByRole('dialog', { name: 'Request time off' });
+  await panel.getByText('Permission', { exact: true }).click();
+  await panel.getByLabel('Kind of permission').selectOption({ label: 'Paternity' });
+  await expect(panel.getByText('Paid. Uses no vacation days. Usually 5 working days.')).toBeVisible();
+  await panel.getByLabel('First day').fill('2027-02-01');
+  await panel.getByLabel('Last day').fill('2027-02-09');
+  const count = panel.getByRole('status');
+  await expect(count).toContainText('6 working days away. Paid. Uses no vacation days.');
+  await expect(count).toContainText('Leaves out Constitution Day (Feb 1) and 2 days you don’t work.');
+  await expect(count).toContainText('Paternity is usually 5 working days, and this is 6.');
+  await expect(panel.getByRole('button', { name: 'Send request' })).toBeEnabled();
+
+  await panel.getByLabel('Kind of permission').selectOption({ label: 'Medical appointment' });
+  await panel.getByText('Part of a day', { exact: true }).click();
+  await panel.getByLabel('Date', { exact: true }).fill('2026-12-08');
+  await panel.getByLabel('From', { exact: true }).fill('11:00');
+  await panel.getByLabel('To', { exact: true }).fill('13:00');
+  await expect(count).toContainText('You’ve already asked for time off on Tuesday 8 December 2026.');
+  await expect(panel.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  await panel.getByLabel('From', { exact: true }).fill('12:00');
+  await expect(count).toContainText('1h away. Paid. Uses no vacation days.');
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/requests') && request.method() === 'POST'),
+    panel.getByRole('button', { name: 'Send request' }).click(),
+  ]);
+  expect(request.postDataJSON()).toEqual({ type: 'permission', kind_id: 2, start_date: '2026-12-08', start_time: '12:00', end_time: '13:00' });
+  expect(problems).toEqual([]);
+});
+
+// A request can be cancelled until it starts, and its days go back to the balance. The mock API is
+// read-only, so the cancel is answered here.
+test('cancel a request', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/time-off', { role: 'employee' });
+  await page.route('**/api/time-off/requests/4/cancel', route => route.fulfill({ json: { request: { id: 4, status: 'cancelled' } } }));
+  const requests = page.getByRole('region', { name: 'Requests' });
+  // The taken and the declined ones can't be cancelled.
+  await expect(requests.getByRole('button', { name: /^Cancel / })).toHaveCount(3);
+  await requests.getByRole('button', { name: /^Cancel vacation, Dec 21/ }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Cancel this request?' });
+  await expect(dialog).toContainText('Its 3 days go back to your balance.');
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/requests/4/cancel')),
+    dialog.getByRole('button', { name: 'Cancel request' }).click(),
+  ]);
+  expect(request.method()).toBe('POST');
+  await expect(page.getByText('Request cancelled.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// Requests waiting for approval show on the Time off tab, which says how many there are. Approving
+// takes one click; declining asks first. The mock API is read-only, so the decisions are answered here.
+test('approve and decline requests', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await page.route(/\/api\/time-off\/requests\/\d+\/(approve|decline)$/, route => route.fulfill({ json: { request: {} } }));
+  await expect(page.getByRole('tab', { name: /^Time off\W+2 waiting for approval$/ })).toBeVisible();
+  const waiting = page.getByRole('table', { name: 'Requests waiting for approval' });
+  await expect(waiting.getByRole('row')).toHaveCount(3);
+  await expect(waiting).toContainText('5 days of vacation left after this');
+  await expect(waiting).toContainText('“Dentist”');
+  const [approval] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/requests/5/approve')),
+    waiting.getByRole('button', { name: /^Approve Marta Okafor’s request for Dec 8/ }).click(),
+  ]);
+  expect(approval.method()).toBe('POST');
+  await expect(page.getByText('Approved Marta’s request for Dec 8, 2026, 10:00–12:00.')).toBeVisible();
+
+  await waiting.getByRole('button', { name: /^Decline Marta Okafor’s request for Jan 4/ }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Decline Marta’s request?' });
+  await expect(dialog).toContainText('Vacation, Jan 4 – 5, 2027. Marta sees it as declined and can ask again.');
+  const [decline] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/requests/6/decline')),
+    dialog.getByRole('button', { name: 'Decline request' }).click(),
+  ]);
+  expect(decline.method()).toBe('POST');
+  await expect(page.getByText(/^Declined Marta’s request for Jan 4/)).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// A day off for everyone, or up to 31 in a row, and removing one. The mock API is read-only, so the
+// changes are answered here.
+test('company days off', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await page.route('**/api/time-off/days-off', route => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 201, json: { days_off: [{ id: 9, date: '2027-03-19', name: 'Founders’ Day', kind: 'company' }] } })
+    : route.fallback()));
+  await page.route('**/api/time-off/days-off/1', route => route.fulfill({ json: { ok: true } }));
+  const table = page.getByRole('table', { name: 'Days off in 2026 and 2027' });
+  await expect(table.getByRole('row')).toHaveCount(5);
+  await page.getByRole('button', { name: 'Add day off' }).click();
+  const panel = page.getByRole('dialog', { name: 'Add a day off' });
+  await panel.getByLabel('Name').fill('Founders’ Day');
+  await panel.getByLabel('First day').fill('2027-03-01');
+  await panel.getByLabel('Last day').fill('2027-04-15');
+  await expect(panel.getByText('That’s 46 days. Add at most 31 at a time.')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Add day off' })).toBeDisabled();
+  await panel.getByLabel('First day').fill('2027-03-19');
+  await panel.getByLabel('Last day').fill('2027-03-19');
+  await expect(page).toHaveScreenshot('panel-day-off.png');
+  const [added] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/days-off') && request.method() === 'POST'),
+    panel.getByRole('button', { name: 'Add day off' }).click(),
+  ]);
+  expect(added.postDataJSON()).toEqual({ start_date: '2027-03-19', end_date: '2027-03-19', name: 'Founders’ Day', kind: 'company' });
+  await expect(page.getByText('Added Founders’ Day, Friday, March 19, 2027.')).toBeVisible();
+
+  await table.getByRole('button', { name: 'Remove Christmas Eve, Thu, Dec 24, 2026' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Remove Christmas Eve?' });
+  await expect(dialog).toContainText('Thursday, December 24, 2026 stops being a day off, so vacation on it uses a day again.');
+  const [removed] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/days-off/1')),
+    dialog.getByRole('button', { name: 'Remove day off' }).click(),
+  ]);
+  expect(removed.method()).toBe('DELETE');
+  await expect(page.getByText('Removed Christmas Eve, Thursday, December 24, 2026.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// Kinds of permission: a change sends the kind whole, and a new one starts paid, using no vacation
+// days. Retired kinds come last. The mock API is read-only, so the saves are answered here.
+test('kinds of permission', { tag: '@day-only' }, async ({ page, baseURL }) => {
+  const problems = await open(page, baseURL, '/admin?tab=time-off', { role: 'admin' });
+  await page.route('**/api/time-off/kinds/4', route => route.fulfill({ json: { kind: { id: 4, name: 'Paternity' } } }));
+  await page.route('**/api/time-off/kinds', route => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 201, json: { kind: { id: 9, name: 'Jury service' } } })
+    : route.fallback()));
+  const table = page.getByRole('table', { name: 'Kinds of permission' });
+  await expect(table.getByRole('row').last()).toContainText('Moving dayRetired');
+  await table.getByRole('button', { name: 'Edit Paternity' }).click();
+  const panel = page.getByRole('dialog', { name: 'Edit kind of permission' });
+  await expect(panel.getByRole('textbox', { name: 'Name' })).toHaveValue('Paternity');
+  await panel.getByRole('spinbutton', { name: 'Days' }).fill('400');
+  await expect(panel.getByText('Enter a whole number of days from 1 to 366, or leave it empty.')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Save kind' })).toBeDisabled();
+  await panel.getByRole('spinbutton', { name: 'Days' }).fill('10');
+  await expect(page).toHaveScreenshot('panel-permission-kind.png');
+  const [saved] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/kinds/4')),
+    panel.getByRole('button', { name: 'Save kind' }).click(),
+  ]);
+  expect(saved.method()).toBe('PUT');
+  expect(saved.postDataJSON()).toEqual({
+    name: 'Paternity', paid: true, uses: 'none', days: 10, day_unit: 'working', note: 'Article 132 of the Ley Federal del Trabajo', active: true,
+  });
+  await expect(page.getByText('Saved Paternity.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Add kind' }).click();
+  const adding = page.getByRole('dialog', { name: 'Add a kind of permission' });
+  await expect(adding.getByText('Offered', { exact: true })).toHaveCount(0);
+  await adding.getByRole('textbox', { name: 'Name' }).fill('Jury service');
+  const [created] = await Promise.all([
+    page.waitForRequest(request => request.url().endsWith('/api/time-off/kinds') && request.method() === 'POST'),
+    adding.getByRole('button', { name: 'Add kind' }).click(),
+  ]);
+  expect(created.postDataJSON()).toEqual({ name: 'Jury service', paid: true, uses: 'none', days: null, day_unit: null, note: null, active: true });
+  await expect(page.getByText('Jury service was added.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// Who's away: a row for each person from tablet widths, and the time off as a list on phones.
+test('team time off', async ({ page, baseURL, isMobile }) => {
+  const problems = await open(page, baseURL, '/time-off', { role: 'employee' });
+  await page.getByText('Team', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^December 2026\W+who’s away$/, level: 2 })).toBeVisible();
+  const person = name => (isMobile ? page.getByRole('listitem').filter({ hasText: name }) : page.getByRole('row', { name: new RegExp(`^${name}`) }));
+  if (isMobile) {
+    await expect(person('Alex Rivera')).toContainText('Dec 14 – 18Alex Rivera Vacation, approved, 5 days');
+  } else {
+    await expect(person('Alex Rivera').getByRole('cell', { name: 'Vacation, approved' })).toHaveCount(5);
+  }
+  await expect(person('Marta Okafor').first()).toContainText('Medical appointment, 10:00–12:00, waiting for approval');
+  await expect(page).toHaveScreenshot('time-off-team.png', { fullPage: true });
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await expect(page.getByRole('heading', { name: /^January 2027\W+who’s away$/, level: 2 })).toBeVisible();
+  await expect(person('Marta Okafor')).toContainText('Vacation, waiting for approval');
   expect(problems).toEqual([]);
 });
 

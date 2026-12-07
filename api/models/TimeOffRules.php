@@ -11,11 +11,19 @@ final class TimeOffRules {
     public const DEFAULT_RULE = 'after_year';
     // Dates are counted in Mexico City, whatever the server's clock.
     public const TIMEZONE = 'America/Mexico_City';
-    // The tests fix today's date here; it stays null everywhere else.
+    // The tests fix today's date and the time here; they stay null everywhere else.
     public static ?string $today = null;
+    public static ?string $now = null;
 
     public static function today(): string {
-        return self::$today ?? (new DateTimeImmutable('now', new DateTimeZone(self::TIMEZONE)))->format('Y-m-d');
+        return self::$today ?? substr(self::now(), 0, 10);
+    }
+
+    // The date and time in Mexico City, as 'YYYY-MM-DD HH:MM'.
+    public static function now(): string {
+        if (self::$now !== null) return self::$now;
+        if (self::$today !== null) return self::$today . ' 12:00';
+        return (new DateTimeImmutable('now', new DateTimeZone(self::TIMEZONE)))->format('Y-m-d H:i');
     }
 
     // Article 76 as amended from 1 January 2023: 12 days after the first year, 2 more a year
@@ -69,23 +77,76 @@ final class TimeOffRules {
         return $grants;
     }
 
-    // What's left of the grants after the adjustments, which count by their total, so one that
-    // undoes a mistake cancels it out. Days taken away use the oldest year's days first; days
-    // added have no use-by date. 'due' lists each year that still has days, with its use-by
-    // date. The total can go below zero.
-    public static function balance(array $grants, array $adjustments): array {
+    // What's left of the grants after the adjustments and the $used days of vacation requests
+    // waiting for approval or approved. Adjustments count by their total, so one that undoes a
+    // mistake cancels it out. Days taken away or requested use the oldest year's days first;
+    // days added have no use-by date. 'due' lists each year that still has days, with its
+    // use-by date. The total can go below zero.
+    public static function balance(array $grants, array $adjustments, int $used = 0): array {
         $granted = array_sum(array_column($grants, 'days'));
         $adjusted = array_sum(array_map(fn($adjustment) => (int) $adjustment['days'], $adjustments));
-        $toUse = max(0, -$adjusted);
+        $toUse = max(0, -$adjusted) + $used;
         $due = [];
         foreach ($grants as $grant) {
-            $used = min($grant['days'], $toUse);
-            $toUse -= $used;
-            if ($grant['days'] > $used) {
-                $due[] = ['year' => $grant['year'], 'days' => $grant['days'] - $used, 'use_by' => $grant['use_by']];
+            $spent = min($grant['days'], $toUse);
+            $toUse -= $spent;
+            if ($grant['days'] > $spent) {
+                $due[] = ['year' => $grant['year'], 'days' => $grant['days'] - $spent, 'use_by' => $grant['use_by']];
             }
         }
-        return ['granted' => $granted, 'adjusted' => $adjusted, 'left' => $granted + $adjusted, 'due' => $due];
+        return ['granted' => $granted, 'adjusted' => $adjusted, 'used' => $used, 'left' => $granted + $adjusted - $used, 'due' => $due];
+    }
+
+    // The days a request for whole days uses, from $from to $to: each of the person's working
+    // days that isn't an official rest day or a day off the company added. 'skipped' lists the
+    // other dates with why: 'rest' for the person's rest days, 'official' for article 74's,
+    // and 'company' or 'election' for the days off in $daysOff, which maps a date to its
+    // ['name' => …, 'kind' => 'company' or 'election'].
+    public static function requestDays(string $from, string $to, array $workDays, array $daysOff): array {
+        $official = array_column(self::restDaysBetween($from, $to), 'name', 'date');
+        $dates = [];
+        $skipped = [];
+        for ($date = $from; $date <= $to; $date = self::addDays($date, 1)) {
+            if (!in_array(self::weekday($date), $workDays, true)) $skipped[] = ['date' => $date, 'why' => 'rest', 'name' => null];
+            elseif (isset($official[$date])) $skipped[] = ['date' => $date, 'why' => 'official', 'name' => $official[$date]];
+            elseif (isset($daysOff[$date])) $skipped[] = ['date' => $date, 'why' => $daysOff[$date]['kind'], 'name' => $daysOff[$date]['name']];
+            else $dates[] = $date;
+        }
+        return ['dates' => $dates, 'skipped' => $skipped];
+    }
+
+    // Minutes from $start to $end, two HH:MM times on one day.
+    public static function minutes(string $start, string $end): int {
+        [$startHour, $startMinute] = array_map('intval', explode(':', $start));
+        [$endHour, $endMinute] = array_map('intval', explode(':', $end));
+        return $endHour * 60 + $endMinute - $startHour * 60 - $startMinute;
+    }
+
+    // Whether two requests share time: their dates overlap, and they're not parts of one day
+    // that keep apart. Each has start_date, end_date and, for part of a day, HH:MM start_time
+    // and end_time, or nulls.
+    public static function overlaps(array $a, array $b): bool {
+        if ($a['start_date'] > $b['end_date'] || $b['start_date'] > $a['end_date']) return false;
+        if ($a['start_time'] === null || $b['start_time'] === null) return true;
+        return $a['start_time'] < $b['end_time'] && $b['start_time'] < $a['end_time'];
+    }
+
+    public static function addDays(string $date, int $days): string {
+        [$year, $month, $day] = self::parts($date);
+        return gmdate('Y-m-d', gmmktime(0, 0, 0, $month, $day + $days, $year));
+    }
+
+    // Days from $from to $to, counting both.
+    public static function daysBetween(string $from, string $to): int {
+        [$fromYear, $fromMonth, $fromDay] = self::parts($from);
+        [$toYear, $toMonth, $toDay] = self::parts($to);
+        return intdiv(gmmktime(0, 0, 0, $toMonth, $toDay, $toYear) - gmmktime(0, 0, 0, $fromMonth, $fromDay, $fromYear), 86400) + 1;
+    }
+
+    // 'Friday 25 December 2026', for messages.
+    public static function longDate(string $date): string {
+        [$year, $month, $day] = self::parts($date);
+        return gmdate('l j F Y', gmmktime(0, 0, 0, $month, $day, $year));
     }
 
     // Article 74's official rest days in $year, in date order. Three of them have moved to a

@@ -1,9 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  calendarIndex, dateText, dueState, eventText, isoWeekday, monthText, monthWeeks, ordinal, restDayText, serviceText,
-  shiftMonth, signedDays, vacationStatement, workDaysText,
+  calendarIndex, canCancel, dateText, dueState, eventText, holdsTime, isoWeekday, kindLength, kindTerms, listText, monthText,
+  monthWeeks, ordinal, rangeText, requestAmount, requestKindText, requestLabel, requestState, requestWhen, restDayText,
+  serviceText, shiftMonth, signedDays, skippedText, usesVacation, vacationStatement, workDaysText,
 } from './timeOff.js';
+
+// Requests as the API describes them.
+const request = (fields) => ({
+  id: 1, user_id: 2, type: 'vacation', kind: null, start_date: '2026-12-21', end_date: '2026-12-31', start_time: null, end_time: null,
+  status: 'approved', days: 8, minutes: null, dates: [], ...fields,
+});
+const dentist = request({
+  id: 2, type: 'permission', kind: { id: 2, name: 'Medical appointment', paid: true, uses: 'none', days: null, day_unit: null },
+  start_date: '2026-12-09', end_date: '2026-12-09', start_time: '10:00', end_time: '12:00', status: 'pending', days: null, minutes: 120,
+  dates: ['2026-12-09'],
+});
+const range = (text) => text.replaceAll(' – ', '\u2009–\u2009');
 
 test('working days read as a run, every day, or a list', () => {
   assert.equal(workDaysText([1, 2, 3, 4, 5]), 'Monday to Friday');
@@ -83,6 +96,18 @@ test('the statement adds up each year’s days and the adjustments, in date orde
   assert.equal(vacationStatement({ grants: [] }, []).length, 0);
 });
 
+test('the statement takes off the days requests hold, but not cancelled ones or permissions that use none', () => {
+  const vacation = { left: 1, grants: [{ year: 3, date: '2026-10-14', days: 16, use_by: '2027-04-14' }] };
+  const moving = request({ id: 4, type: 'permission', kind: { id: 7, name: 'Moving house', uses: 'vacation' }, start_date: '2026-12-11', end_date: '2026-12-11', days: 1, status: 'pending' });
+  const rows = vacationStatement(vacation, [{ id: 1, days: -6, effective_date: '2026-12-21', reason: 'Days taken before Tracker' }], [
+    request({ id: 1 }), moving, dentist, request({ id: 3, start_date: '2026-12-14', end_date: '2026-12-15', days: 2, status: 'cancelled' }),
+  ]);
+  assert.deepEqual(rows.map((row) => [row.key, row.days, row.total]), [
+    ['year-3', 16, 16], ['request-4', -1, 15], ['adjustment-1', -6, 9], ['request-1', -8, 1],
+  ]);
+  assert.equal(rows[1].request.kind.name, 'Moving house');
+});
+
 test('days due soon or already due deserve a warning', () => {
   assert.deepEqual(dueState('2027-04-14', '2026-12-03'), { days: 132, state: 'later' });
   assert.deepEqual(dueState('2027-01-31', '2026-12-03'), { days: 59, state: 'soon' });
@@ -97,8 +122,57 @@ test('the calendar puts rest days and a person’s dates on their days', () => {
   );
   assert.equal(index.get('2026-12-25').rest.name, 'Christmas Day');
   assert.equal(index.get('2026-12-25').events.length, 1);
-  assert.deepEqual(index.get('2026-12-14'), { rest: null, events: [{ date: '2026-12-14', kind: 'anniversary', years: 3, days: 16 }] });
+  assert.deepEqual(index.get('2026-12-14'), { rest: null, dayOff: null, events: [{ date: '2026-12-14', kind: 'anniversary', years: 3, days: 16 }], requests: [] });
   assert.equal(index.has('2026-12-01'), false);
+});
+
+test('the calendar puts days off and time off on their days, labelled where each week’s run starts', () => {
+  const december = request({ dates: ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-28', '2026-12-29'] });
+  const index = calendarIndex([], [], [{ id: 1, date: '2026-12-24', name: 'Christmas Eve', kind: 'company' }], [december, dentist]);
+  assert.equal(index.get('2026-12-24').dayOff.name, 'Christmas Eve');
+  assert.deepEqual(['2026-12-21', '2026-12-22', '2026-12-28'].map((date) => [index.get(date).requests[0].first, index.get(date).requests[0].start]),
+    [[true, true], [false, false], [false, true]]);
+  assert.equal(index.get('2026-12-09').requests[0].request, dentist);
+  assert.equal(index.has('2026-12-25'), false);
+});
+
+test('requests in words', () => {
+  assert.equal(rangeText('2026-12-21', '2026-12-31', { locale: 'en-US' }), range('Dec 21 – 31, 2026'));
+  assert.equal(rangeText('2026-12-28', '2027-01-04', { locale: 'en-US' }), range('Dec 28, 2026 – Jan 4, 2027'));
+  assert.equal(rangeText('2026-12-09', '2026-12-09', { locale: 'en-US' }), 'Dec 9, 2026');
+  assert.equal(requestWhen(dentist, { locale: 'en-US' }), 'Dec 9, 2026, 10:00–12:00');
+  assert.equal(requestWhen(request({}), { locale: 'en-US', year: false }), range('Dec 21 – 31'));
+  assert.deepEqual([requestKindText(request({})), requestKindText(dentist), requestKindText({ ...dentist, kind: null })], ['Vacation', 'Medical appointment', 'Permission']);
+  assert.deepEqual([requestAmount(request({})), requestAmount(request({ days: 1 })), requestAmount(dentist), requestAmount({ ...dentist, minutes: 90 })],
+    ['8 days', '1 day', '2h', '1h 30m']);
+  assert.equal(requestLabel(request({}), { first: true }), 'Vacation · 8 days');
+  assert.equal(requestLabel(request({})), 'Vacation');
+  assert.equal(requestLabel(dentist), 'Medical appointment · 10:00–12:00 · pending');
+  assert.equal(requestLabel(dentist, { long: true }), 'Medical appointment, 10:00–12:00, waiting for approval');
+  assert.equal(requestLabel(request({}), { long: true }), 'Vacation, approved');
+  assert.deepEqual([listText([]), listText(['a']), listText(['a', 'b']), listText(['a', 'b', 'c'])], ['', 'a', 'a and b', 'a, b and c']);
+});
+
+test('what a request is doing, and whether its person can still cancel it', () => {
+  assert.deepEqual(['2026-12-03', '2027-01-01'].map((today) => requestState(request({}), today)), ['approved', 'taken']);
+  assert.equal(requestState(dentist, '2027-01-01'), 'pending');
+  assert.deepEqual(['pending', 'approved', 'declined', 'cancelled'].map((status) => holdsTime({ status })), [true, true, false, false]);
+  assert.deepEqual([usesVacation(request({})), usesVacation(dentist), usesVacation({ type: 'permission', kind: { uses: 'vacation' } })], [true, false, true]);
+  assert.equal(canCancel(request({}), '2026-12-03'), true);
+  assert.equal(canCancel(request({}), '2026-12-21'), false);
+  assert.equal(canCancel(dentist, '2026-12-09'), true);
+  assert.equal(canCancel({ ...dentist, status: 'declined' }, '2026-12-03'), false);
+});
+
+test('kinds of permission and the dates a request leaves out', () => {
+  assert.equal(kindTerms({ paid: true, uses: 'none' }), 'Paid. Uses no vacation days.');
+  assert.equal(kindTerms({ paid: false, uses: 'vacation' }), 'Unpaid. Uses vacation days.');
+  assert.deepEqual([kindLength({ days: 5, day_unit: 'working' }), kindLength({ days: 84, day_unit: 'calendar' }), kindLength({ days: 1, day_unit: 'working' }), kindLength({ days: null })],
+    ['5 working days', '84 days', '1 working day', null]);
+  assert.equal(skippedText([{ date: '2026-12-25', why: 'official', name: 'Christmas Day' }, { date: '2026-12-26', why: 'rest', name: null },
+    { date: '2026-12-27', why: 'rest', name: null }, { date: '2026-12-24', why: 'company', name: 'Christmas Eve' }], { locale: 'en-US' }),
+  'Christmas Day (Dec 25), Christmas Eve (Dec 24) and 2 days you don’t work');
+  assert.equal(skippedText([]), '');
 });
 
 test('a person’s dates and rest days in words', () => {

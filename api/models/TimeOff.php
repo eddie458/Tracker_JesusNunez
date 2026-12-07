@@ -62,7 +62,7 @@ final class TimeOff {
             $employment = self::employment($userId);
             if (!$employment) throw new ApiException('Add a start date before adjusting the balance', 422);
             if ($left !== null) {
-                $days = $left - self::vacation($employment, self::companyRule(), self::adjustments($userId), $today)['left'];
+                $days = $left - self::vacationFor($userId, $employment, $today)['left'];
                 if ($days === 0) throw new ApiException("The balance is already $left days", 422);
                 if (abs($days) > 999) throw new ApiException('An adjustment can add or take away at most 999 days', 422);
             }
@@ -73,30 +73,42 @@ final class TimeOff {
     }
 
     // The vacation figures on $today: the latest and next year's days, the balance and when
-    // the days left are due.
-    public static function vacation(array $employment, string $companyRule, array $adjustments, string $today): array {
+    // the days left are due. $used is the vacation days that requests hold.
+    public static function vacation(array $employment, string $companyRule, array $adjustments, string $today, int $used = 0): array {
         $start = $employment['start_date'];
         $rule = $employment['vacation_rule'] ?? $companyRule;
         $grants = TimeOffRules::grants($start, $rule, $today);
         return [
             'current' => $grants ? end($grants) : null,
             'next' => TimeOffRules::grant($start, $rule, count($grants) + 1),
-        ] + TimeOffRules::balance($grants, $adjustments) + ['grants' => $grants];
+        ] + TimeOffRules::balance($grants, $adjustments, $used) + ['grants' => $grants];
     }
 
-    // Everything the Time off page shows for one person. Viewers don't see adjustment reasons.
+    // Someone's vacation figures, counting the days held by their requests waiting for
+    // approval or approved, and $extra more for a request not sent yet.
+    public static function vacationFor(int $userId, array $employment, string $today, int $extra = 0): array {
+        $used = (TimeOffRequests::vacationUsed($userId)[$userId] ?? 0) + $extra;
+        return self::vacation($employment, self::companyRule(), self::adjustments($userId), $today, $used);
+    }
+
+    // Everything the Time off page shows for one person, with their requests from the last year
+    // and any earlier ones that hold vacation days. Viewers see neither the reasons nor the kinds
+    // of permission.
     public static function summary(int $userId, string $today, bool $withReasons): array {
         $person = self::person($userId);
         $companyRule = self::companyRule();
         $employment = self::employment($userId);
         $adjustments = self::adjustments($userId);
+        $requests = TimeOffRequests::forPerson($userId, TimeOffRules::addMonths($today, -12));
+        $used = TimeOffRequests::vacationUsed($userId)[$userId] ?? 0;
         return [
             'today' => $today,
             'person' => $person,
             'company_rule' => $companyRule,
             'employment' => $employment ? self::describe($employment, $companyRule, $today) : null,
-            'vacation' => $employment ? self::vacation($employment, $companyRule, $adjustments, $today) : null,
+            'vacation' => $employment ? self::vacation($employment, $companyRule, $adjustments, $today, $used) : null,
             'adjustments' => $withReasons ? $adjustments : array_map(fn($row) => ['reason' => null] + $row, $adjustments),
+            'requests' => $withReasons ? $requests : array_map(fn($row) => ['kind' => null, 'note' => null] + $row, $requests),
             'next_rest_day' => TimeOffRules::restDaysBetween($today, TimeOffRules::addMonths($today, 13))[0] ?? null,
         ];
     }
@@ -119,7 +131,7 @@ final class TimeOff {
                 $events[] = ['date' => $date, 'kind' => 'anniversary', 'years' => $years, 'days' => TimeOffRules::vacationDays($ahead ? $years + 1 : $years)];
             }
         }
-        foreach (self::vacation($employment, $companyRule, self::adjustments($userId), $today)['due'] as $due) {
+        foreach (self::vacationFor($userId, $employment, $today)['due'] as $due) {
             if ($due['use_by'] >= $from && $due['use_by'] <= $to) $events[] = ['date' => $due['use_by'], 'kind' => 'due', 'year' => $due['year'], 'days' => $due['days']];
         }
         usort($events, fn($a, $b) => $a['date'] <=> $b['date']);
@@ -130,6 +142,7 @@ final class TimeOff {
     // employee with their details and balance.
     public static function people(string $today): array {
         $companyRule = self::companyRule();
+        $used = TimeOffRequests::vacationUsed();
         $totals = [];
         foreach (Database::all('SELECT user_id, SUM(days) AS days FROM time_off_adjustments GROUP BY user_id') as $row) {
             $totals[(int) $row['user_id']] = [['days' => (int) $row['days']]];
@@ -144,7 +157,7 @@ final class TimeOff {
             $person = ['id' => $id, 'name' => $row['name'], 'role' => $row['role'], 'employment' => null, 'vacation' => null];
             if ($row['start_date'] !== null) {
                 $employment = self::employmentRow($row);
-                $vacation = self::vacation($employment, $companyRule, $totals[$id] ?? [], $today);
+                $vacation = self::vacation($employment, $companyRule, $totals[$id] ?? [], $today, $used[$id] ?? 0);
                 unset($vacation['grants']);
                 $person = array_merge($person, ['employment' => self::describe($employment, $companyRule, $today), 'vacation' => $vacation]);
             }
@@ -169,7 +182,7 @@ final class TimeOff {
     }
 
     // Locks the person's account row, inside a transaction, and checks time off applies to them.
-    private static function lockPerson(int $userId): void {
+    public static function lockPerson(int $userId): void {
         $lock = self::mysql() ? ' FOR UPDATE' : '';
         $row = Database::one('SELECT role, is_active FROM users WHERE id = ?' . $lock, [$userId]);
         if (!$row) throw new ApiException('User not found', 404);
@@ -183,7 +196,7 @@ final class TimeOff {
         return self::mysql() ? 'ON DUPLICATE KEY UPDATE' : "ON CONFLICT($key) DO UPDATE SET";
     }
 
-    private static function mysql(): bool {
+    public static function mysql(): bool {
         return db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
     }
 }

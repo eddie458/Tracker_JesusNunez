@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { decideTimeOffRequest, listWaitingRequests, removeDayOff } from '../api/timeOff.js';
 import { deactivateUser, deleteProject, listProjects, listUsers } from '../api/users.js';
 import AccessTab, { AccessPanel } from '../components/admin/AccessTab.jsx';
 import AddPersonPanel from '../components/admin/AddPersonPanel.jsx';
+import { DayOffPanel } from '../components/admin/DaysOff.jsx';
 import EditUserDialog from '../components/admin/EditUserDialog.jsx';
 import PeopleTab from '../components/admin/PeopleTab.jsx';
+import { KindPanel } from '../components/admin/PermissionKinds.jsx';
 import ProjectsTab, { ProjectPanel } from '../components/admin/ProjectsTab.jsx';
 import TimeOffTab, { AdjustPanel, EmploymentPanel, PolicyPanel } from '../components/admin/TimeOffTab.jsx';
 import Icon from '../components/Icon.jsx';
@@ -14,6 +17,7 @@ import PageHeader from '../components/ui/PageHeader.jsx';
 import { TabList, TabPanel, useTab, useTabIds } from '../components/ui/Tabs.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { dateText, requestKindText, requestWhen } from '../utils/timeOff.js';
 
 const TABS = [
   { id: 'people', label: 'People' },
@@ -33,8 +37,12 @@ export default function AdminPage() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // Requests for time off waiting for approval: null until they load.
+  const [waiting, setWaiting] = useState(null);
+  // The request being approved or declined, while it saves.
+  const [deciding, setDeciding] = useState(null);
   // The side panel open, if any: { kind: 'person' | 'edit' | 'project' | 'access' | 'employment'
-  // | 'adjust' | 'policy', ... }.
+  // | 'adjust' | 'policy' | 'day-off' | 'permission-kind', ... }.
   const [panel, setPanel] = useState(null);
   // Bumped after a change that Viewer access or Time off shows, so they reload.
   const [revision, setRevision] = useState(0);
@@ -45,9 +53,10 @@ export default function AdminPage() {
     setLoading(true);
     setError('');
     try {
-      const [people, list] = await Promise.all([listUsers(), listProjects()]);
+      const [people, list, pending] = await Promise.all([listUsers(), listProjects(), listWaitingRequests()]);
       setUsers(people);
       setProjects(list);
+      setWaiting(pending.requests);
     } catch (err) { setError(err.message); }
     finally { setLoading(false); }
   }, []);
@@ -81,6 +90,44 @@ export default function AdminPage() {
     catch (err) { show(err.message, { tone: 'error' }); }
   };
 
+  // Approving keeps the request's days; declining, which asks first, gives them back. Either way
+  // the list reloads, so a request someone has just cancelled goes from it.
+  const decide = async (request, decision) => {
+    const first = request.person.split(' ')[0];
+    const when = requestWhen(request);
+    if (decision === 'decline' && !(await confirm({
+      title: `Decline ${first}’s request?`,
+      message: `${requestKindText(request)}, ${when}. ${first} sees it as declined and can ask again.`,
+      confirmLabel: 'Decline request',
+      cancelLabel: 'Keep it waiting',
+    }))) return;
+    setDeciding(request.id);
+    try {
+      await decideTimeOffRequest(request.id, decision);
+      await done(`${decision === 'approve' ? 'Approved' : 'Declined'} ${first}’s request for ${when}.`);
+    } catch (err) {
+      show(err.message, { tone: 'error' });
+      await load();
+    } finally {
+      setDeciding(null);
+    }
+  };
+
+  const removeDay = async (day) => {
+    const date = dateText(day.date, { weekday: 'long' });
+    if (!(await confirm({
+      title: `Remove ${day.name}?`,
+      message: `${date} stops being a day off, so vacation on it uses a day again.`,
+      confirmLabel: 'Remove day off',
+    }))) return;
+    try { await removeDayOff(day.id); await done(`Removed ${day.name}, ${date}.`); }
+    catch (err) { show(err.message, { tone: 'error' }); }
+  };
+
+  // The Time off tab shows how many requests wait for approval.
+  const tabs = TABS.map(item => (item.id === 'time-off' && waiting?.length
+    ? { ...item, count: waiting.length, countLabel: `${waiting.length} waiting for approval` } : item));
+
   const action = {
     people: <button type="button" className="btn-band-primary" onClick={() => setPanel({ kind: 'person', role: 'employee' })}><Icon name="plus" className="h-4 w-4" />Add person</button>,
     projects: <button type="button" className="btn-band-primary" onClick={() => setPanel({ kind: 'project', project: null })}><Icon name="plus" className="h-4 w-4" />Add project</button>,
@@ -91,7 +138,7 @@ export default function AdminPage() {
     <>
       <PageBand className="space-y-5">
         <PageHeader title="Administration" meta={loading && !users.length ? 'Loading…' : `${count(users.length, 'person', 'people')}, ${count(projects.length, 'project', 'projects')}`} actions={action} />
-        <TabList ids={tabIds} label="Administration" tabs={TABS} current={tab} onSelect={setTab} />
+        <TabList ids={tabIds} label="Administration" tabs={tabs} current={tab} onSelect={setTab} />
       </PageBand>
       <PageBody>
         {error && <Alert action={<button type="button" className="btn-outline min-h-9 px-3 py-1.5 text-xs" onClick={load}>Try again</button>}>{error}</Alert>}
@@ -106,8 +153,11 @@ export default function AdminPage() {
             <AccessTab users={users} revision={revision} onChange={(viewer, current) => setPanel({ kind: 'access', viewer, current })} />
           )}
           {tab === 'time-off' && (
-            <TimeOffTab revision={revision} onEdit={(person, context) => setPanel({ kind: 'employment', person, ...context })}
-              onAdjust={(person, context) => setPanel({ kind: 'adjust', person, ...context })} onPolicy={context => setPanel({ kind: 'policy', ...context })} />
+            <TimeOffTab revision={revision} waiting={waiting} deciding={deciding} onDecide={decide}
+              onEdit={(person, context) => setPanel({ kind: 'employment', person, ...context })}
+              onAdjust={(person, context) => setPanel({ kind: 'adjust', person, ...context })} onPolicy={context => setPanel({ kind: 'policy', ...context })}
+              onAddDayOff={() => setPanel({ kind: 'day-off' })} onRemoveDayOff={removeDay}
+              onEditKind={permissionKind => setPanel({ kind: 'permission-kind', permissionKind })} />
           )}
         </TabPanel>
       </PageBody>
@@ -136,6 +186,11 @@ export default function AdminPage() {
       )}
       {panel?.kind === 'policy' && (
         <PolicyPanel companyRule={panel.companyRule} onClose={() => setPanel(null)} onSaved={() => done('Saved when vacation days start.')} />
+      )}
+      {panel?.kind === 'day-off' && <DayOffPanel onClose={() => setPanel(null)} onSaved={done} />}
+      {panel?.kind === 'permission-kind' && (
+        <KindPanel kind={panel.permissionKind} onClose={() => setPanel(null)}
+          onSaved={saved => done(panel.permissionKind ? `Saved ${saved.name}.` : `${saved.name} was added.`)} />
       )}
     </>
   );

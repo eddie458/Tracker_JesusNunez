@@ -680,6 +680,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
     font-size: 12px;
     font-weight: 600;
     line-height: 1.3;
+    /* Long names, such as a kind of permission, break at a hyphen before anywhere else. */
+    hyphens: auto;
     overflow-wrap: anywhere;
   }
 
@@ -687,6 +689,91 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--signal); outlin
   .month-label-days { background: var(--signal-soft); color: var(--signal-ink); }
   .month-label-due { background: var(--canvas); color: var(--warn); box-shadow: inset 0 0 0 1px currentColor; }
   .month-label-start { background: var(--canvas); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--rule-2); }
+
+  /*
+   * Days off the company adds are dotted, so they never pass for the law's hatched ones. Time off
+   * tints its days: solid labels for vacation, outlined for a permission, and dashed, with the
+   * day striped, while it waits for approval. The team view draws the same styles as bars.
+   */
+  .month-dayoff {
+    background:
+      radial-gradient(circle, color-mix(in srgb, var(--ink-3) 60%, transparent) 1.1px, transparent 1.7px) 0 0 / 7px 7px,
+      var(--surface);
+  }
+
+  .month-away { background: var(--signal-soft); }
+
+  .month-away-pending {
+    background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--signal) 13%, transparent) 6px 9px);
+  }
+
+  .month-label-vacation { background: var(--signal); color: var(--on-signal); }
+  .month-label-permission { background: var(--canvas); color: var(--signal-ink); box-shadow: inset 0 0 0 1.5px var(--signal); }
+
+  .month-label-pending {
+    background: var(--canvas);
+    color: var(--signal-ink);
+    box-shadow: none;
+    outline: 1.5px dashed var(--signal);
+    outline-offset: -1.5px;
+  }
+
+  /* The team view: a row for each person and a narrow column for each day of the month. */
+  .team-table {
+    width: 100%;
+    min-width: 760px;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+
+  .team-table thead th {
+    padding: 0 0 6px;
+    text-align: center;
+    font-family: var(--font-figures);
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+
+  .team-table .team-weekday { display: block; font-size: 11px; font-weight: 500; color: var(--ink-3); }
+  .team-table .team-day { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 999px; }
+  .team-table .team-today .team-day { background: var(--signal); color: var(--on-signal); }
+
+  .team-table .team-person {
+    width: 168px;
+    padding: 6px 12px 6px 0;
+    text-align: left;
+    font-family: var(--font-text);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .team-table tbody td {
+    height: 42px;
+    padding: 0 1px;
+    border: 1px solid var(--rule);
+    vertical-align: middle;
+  }
+
+  .team-bar {
+    display: block;
+    height: 20px;
+    border-radius: 3px;
+  }
+
+  /* Part of a day: a short bar at the foot of the day. */
+  .team-bar-part { height: 7px; margin-top: 13px; }
+
+  .team-swatch-part {
+    display: inline-block;
+    width: 16px;
+    height: 6px;
+    margin-top: 10px;
+    border-radius: 2px;
+    background: var(--signal);
+  }
 
 }
 

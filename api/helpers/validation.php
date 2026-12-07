@@ -159,3 +159,61 @@ function v_day_count($value, string $field): int {
     if (!is_int($value) || $value < -999 || $value > 999) throw new ApiException("$field must be a whole number of days from -999 to 999", 422);
     return $value;
 }
+
+// Optional text: null, or blank, is no text.
+function v_optional_text($value, string $field, int $max): ?string {
+    if ($value === null || (is_string($value) && trim($value) === '')) return null;
+    return v_string($value, $field, 1, $max);
+}
+
+// A request for time off: vacation, or a permission of kind_id, from start_date to end_date
+// (the same day when left out), or part of one day from start_time to end_time. Vacation is
+// whole days from today on; a permission can start up to 30 days back, for a sick day reported
+// afterwards. A request covers at most 366 days and ends at most two years ahead.
+function v_time_off_request(array $body, string $today): array {
+    $type = $body['type'] ?? null;
+    if (!in_array($type, TimeOffRequests::TYPES, true)) throw new ApiException('type must be vacation or permission', 422);
+    $kind = $body['kind_id'] ?? null;
+    if ($type === 'permission') $kind = v_record_id($kind, 'kind_id');
+    elseif ($kind !== null) throw new ApiException('Vacation has no kind_id', 422);
+    $start = v_date($body['start_date'] ?? null, 'start_date');
+    $end = ($body['end_date'] ?? null) === null ? $start : v_date($body['end_date'], 'end_date');
+    if ($end < $start) throw new ApiException('end_date must be on or after start_date', 422);
+    $from = $body['start_time'] ?? null;
+    $to = $body['end_time'] ?? null;
+    if (($from === null) !== ($to === null)) throw new ApiException('Send both start_time and end_time for part of a day, or neither', 422);
+    if ($from !== null) {
+        $from = v_time($from, 'start_time');
+        $to = v_time($to, 'end_time');
+        if ($type === 'vacation') throw new ApiException('Vacation is taken in whole days', 422);
+        if ($end !== $start) throw new ApiException('Part of a day starts and ends on one date', 422);
+        if ($to <= $from) throw new ApiException('end_time must be after start_time', 422);
+    }
+    if ($type === 'vacation' && $start < $today) throw new ApiException('Vacation can’t start before today', 422);
+    if ($start < TimeOffRules::addDays($today, -30)) throw new ApiException('A permission can start at most 30 days ago', 422);
+    if ($end > TimeOffRules::addMonths($today, 24)) throw new ApiException('Time off can be asked for at most two years ahead', 422);
+    if (TimeOffRules::daysBetween($start, $end) > 366) throw new ApiException('A request can cover at most 366 days', 422);
+    return ['type' => $type, 'kind_id' => $kind, 'start_date' => $start, 'end_date' => $end, 'start_time' => $from, 'end_time' => $to,
+        'note' => v_optional_text($body['note'] ?? null, 'note', 200)];
+}
+
+// A kind of permission, whole: its name, whether it's paid, what it uses (none, or vacation
+// days), how long it usually lasts (days, counted as working or calendar days, or null), a note
+// people see when they choose it, and whether it's on offer.
+function v_time_off_kind(array $body): array {
+    v_allowed_fields($body, ['name', 'paid', 'uses', 'days', 'day_unit', 'note', 'active']);
+    $paid = $body['paid'] ?? null;
+    $active = $body['active'] ?? true;
+    if (!is_bool($paid)) throw new ApiException('paid must be true or false', 422);
+    if (!is_bool($active)) throw new ApiException('active must be true or false', 422);
+    $uses = $body['uses'] ?? 'none';
+    if (!in_array($uses, TimeOffRequests::USES, true)) throw new ApiException('uses must be none or vacation', 422);
+    $days = $body['days'] ?? null;
+    $unit = $body['day_unit'] ?? null;
+    if ($days !== null && (!is_int($days) || $days < 1 || $days > 366)) throw new ApiException('days must be a whole number from 1 to 366, or null', 422);
+    if ($days === null ? $unit !== null : !in_array($unit, TimeOffRequests::DAY_UNITS, true)) {
+        throw new ApiException('day_unit must be working or calendar when days is set, and null when it isn’t', 422);
+    }
+    return ['name' => v_string($body['name'] ?? null, 'name', 1, 60), 'paid' => $paid, 'uses' => $uses, 'days' => $days, 'day_unit' => $unit,
+        'note' => v_optional_text($body['note'] ?? null, 'note', 200), 'active' => $active];
+}

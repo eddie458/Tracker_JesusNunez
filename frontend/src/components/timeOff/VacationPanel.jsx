@@ -2,7 +2,7 @@ import { useId } from 'react';
 import Icon from '../Icon.jsx';
 import SectionHead from '../dashboard/SectionHead.jsx';
 import {
-  RULES, dateText, dayCount, dueState, ordinal, signedDays, vacationStatement,
+  REQUEST_STATES, RULES, dateText, dayCount, dueState, ordinal, rangeText, requestKindText, requestState, signedDays, vacationStatement,
 } from '../../utils/timeOff.js';
 
 // When the days left from each year are due. Days past their date are kept, with a warning.
@@ -26,13 +26,33 @@ function DueDates({ due, today }) {
   );
 }
 
-// Vacation days: what the latest year gave, a statement of each year's days and each adjustment
-// that adds up to the balance, and when the days left are due.
+// What a row of the statement is: a year of service, an adjustment, or a request that holds days.
+function RowText({ row, today }) {
+  if (row.year) return `${ordinal(row.year)} year of service`;
+  if (row.request) {
+    const { request } = row;
+    return (
+      <>
+        {requestKindText(request)}, {rangeText(request.start_date, request.end_date, { year: false })}
+        <span className="block text-[12.5px] text-ink-3">{REQUEST_STATES[requestState(request, today)].label}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      {row.reason ?? 'Adjustment'}
+      {row.by && <span className="block text-[12.5px] text-ink-3">Added by {row.by}</span>}
+    </>
+  );
+}
+
+// Vacation days: what the latest year gave, a statement of each year's days, each adjustment and
+// each request that adds up to the balance, and when the days left are due.
 export default function VacationPanel({ summary, className = '' }) {
   const id = useId();
-  const { employment, vacation, adjustments, today } = summary;
+  const { employment, vacation, adjustments, requests = [], today } = summary;
   const rule = RULES[employment.rule];
-  const rows = vacationStatement(vacation, adjustments);
+  const rows = vacationStatement(vacation, adjustments, requests);
   const { current, next } = vacation;
   return (
     <section aria-labelledby={`${id}-title`} className={className}>
@@ -59,10 +79,7 @@ export default function VacationPanel({ summary, className = '' }) {
             {rows.map(row => (
               <tr key={row.key}>
                 <td className="whitespace-nowrap text-ink-2">{dateText(row.date, { month: 'short' })}</td>
-                <td className="break-words">
-                  {row.year ? `${ordinal(row.year)} year of service` : (row.reason ?? 'Adjustment')}
-                  {row.by && <span className="block text-[12.5px] text-ink-3">Added by {row.by}</span>}
-                </td>
+                <td className="break-words"><RowText row={row} today={today} /></td>
                 <td className="num whitespace-nowrap">{signedDays(row.days)}</td>
                 <td className="num">{row.total}</td>
               </tr>
